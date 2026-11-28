@@ -403,8 +403,13 @@ export function drawEnemy(g, id, x, y, scale = 6, time = 0, opts = {}) {
   const spr = opts.flash ? getSil(id) : getEnemySprite(id);
   const w = W * scale, h = H * scale;
   const dy = Math.round(y - h + bob);
-  // Mirror the sprite around its anchor so wolves and beasts also face the party.
+  const transformed = opts.scaleX != null || opts.scaleY != null || opts.rot;
   g.save();
+  g.translate(x, y);
+  if (opts.rot) g.rotate(opts.rot);
+  g.scale(opts.scaleX ?? 1, opts.scaleY ?? 1);
+  g.translate(-x, -y);
+  // Mirror the sprite around its anchor so wolves and beasts also face the party.
   g.translate(x, 0);
   g.scale(-1, 1);
   if (opts.alpha != null) g.globalAlpha = opts.alpha;

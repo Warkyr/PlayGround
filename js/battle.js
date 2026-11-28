@@ -82,7 +82,9 @@ function fxFor(state, fx, targets, source, kind) {
     for (const t of list) {
       if (!t || !srcPos) continue;
       const p = battleActorPos(t);
-      state.fx.projectile(srcPos.x, srcPos.y, p.x, p.y, { color, max: 0.24, size: 7 });
+      const kind = fx.startsWith('fire') ? 'fire' : fx.startsWith('ice') ? 'ice'
+        : fx.startsWith('holy') ? 'holy' : fx.startsWith('dark') ? 'dark' : null;
+      state.fx.projectile(srcPos.x, srcPos.y, p.x, p.y, { color, max: 0.24, size: 7, kind });
     }
     return;
   }
@@ -160,6 +162,20 @@ function damageTarget(state, source, target, amount, opts = {}) {
   target.flashT = 0.24;
   const p = battleActorPos(target);
   const color = opts.color || elementColor(opts.element || 'none');
+  // Defeated actors dissolve in a burst of motes instead of vanishing.
+  if (target.hp <= 0) {
+    if (target.isEnemy) {
+      state.fx.burst(p.x, p.y, {
+        count: 26, colors: ['#e8e0cc', '#9a9aa6', '#ffe6a0'],
+        speedMin: 25, speedMax: 150, gravity: 40, glow: true, streak: true,
+      });
+      state.fx.ring(p.x, p.y, { r0: 10, r1: 90, color: '#e8e0cc', width: 3 });
+    } else {
+      state.fx.burst(p.x, p.y, {
+        count: 18, colors: ['#e35f72', '#8a2737'], speedMin: 20, speedMax: 90, gravity: 50,
+      });
+    }
+  }
   state.fx.number(p.x, p.y, String(amount), {
     color,
     crit: !!opts.crit,
@@ -169,15 +185,12 @@ function damageTarget(state, source, target, amount, opts = {}) {
   // contact rather than a number appearing over a static sprite.
   if (source) {
     target.recoil = { t: 0, dur: 0.24, dir: source.isEnemy ? -1 : 1, mag: opts.crit ? 16 : 10 };
-    state.fx.burst(p.x, p.y, {
-      count: opts.crit ? 22 : 12,
-      colors: [color, '#ffffff'],
-      speedMin: 40,
-      speedMax: opts.crit ? 190 : 140,
-      gravity: 70,
-      glow: true,
-    });
+    state.fx.impact(p.x, p.y, { color, crit: !!opts.crit });
     state.fx.shake(opts.crit ? 7 : 3.5, opts.crit ? 0.2 : 0.12);
+    // Freeze-frame and camera punch make contact feel weighty.
+    state.hitstop = Math.max(state.hitstop || 0, opts.crit ? 0.07 : 0.035);
+    state.zoom = Math.max(state.zoom || 0, opts.crit ? 1 : 0.5);
+    if (!target.isEnemy) state.hurtT = 0.4;
   }
   if (opts.crit) {
     state.fx.ring(p.x, p.y, { r0: 8, r1: 90, color: '#ffe6a0', width: 4 });
@@ -255,7 +268,7 @@ async function performSkill(state, actor, sid, chosen = null, auto = false) {
   state.phase = 'action';
   state.current = actor;
   // Melee skills dash toward the target; casters only lean forward.
-  actor.anim = { t: 0, dur: 0.36, dx: isMagic ? 14 : (actor.isEnemy ? -70 : 70) };
+  actor.anim = { t: 0, dur: 0.36, dx: isMagic ? 14 : (actor.isEnemy ? -70 : 70), kind: isMagic ? 'cast' : 'attack', color: effectColor(sk.fx) };
   audio.sfx(sk.sfx || 'hit');
   logMsg(state, `${actor.name} usa <b>${sk.name}</b>!`);
   syncHUD(state);
@@ -314,7 +327,7 @@ async function basicAttack(state, actor, target) {
   const sk = { name: 'Ataque', kind: 'phys', power: 1, element: 'none', fx: 'slash', sfx: 'hit' };
   state.phase = 'action';
   state.current = actor;
-  actor.anim = { t: 0, dur: 0.34, dx: actor.isEnemy ? -70 : 70 };
+  actor.anim = { t: 0, dur: 0.34, dx: actor.isEnemy ? -70 : 70, kind: 'attack' };
   audio.sfx('hit');
   logMsg(state, `${actor.name} ataca!`);
   syncHUD(state);
@@ -620,9 +633,23 @@ async function victory(state) {
   }
   for (const m of game.party) {
     m.status = {}; m.buffs = []; m.defending = false; m.flashT = 0; m.anim = null;
+    m.celebrate = rand(0, 0.5);
   }
+  // A short celebration plays before the results modal: the party hops, gold
+  // motes rise and the last enemy bursts in a bright flash.
+  state.victoryT = 1.5;
+  for (const e of state.enemies) {
+    const p = battleActorPos(e);
+    state.fx.impact(p.x, p.y, { color: '#ffe6a0' });
+    state.fx.burst(p.x, p.y - 20, {
+      count: 22, colors: ['#ffe6a0', '#fff6d8', '#e7c77b'],
+      speedMin: 30, speedMax: 130, gravity: -46, glow: true, streak: true,
+    });
+  }
+  state.fx.flashScreen('#ffe6a0', 0.28, 0.45);
   audio.playMusic('victory', { restart: true });
   audio.sfx('victory');
+  await wait(950);
   const lvHtml = levelUps.length
     ? `<div class="levelup-list">${levelUps.map(({ member, gains }) => {
         const g = gains[0];
@@ -676,6 +703,7 @@ export async function startBattle(game, ids, opts = {}) {
     log: [], logMsgs: [],
     fx: null, hoverTarget: null,
     fleeResult: false,
+    hitstop: 0, zoom: 0, hurtT: 0, introT: 0.6,
   };
   activeBattle = state;
   state.enemies = ids.map((id, i) => makeEnemy(id, i, state.enemyScale));

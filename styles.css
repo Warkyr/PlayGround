@@ -187,8 +187,18 @@ button{font-family:inherit;color:inherit;}
   box-shadow:0 8px 30px rgba(0,0,0,.45);
   display:flex;flex-direction:column;justify-content:flex-end;gap:2px;
 }
-.battle-log p{margin:0;font-size:19px;line-height:1.1;color:#ded9ca;text-shadow:0 1px 0 #000;}
+.battle-log p{margin:0;font-size:19px;line-height:1.1;color:#ded9ca;text-shadow:0 1px 0 #000;animation:logIn .18s ease-out both;}
 .battle-log p:last-child{color:#fff0c8;}
+@keyframes logIn{from{opacity:0;transform:translateX(-6px);}to{opacity:1;transform:none;}}
+@keyframes hudIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+.battle-log{animation:hudIn .32s ease-out both;}
+.turn-order{animation:hudIn .32s .06s ease-out both;}
+#battle-ui.victory .battle-log,
+#battle-ui.victory .turn-order,
+#battle-ui.victory .battle-party,
+#battle-ui.victory .battle-left{animation:none;opacity:0;transition:opacity .28s ease;}
+.battle-party{animation:hudIn .32s .1s ease-out both;}
+.battle-left{animation:hudIn .32s .04s ease-out both;}
 .turn-order{
   position:absolute;right:max(16px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));
   display:flex;gap:5px;align-items:center;padding:7px 9px;
@@ -248,7 +258,8 @@ button{font-family:inherit;color:inherit;}
   border:1px solid rgba(231,199,123,.25);transition:border-color .15s,box-shadow .15s;
 }
 .cast-member span{font-family:var(--pixel);font-size:6px;letter-spacing:.5px;color:var(--muted);text-transform:uppercase;}
-.cast-member.active canvas{border-color:var(--gold);box-shadow:0 0 12px rgba(231,199,123,.45);}
+.cast-member.active canvas{border-color:var(--gold);box-shadow:0 0 12px rgba(231,199,123,.45);animation:castPulse 1.6s ease-in-out infinite;}
+@keyframes castPulse{0%,100%{box-shadow:0 0 8px rgba(231,199,123,.35);}50%{box-shadow:0 0 18px rgba(231,199,123,.72);}}
 .cast-member.active span{color:var(--gold);}
 .cast-member.dead{opacity:.4;filter:grayscale(1);}
 .cmd-head{font-family:var(--pixel);font-size:8px;color:var(--gold);letter-spacing:1px;margin-bottom:9px;display:flex;justify-content:space-between;align-items:center;}
