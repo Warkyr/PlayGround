@@ -37,6 +37,44 @@ export class FX {
         gravity: opts.gravity ?? 90,
         glow: opts.glow ?? true,
         drag: opts.drag ?? 0.9,
+        angle: a,
+        streak: !!opts.streak,
+        len: rand(opts.lenMin ?? 6, opts.lenMax ?? 16),
+      });
+    }
+  }
+
+  // Layered shockwave + radial sparks for a landed blow.
+  impact(x, y, opts = {}) {
+    const color = opts.color || '#ffe6a0';
+    const crit = !!opts.crit;
+    this.shock(x, y, { r0: 4, r1: crit ? 118 : 82, color, width: crit ? 5 : 3, max: 0.42 });
+    this.burst(x, y, {
+      count: crit ? 26 : 15,
+      colors: [color, '#ffffff'],
+      speedMin: 70,
+      speedMax: crit ? 280 : 190,
+      gravity: 60,
+      glow: true,
+      streak: true,
+      lenMin: 8,
+      lenMax: crit ? 26 : 18,
+    });
+  }
+
+  // Concentric expanding rings.
+  shock(x, y, opts = {}) {
+    const color = opts.color || '#fff3cf';
+    const base = opts.r1 ?? 80;
+    for (let i = 0; i < 3; i++) {
+      this.rings.push({
+        x, y,
+        r0: opts.r0 ?? 4,
+        r1: base * (1 - i * 0.2),
+        life: 0,
+        max: (opts.max ?? 0.5) + i * 0.05,
+        color: i === 0 ? '#ffffff' : color,
+        width: Math.max(1, (opts.width ?? 3) - i),
       });
     }
   }
@@ -69,6 +107,7 @@ export class FX {
     this.projectiles.push({
       x0, y0, x1, y1, life: 0, max: opts.max || 0.24,
       color: opts.color || '#8ad8ff', size: opts.size || 7, arc: opts.arc ?? 22,
+      kind: opts.kind || null,
     });
   }
 
@@ -139,8 +178,17 @@ export class FX {
       const t = 1 - p.life / p.max;
       g.globalAlpha = Math.min(1, t * 1.5);
       if (p.glow) g.globalCompositeOperation = 'lighter';
-      g.fillStyle = p.color;
       const s = Math.max(1, p.size * (0.4 + t * 0.6));
+      if (p.streak) {
+        const l = (p.len || 10) * (0.4 + t * 0.6);
+        g.strokeStyle = p.color;
+        g.lineWidth = Math.max(1, s * 0.7);
+        g.beginPath();
+        g.moveTo(p.x - Math.cos(p.angle || 0) * l, p.y - Math.sin(p.angle || 0) * l);
+        g.lineTo(p.x, p.y);
+        g.stroke();
+      }
+      g.fillStyle = p.color;
       g.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       if (p.glow) g.globalCompositeOperation = 'source-over';
     }
@@ -180,26 +228,55 @@ export class FX {
       }
       g.restore();
     }
-    // Magic bolts with a short comet trail.
+    // Magic bolts with a short comet trail and element-specific silhouettes.
     for (const p of this.projectiles) {
       const t = clamp(p.life / p.max, 0, 1);
       const x = p.x0 + (p.x1 - p.x0) * t;
       const y = p.y0 + (p.y1 - p.y0) * t - Math.sin(t * Math.PI) * p.arc;
       g.save();
       g.globalCompositeOperation = 'lighter';
-      for (let k = 1; k <= 4; k++) {
-        const tt = Math.max(0, t - k * 0.045);
+      for (let k = 1; k <= 5; k++) {
+        const tt = Math.max(0, t - k * 0.04);
         const tx = p.x0 + (p.x1 - p.x0) * tt;
         const ty = p.y0 + (p.y1 - p.y0) * tt - Math.sin(tt * Math.PI) * p.arc;
-        g.globalAlpha = (1 - k / 5) * 0.5;
+        g.globalAlpha = (1 - k / 6) * 0.45;
         g.fillStyle = p.color;
-        g.beginPath(); g.arc(tx, ty, p.size * (1 - k / 6), 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(tx, ty, p.size * (1 - k / 7), 0, Math.PI * 2); g.fill();
       }
-      g.globalAlpha = 0.95;
-      g.fillStyle = p.color;
-      g.beginPath(); g.arc(x, y, p.size, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ffffff';
-      g.beginPath(); g.arc(x, y, p.size * 0.45, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1;
+      if (p.kind === 'ice') {
+        g.translate(x, y); g.rotate(t * 7);
+        g.fillStyle = p.color;
+        g.beginPath(); g.moveTo(0, -p.size * 1.5); g.lineTo(p.size * 0.7, 0); g.lineTo(0, p.size * 1.5); g.lineTo(-p.size * 0.7, 0); g.closePath(); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.moveTo(0, -p.size * 0.8); g.lineTo(p.size * 0.35, 0); g.lineTo(0, p.size * 0.8); g.lineTo(-p.size * 0.35, 0); g.closePath(); g.fill();
+      } else if (p.kind === 'fire') {
+        const flick = 1 + Math.sin(t * 46) * 0.12;
+        g.fillStyle = p.color;
+        g.beginPath(); g.arc(x, y, p.size * 1.15 * flick, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffd27a';
+        g.beginPath(); g.arc(x, y, p.size * 0.7 * flick, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(x, y, p.size * 0.34, 0, Math.PI * 2); g.fill();
+      } else if (p.kind === 'holy') {
+        g.strokeStyle = '#fff8e0'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(x, y - p.size * 2.2); g.lineTo(x, y + p.size * 2.2); g.stroke();
+        g.beginPath(); g.moveTo(x - p.size * 1.3, y); g.lineTo(x + p.size * 1.3, y); g.stroke();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(x, y, p.size * 0.8, 0, Math.PI * 2); g.fill();
+      } else if (p.kind === 'dark') {
+        g.fillStyle = '#2a1840';
+        g.beginPath(); g.arc(x, y, p.size * 1.25, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = p.color; g.lineWidth = 2;
+        g.beginPath(); g.arc(x, y, p.size * 1.5, t * 9, t * 9 + 2.1); g.stroke();
+        g.fillStyle = p.color;
+        g.beginPath(); g.arc(x, y, p.size * 0.55, 0, Math.PI * 2); g.fill();
+      } else {
+        g.fillStyle = p.color;
+        g.beginPath(); g.arc(x, y, p.size, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(x, y, p.size * 0.45, 0, Math.PI * 2); g.fill();
+      }
       g.restore();
     }
     for (const r of this.rings) {
@@ -259,6 +336,20 @@ export function drawBattleBG(g, w, h, theme, time) {
   grd.addColorStop(1, a.low);
   g.fillStyle = grd; g.fillRect(0, 0, w, h);
 
+  // Twinkling starfield for night / dark arenas.
+  if (a.sky === 'night' || a.sky === 'dark') {
+    for (let i = 0; i < 48; i++) {
+      const sx = hash2(i, 11) * w;
+      const sy = hash2(i, 12) * h * 0.46;
+      const tw = 0.22 + 0.58 * Math.abs(Math.sin(time * 1.1 + i * 1.7));
+      g.globalAlpha = tw * 0.85;
+      g.fillStyle = i % 9 === 0 ? '#ffe6b0' : '#cfe0ff';
+      const s = i % 13 === 0 ? 2 : 1;
+      g.fillRect(sx, sy, s, s);
+    }
+    g.globalAlpha = 1;
+  }
+
   // moon / glow
   if (a.sky === 'night' || a.sky === 'dark') {
     const mx = w * 0.76, my = h * 0.2;
@@ -280,6 +371,18 @@ export function drawBattleBG(g, w, h, theme, time) {
     sg.addColorStop(0, 'rgba(255,230,160,.22)');
     sg.addColorStop(1, 'rgba(255,180,100,0)');
     g.fillStyle = sg; g.fillRect(0, 0, w, h * 0.8);
+    // Drifting god rays fanning down from the light source.
+    const len = Math.hypot(w, h) * 1.1;
+    for (let i = 0; i < 6; i++) {
+      const ang = -0.85 + i * 0.16 + Math.sin(time * 0.18 + i) * 0.02;
+      g.globalAlpha = 0.025 + 0.012 * (0.5 + 0.5 * Math.sin(time * 0.6 + i));
+      g.fillStyle = hexA(a.glow, 0.9);
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+      g.lineTo(sx + Math.cos(ang + 0.055) * len, sy + Math.sin(ang + 0.055) * len);
+      g.closePath(); g.fill();
+    }
     g.restore();
   }
 
@@ -297,12 +400,22 @@ export function drawBattleBG(g, w, h, theme, time) {
     }
   }
   if (a.kind === 'trees') {
-    g.fillStyle = 'rgba(10,20,16,.5)';
-    for (let i = 0; i < 12; i++) {
-      const bx = (i / 12) * w + (i % 2) * 20;
-      const bh = 90 + (i % 4) * 30;
-      g.fillRect(bx + 12, h * 0.55 - bh, 8, bh);
-      g.beginPath(); g.arc(bx + 16, h * 0.55 - bh, 38, 0, Math.PI * 2); g.fill();
+    // Far tree line.
+    g.fillStyle = 'rgba(9,18,14,.42)';
+    for (let i = 0; i < 14; i++) {
+      const bx = (i / 14) * w + (i % 2) * 18;
+      const bh = 78 + (i % 4) * 26;
+      g.fillRect(bx + 12, h * 0.54 - bh, 7, bh);
+      g.beginPath(); g.arc(bx + 15, h * 0.54 - bh, 32, 0, Math.PI * 2); g.fill();
+    }
+    // Nearer trunks with a slow sway; kept to the sides so the arena stays clear.
+    g.fillStyle = 'rgba(6,12,10,.62)';
+    for (let i = 0; i < 6; i++) {
+      const bx = i < 3 ? i * w * 0.1 : w - (5 - i) * w * 0.1;
+      const bh = 96 + (i % 3) * 30;
+      const sway = Math.sin(time * 0.55 + i) * 3;
+      g.fillRect(bx + 10 + sway, h * 0.58 - bh, 9, bh);
+      g.beginPath(); g.arc(bx + 14 + sway, h * 0.58 - bh, 40, 0, Math.PI * 2); g.fill();
     }
   }
   if (a.kind === 'arches') {
@@ -337,6 +450,18 @@ export function drawBattleBG(g, w, h, theme, time) {
   g.strokeStyle = hexA(a.glow, 0.12); g.lineWidth = 1;
   g.beginPath(); g.ellipse(w * 0.52, gy + 12, w * 0.38, 16, 0, 0, Math.PI * 2); g.stroke();
 
+  // Ground scatter: pebbles and tufts with a sense of depth.
+  for (let i = 0; i < 30; i++) {
+    const gx = hash2(i, 21) * w;
+    const t = hash2(i, 22);
+    const gy2 = gy + 6 + t * (h - gy - 10);
+    const depth = (gy2 - gy) / (h - gy);
+    g.globalAlpha = 0.1 + depth * 0.18;
+    g.fillStyle = i % 3 === 0 ? hexA(a.glow, 0.6) : 'rgba(0,0,0,.55)';
+    g.fillRect(gx, gy2, 1 + depth * 2, 1);
+  }
+  g.globalAlpha = 1;
+
   // fog
   g.save(); g.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 3; i++) {
@@ -347,6 +472,14 @@ export function drawBattleBG(g, w, h, theme, time) {
     g.fillStyle = fg; g.fillRect(fx - 260, gy - 80, 520, 260);
   }
   g.restore();
+
+  // Foreground grass fringe adds a final layer of depth.
+  g.fillStyle = 'rgba(0,0,0,.5)';
+  for (let i = 0; i < 46; i++) {
+    const gx = (i / 46) * w + Math.sin(time * 0.7 + i) * 2;
+    const gh = 5 + hash2(i, 31) * 12;
+    g.beginPath(); g.moveTo(gx, h); g.lineTo(gx + 2, h - gh); g.lineTo(gx + 4, h); g.closePath(); g.fill();
+  }
 
   // vignette
   const vg = g.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.9);

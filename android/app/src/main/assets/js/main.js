@@ -1,12 +1,12 @@
 // main.js — game boot, exploration, map rendering and session flow
 import {
-  Input, Store, clamp, lerp, wait, chance, pick, hash2, formatTime,
+  Input, Store, clamp, lerp, wait, chance, pick, rand, hash2, formatTime,
 } from './util.js';
 import { audio } from './audio.js';
 import { ui } from './ui.js';
 import {
   drawCharacter, drawProp, drawChest, propSolidRect, propBaseY, propDoorTile,
-  renderGround, tileWalkable, drawWaterShimmer, drawTitleBG, THEMES,
+  renderGround, tileWalkable, drawWaterShimmer, drawTitleBG, THEMES, getCharSprite, isBlinking,
 } from './art.js';
 import {
   CHAPTERS, ITEMS, ENCOUNTERS, makeMember, levelUpMember, getMap, MAPS,
@@ -42,6 +42,10 @@ let time = 0;
 let hudTimer = 0;
 let encounterSteps = 0;
 let stepSound = 0;
+let frameDt = 0.016;
+const cam = { x: null, y: null };
+const dust = [];
+let dustTimer = 0;
 
 // ------------------------------------------------------------------ utilities
 function block(key) { blockers.add(key); }
@@ -306,6 +310,20 @@ function updateExplore(dt) {
     // Continuous walk clock: keeps the 4-frame cycle flowing across tiles
     // instead of restarting it on every step.
     player.walkPhase += dt;
+    dustTimer += dt;
+    if (dustTimer > 0.12) {
+      dustTimer = 0;
+      const pp = playerPixel();
+      const snowy = currentMap?.theme === 'snow';
+      for (let i = 0; i < 2; i++) {
+        dust.push({
+          x: pp.x + rand(-5, 5), y: pp.y - 1,
+          vx: rand(-14, 14), vy: rand(-9, -2),
+          life: 0, max: rand(0.3, 0.6), size: rand(1, 2.6),
+          color: snowy ? '#e8f4ff' : '#b8a888',
+        });
+      }
+    }
     if (player.t >= 1) {
       player.t = 1;
       player.moving = false;
@@ -563,6 +581,15 @@ function drawWorld() {
   let camY = pp.y - vh / 2;
   camX = mw <= vw ? (mw - vw) / 2 : clamp(camX, 0, mw - vw);
   camY = mh <= vh ? (mh - vh) / 2 : clamp(camY, 0, mh - vh);
+  // Smooth follow; snap on map changes or large teleports.
+  if (cam.x == null || Math.abs(camX - cam.x) > vw * 1.2 || Math.abs(camY - cam.y) > vh * 1.2) {
+    cam.x = camX; cam.y = camY;
+  } else {
+    const k = Math.min(1, frameDt * 9);
+    cam.x = lerp(cam.x, camX, k);
+    cam.y = lerp(cam.y, camY, k);
+  }
+  camX = cam.x; camY = cam.y;
 
   g.save();
   g.translate(-camX * zoom, -camY * zoom);
@@ -593,7 +620,8 @@ function drawWorld() {
       y: (n.y + 1) * 16,
       draw: () => {
         const bob = Math.sin(time * 1.6 + n.x * 0.7) * 0.6;
-        drawCharacter(g, n.sprite, n.x * 16 + 8, n.y * 16 + 16 + bob, n.dir || 'down', 0, 1);
+        const blink = isBlinking(time, n.x * 0.37 + n.y * 0.11);
+        drawCharacter(g, n.sprite, n.x * 16 + 8, n.y * 16 + 16 + bob, n.dir || 'down', 0, 1, { blink });
       },
     });
   }
@@ -605,12 +633,28 @@ function drawWorld() {
   const walkingFrame = player.moving
     ? WALK_FRAMES[Math.floor(player.walkPhase / 0.092) % WALK_FRAMES.length]
     : 0;
+  const playerBlink = !player.moving && isBlinking(time, 2.3);
+  const breathe = player.moving ? 1 : 1 + Math.sin(time * 2.1) * 0.012;
   drawables.push({
     y: pp2.y,
-    draw: () => drawCharacter(g, 'kael', pp2.x, pp2.y, player.dir, walkingFrame, 1, { alpha: 1 }),
+    draw: () => drawCharacter(g, 'kael', pp2.x, pp2.y, player.dir, walkingFrame, 1, { alpha: 1, blink: playerBlink, scaleY: breathe }),
   });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
+
+  // Footstep dust, drawn in world space so it sits on the ground.
+  for (let i = dust.length - 1; i >= 0; i--) {
+    const d = dust[i];
+    d.life += frameDt;
+    if (d.life >= d.max) { dust.splice(i, 1); continue; }
+    d.x += d.vx * frameDt;
+    d.y += d.vy * frameDt;
+    d.vy += 12 * frameDt;
+    g.globalAlpha = 0.5 * (1 - d.life / d.max);
+    g.fillStyle = d.color;
+    g.fillRect(Math.round(d.x), Math.round(d.y), Math.max(1, Math.round(d.size)), Math.max(1, Math.round(d.size)));
+  }
+  g.globalAlpha = 1;
 
   g.restore();
 
@@ -706,6 +750,7 @@ function drawTitle() {
 function loop(now) {
   const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0.016;
   lastFrame = now;
+  frameDt = dt;
   time += dt;
 
   if (mode === 'title') {
@@ -763,6 +808,7 @@ window.__lamina = {
   get battle() { return getActiveBattle(); },
   newGame, loadGame, saveGame, readSave,
   gotoMap, runBattle, runStory, storyCtx,
+  sprite: getCharSprite,
 };
 
 async function boot() {

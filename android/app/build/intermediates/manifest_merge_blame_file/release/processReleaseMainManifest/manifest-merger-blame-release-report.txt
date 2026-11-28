@@ -1,0 +1,47 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.lamina.alpha"
+4    android:versionCode="1"
+5    android:versionName="0.1-alpha" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="23"
+9        android:targetSdkVersion="35" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:2:3-65
+11-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:2:20-62
+12
+13    <application
+13-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:3:3-7:17
+14        android:extractNativeLibs="false"
+15        android:label="Lâmina Alpha"
+15-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:3:16-44
+16        android:theme="@style/AppTheme"
+16-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:3:81-112
+17        android:usesCleartextTraffic="true" >
+17-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:3:45-80
+18        <activity
+18-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:4:5-6:16
+19            android:name="com.lamina.alpha.MainActivity"
+19-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:4:15-43
+20            android:configChanges="orientation|keyboardHidden|screenSize"
+20-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:4:106-167
+21            android:exported="true"
+21-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:4:44-67
+22            android:screenOrientation="landscape" >
+22-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:4:68-105
+23            <intent-filter>
+23-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:5:7-148
+24                <action android:name="android.intent.action.MAIN" />
+24-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:5:22-73
+24-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:5:30-71
+25
+26                <category android:name="android.intent.category.LAUNCHER" />
+26-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:5:73-132
+26-->/home/runner/work/PlayGround/PlayGround/android/app/src/main/AndroidManifest.xml:5:83-130
+27            </intent-filter>
+28        </activity>
+29    </application>
+30
+31</manifest>

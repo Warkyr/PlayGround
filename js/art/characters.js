@@ -602,6 +602,253 @@ function drawHuman(g, d, facing, frame) {
   drawWeapon(g, d, 'down');
 }
 
+// ---------------- Battle poses & blinking ----------------
+// Attack poses are drawn only for the right-facing sheet; the left-facing
+// version is produced by mirroring it, which is exactly what battle needs.
+function drawRightPose(g, d, pose) {
+  const o = '#17121a';
+  const top = 10;
+  const topHi = lighten(d.top, 0.18);
+  const topSh = darken(d.top, 0.24);
+  const topDeep = darken(d.top, 0.4);
+  const pantsHi = lighten(d.pants, 0.16);
+  const pantsSh = darken(d.pants, 0.3);
+  const bootHi = lighten(d.boots, 0.24);
+  const bootSh = darken(d.boots, 0.42);
+  const skinHi = lighten(d.skin, 0.12);
+  const trimHi = lighten(d.trim, 0.22);
+  const hairSh = darken(d.hair || '#3a2418', 0.28);
+  const belt = darken(d.pants, 0.45);
+  const cape = d.cape, cape2 = d.cape2 || d.cape;
+  const capeHi = cape ? lighten(cape, 0.16) : null;
+  const capeSh = cape ? darken(cape2, 0.22) : null;
+  const lean = pose === 'windup' ? -1 : pose === 'strike' ? 1 : 0;
+
+  g.fillStyle = 'rgba(0,0,0,.32)';
+  g.beginPath(); g.ellipse(10 + lean, 26, 6.6, 1.9, 0, 0, Math.PI * 2); g.fill();
+
+  // Cape billows further during the strike.
+  if (cape) {
+    const cx = lean - (pose === 'strike' ? 2 : 0);
+    px(g, o, 3 + cx, top - 1, 9, 14);
+    px(g, cape2, 4 + cx, top, 7, 13);
+    px(g, cape, 4 + cx, top, 5, 2);
+    px(g, capeHi, 4 + cx, top + 1, 1, 10);
+    px(g, capeSh, 10 + cx, top + 2, 1, 10);
+    px(g, d.trim, 4 + cx, top + 11, 7, 1);
+  }
+
+  const leg = (x, y, lift) => {
+    px(g, o, x, y + lift, 4, 8);
+    px(g, d.pants, x + 1, y + 1 + lift, 2, 5);
+    px(g, pantsHi, x + 1, y + 1 + lift, 1, 3);
+    px(g, pantsSh, x + 2, y + 1 + lift, 1, 5);
+    px(g, d.boots, x + 1, y + 6 + lift, 3, 2);
+    px(g, bootHi, x + 1, y + 6 + lift, 3, 1);
+    px(g, bootSh, x + 1, y + 7 + lift, 3, 1);
+  };
+  if (pose === 'strike') {
+    leg(2, 19, 0);
+    leg(12, 19, 0);
+  } else if (pose === 'windup') {
+    leg(5, 19, 0);
+    leg(11, 19, 0);
+  } else {
+    leg(6, 19, 0);
+    leg(11, 19, 0);
+  }
+
+  const bx = 6 + lean;
+  // Back arm tucked behind the torso.
+  px(g, o, bx - 1, top + 1, 3, 8);
+  px(g, d.top2, bx, top + 2, 2, 5);
+  px(g, d.skin, bx, top + 7, 2, 2);
+
+  // Torso.
+  px(g, o, bx - 1, top - 1, 10, 12);
+  px(g, d.top, bx, top, 8, 10);
+  px(g, topHi, bx, top, 2, 9);
+  px(g, topSh, bx + 6, top, 2, 10);
+  px(g, topDeep, bx + 7, top, 1, 9);
+  px(g, d.top2, bx, top + 7, 8, 2);
+  px(g, d.trim, bx, top + 7, 8, 1);
+  px(g, trimHi, bx, top + 7, 3, 1);
+  px(g, belt, bx, top + 8, 8, 1);
+  px(g, d.trim, bx + 3, top + 2, 2, 2);
+  px(g, '#2a2430', bx + 3, top + 3, 2, 1);
+
+  if (d.skirt) {
+    px(g, o, bx - 2, top + 8, 12, 6);
+    px(g, d.skirt, bx - 1, top + 8, 10, 5);
+    px(g, lighten(d.skirt, 0.12), bx - 1, top + 8, 2, 4);
+    px(g, darken(d.skirt, 0.2), bx + 7, top + 9, 2, 4);
+  }
+
+  // Head follows the lean.
+  g.save();
+  g.translate(lean, 0);
+  px(g, o, 6, 2, 9, 10);
+  px(g, d.skin, 7, 3, 7, 8);
+  px(g, skinHi, 7, 3, 2, 2);
+  px(g, d.skin2, 12, 4, 2, 6);
+  px(g, d.skin, 15, 7, 1, 2);
+  px(g, o, 15, 7, 1, 1);
+  px(g, d.skin2, 6, 6, 1, 2);
+  px(g, d.eye || '#241610', 12, 6, 1, 2);
+  px(g, '#fff', 12, 6, 1, 1);
+  px(g, hairSh, 12, 5, 2, 1);
+  px(g, darken(d.skin2, 0.22), 13, 9, 2, 1);
+  drawHair(g, d, 'right', 3);
+  if (d.beard) {
+    px(g, d.beard, 10, 10, 4, 2);
+    px(g, d.beard, 12, 9, 2, 1);
+  }
+  g.restore();
+
+  drawPoseWeapon(g, d, pose, lean, top);
+}
+
+function drawPoseWeapon(g, d, pose, lean, top) {
+  const w = d.weapon;
+  const o = '#17121a';
+  const steel = '#c8d0d8', steelHi = '#f0f4f8', steelSh = '#8a94a2';
+  const gold = '#c9a44c', goldHi = '#e7c77b';
+  const orb = d.orb || d.accent || '#e7c77b';
+  const handY = top + 6;
+  const hx = 12 + lean;
+
+  if (pose === 'cast' || w === 'staff') {
+    const baseX = hx + 1, baseY = handY + 4;
+    let topX = baseX, topY = baseY - 12;
+    if (pose === 'windup') { topX = baseX - 3; topY = baseY - 15; }
+    else if (pose === 'recover') { topX = baseX + 1; topY = baseY - 9; }
+    const steps = Math.max(Math.abs(topX - baseX), Math.abs(topY - baseY));
+    for (let i = 0; i <= steps; i++) {
+      const t = steps ? i / steps : 0;
+      const x = Math.round(baseX + (topX - baseX) * t);
+      const y = Math.round(baseY + (topY - baseY) * t);
+      px(g, o, x - 1, y, 3, 2);
+      px(g, '#6a4a2a', x, y, 2, 1);
+      px(g, '#8a6a3a', x, y, 1, 1);
+    }
+    px(g, gold, topX - 1, topY + 1, 3, 1);
+    px(g, gold, baseX - 1, baseY - 1, 3, 1);
+    g.save(); g.globalCompositeOperation = 'lighter';
+    g.fillStyle = hexA(orb, 0.2);
+    g.beginPath(); g.arc(topX, topY - 2, 6, 0, Math.PI * 2); g.fill();
+    g.restore();
+    px(g, orb, topX - 2, topY - 4, 5, 5);
+    px(g, lighten(orb, 0.4), topX - 1, topY - 3, 2, 2);
+    px(g, '#ffffff', topX - 1, topY - 3, 1, 1);
+    px(g, o, hx, handY, 3, 3);
+    px(g, d.skin, hx + 1, handY + 1, 1, 2);
+    return;
+  }
+
+  if (w === 'spear') {
+    const sx = hx + 2;
+    px(g, '#5a3a22', sx - 1, 3, 2, 22);
+    px(g, '#8a6a3a', sx, 4, 1, 20);
+    px(g, steel, sx - 2, 0, 4, 4);
+    px(g, steelHi, sx - 1, -1, 2, 3);
+    px(g, gold, sx - 2, 4, 4, 1);
+    px(g, '#c05a4a', sx, 5, 2, 4);
+    px(g, o, hx, handY, 3, 3);
+    px(g, d.skin, hx + 1, handY + 1, 1, 2);
+    return;
+  }
+
+  if (w === 'axe' || w === 'club') {
+    const ax = hx + 1;
+    px(g, '#5a3a22', ax, 2, 2, 20);
+    if (w === 'axe') {
+      px(g, steel, ax - 3, 0, 8, 6);
+      px(g, steelHi, ax - 3, 0, 7, 2);
+      px(g, steelSh, ax - 3, 5, 8, 1);
+      px(g, gold, ax, 6, 2, 1);
+    } else {
+      px(g, '#7a5a3a', ax - 2, 0, 6, 7);
+      px(g, '#9a7a5a', ax - 1, 1, 2, 4);
+      px(g, gold, ax - 2, 7, 6, 1);
+    }
+    px(g, o, hx, handY, 3, 3);
+    px(g, d.skin, hx + 1, handY + 1, 1, 2);
+    return;
+  }
+
+  // Sword (default): the blade is in hand for every attack pose.
+  let handX = hx + 2, handY2 = handY;
+  let tipX, tipY;
+  if (pose === 'windup') { handX = hx + 3; handY2 = top + 2; tipX = hx + 7; tipY = top - 6; }
+  else if (pose === 'strike') { handX = hx + 4; handY2 = top + 5; tipX = hx + 9; tipY = top + 4; }
+  else { handX = hx + 3; handY2 = top + 7; tipX = hx + 7; tipY = top + 10; }
+
+  // Arm from shoulder to hand.
+  const shoulderX = hx + 1, shoulderY = top + 2;
+  const steps = Math.max(Math.abs(handX - shoulderX), Math.abs(handY2 - shoulderY));
+  for (let i = 0; i <= steps; i++) {
+    const t = steps ? i / steps : 0;
+    const x = Math.round(shoulderX + (handX - shoulderX) * t);
+    const y = Math.round(shoulderY + (handY2 - shoulderY) * t);
+    px(g, o, x - 1, y, 3, 3);
+    px(g, d.top, x, y, 2, 2);
+  }
+  px(g, o, handX - 1, handY2 - 1, 3, 3);
+  px(g, d.skin, handX, handY2, 2, 2);
+
+  // Blade.
+  const bx = handX, by = handY2;
+  const dx = tipX - bx, dy = tipY - by;
+  const len = Math.max(1, Math.round(Math.hypot(dx, dy)));
+  for (let i = 0; i <= len; i++) {
+    const t = i / len;
+    const x = Math.round(bx + dx * t);
+    const y = Math.round(by + dy * t);
+    px(g, o, x - 1, y, 3, 2);
+    px(g, steel, x, y, 2, 1);
+    if (i < len * 0.6) px(g, steelHi, x, y, 1, 1);
+  }
+  px(g, gold, bx - 2, by - 1, 5, 2);
+  px(g, goldHi, bx - 1, by - 1, 2, 1);
+  px(g, '#4a2e1c', bx - 2, by + 1, 2, 2);
+
+  if (pose === 'strike') {
+    g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7;
+    g.strokeStyle = '#fff6d8'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(bx - 2, by - 2); g.lineTo(tipX + 1, tipY - 2); g.stroke();
+    g.restore();
+  }
+}
+
+function drawBlink(g, d, facing) {
+  const lid = darken(d.skin2, 0.35);
+  if (facing === 'down') {
+    px(g, d.skin, 8, 6, 1, 2);
+    px(g, d.skin, 12, 6, 1, 2);
+    px(g, lid, 8, 7, 1, 1);
+    px(g, lid, 12, 7, 1, 1);
+  } else if (facing === 'right') {
+    px(g, d.skin, 12, 6, 1, 2);
+    px(g, lid, 12, 7, 1, 1);
+  }
+}
+
+// Map a battle animation to a sprite pose. `kind` is set when the animation
+// starts ('attack' or 'cast').
+export function poseForAnim(anim) {
+  if (!anim) return null;
+  if (anim.kind === 'cast') return 'cast';
+  const t = anim.t / anim.dur;
+  if (t < 0.3) return 'windup';
+  if (t < 0.68) return 'strike';
+  return 'recover';
+}
+
+// Deterministic blink so each character keeps its own rhythm.
+export function isBlinking(time, seed = 0) {
+  return ((time + seed * 1.37) % 3.8) < 0.12;
+}
+
 function flipCanvas(src) {
   const { c, g } = makeCanvas(src.width, src.height);
   g.translate(src.width, 0); g.scale(-1, 1);
@@ -609,29 +856,35 @@ function flipCanvas(src) {
   return c;
 }
 
-export function getCharSprite(id, facing = 'down', frame = 0) {
+export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false) {
   const def = HUMANS[id];
-  if (!def) return getCharSprite('villager1', facing, frame);
-  const key = `${id}|${facing}|${frame}`;
+  if (!def) return getCharSprite('villager1', facing, frame, pose, blink);
+  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}`;
   if (cache.has(key)) return cache.get(key);
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.imageSmoothingEnabled = false;
+  const paint = (ctx, face) => {
+    if (pose && face === 'right') drawRightPose(ctx, def, pose);
+    else if (pose) drawHuman(ctx, def, face, 0);
+    else drawHuman(ctx, def, face, frame);
+    if (blink) drawBlink(ctx, def, face);
+  };
   if (facing === 'left') {
     const { c: rc, g: rg } = makeCanvas(SPRITE_W, SPRITE_H);
-    drawHuman(rg, def, 'right', frame);
+    paint(rg, 'right');
     const flipped = flipCanvas(rc);
     g.drawImage(flipped, 0, 0);
   } else {
-    drawHuman(g, def, facing, frame);
+    paint(g, facing);
   }
   cache.set(key, c);
   return c;
 }
 
-function getSilhouette(id, facing, frame) {
-  const key = `${id}|${facing}|${frame}`;
+function getSilhouette(id, facing, frame, pose = null, blink = false) {
+  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}`;
   if (silhouetteCache.has(key)) return silhouetteCache.get(key);
-  const src = getCharSprite(id, facing, frame);
+  const src = getCharSprite(id, facing, frame, pose, blink);
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.drawImage(src, 0, 0);
   g.globalCompositeOperation = 'source-atop';
@@ -641,11 +894,22 @@ function getSilhouette(id, facing, frame) {
   return c;
 }
 
-// Draw character with feet anchored at (x,y)
+// Draw character with feet anchored at (x,y). Optional pose/blink select
+// battle-specific sheets; scaleX/scaleY/rot squash the sprite around its feet.
 export function drawCharacter(g, id, x, y, facing = 'down', frame = 0, scale = 3, opts = {}) {
-  const spr = opts.flash ? getSilhouette(id, facing, frame) : getCharSprite(id, facing, frame);
+  const spr = opts.flash
+    ? getSilhouette(id, facing, frame, opts.pose, opts.blink)
+    : getCharSprite(id, facing, frame, opts.pose, opts.blink);
   const w = SPRITE_W * scale, h = SPRITE_H * scale;
   const dx = Math.round(x - w / 2), dy = Math.round(y - h);
+  const transformed = opts.scaleX != null || opts.scaleY != null || opts.rot;
+  if (transformed) {
+    g.save();
+    g.translate(x, y);
+    if (opts.rot) g.rotate(opts.rot);
+    g.scale(opts.scaleX ?? 1, opts.scaleY ?? 1);
+    g.translate(-x, -y);
+  }
   if (opts.alpha != null) g.globalAlpha = opts.alpha;
   g.drawImage(spr, dx, dy, w, h);
   if (opts.flash) {
@@ -655,6 +919,7 @@ export function drawCharacter(g, id, x, y, facing = 'down', frame = 0, scale = 3
     g.globalCompositeOperation = 'source-over';
   }
   g.globalAlpha = 1;
+  if (transformed) g.restore();
 }
 
 // ---------------- Portraits ----------------

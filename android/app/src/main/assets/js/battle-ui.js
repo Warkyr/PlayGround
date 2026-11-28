@@ -2,7 +2,7 @@
 import { Input, wait, clamp, rand, randInt, chance } from './util.js';
 import { audio } from './audio.js';
 import { ui } from './ui.js';
-import { drawBattleBG, drawEnemy, drawCharacter, getPortrait, getEnemyThumb, FX, enemySpriteMetrics } from './art.js';
+import { drawBattleBG, drawEnemy, drawCharacter, getPortrait, getEnemyThumb, FX, enemySpriteMetrics, poseForAnim, isBlinking, hexA } from './art.js';
 import { SKILLS, ITEMS, STATUS_INFO, ELEMENTS } from './data.js';
 
 const el = (sel) => document.querySelector(sel);
@@ -12,6 +12,14 @@ const elem = (tag, cls, html) => {
   if (html != null) e.innerHTML = html;
   return e;
 };
+// Empty the command panel as soon as an action is locked in, so the spell
+// animation and its aura are not hidden behind a stale menu.
+function clearCommand(state) {
+  const root = state.ui.command;
+  if (!root) return;
+  root.classList.remove('with-party');
+  root.innerHTML = '';
+}
 
 export function setupBattleUI(state) {
   const root = el('#battle-ui');
@@ -24,13 +32,17 @@ export function setupBattleUI(state) {
       <div class="bar boss"><i id="boss-fill"></i></div>
     </div>
     <div class="battle-party" id="battle-party"></div>
-    <div class="battle-command" id="battle-command"></div>
+    <div class="battle-left" id="battle-left">
+      <div class="battle-cast" id="battle-cast"></div>
+      <div class="battle-command" id="battle-command"></div>
+    </div>
     <div id="battle-target-layer"></div>`;
   state.ui = {
     root,
     log: el('#battle-log'),
     order: el('#turn-order'),
     party: el('#battle-party'),
+    cast: el('#battle-cast'),
     command: el('#battle-command'),
     target: el('#battle-target-layer'),
     boss: el('#boss-hud'),
@@ -126,9 +138,26 @@ export function layoutBattle(state) {
   });
 }
 
+// Pixel-art busts of the main characters, shown in the bottom-left above the
+// command text. The member whose turn it is gets a gold frame.
+function renderCast(state) {
+  const cast = state.ui.cast;
+  if (!cast) return;
+  cast.innerHTML = state.allies.map((m) => `
+    <div class="cast-member ${state.current === m ? 'active' : ''} ${m.hp <= 0 ? 'dead' : ''}" title="${m.name}">
+      <canvas width="48" height="48" data-castface="${m.id}"></canvas>
+      <span>${m.name}</span>
+    </div>`).join('');
+  state.allies.forEach((m) => {
+    const cv = cast.querySelector(`[data-castface="${m.id}"]`);
+    if (cv) cv.getContext('2d').drawImage(getPortrait(m.sprite, 96), 0, 0, 48, 48);
+  });
+}
+
 export function syncHUD(state) {
   if (!state.ui) return;
   layoutBattle(state);
+  renderCast(state);
   const party = state.ui.party;
   party.innerHTML = state.allies.map((m) => `
     <div class="battle-unit ${state.current === m ? 'active' : ''} ${m.hp <= 0 ? 'dead' : ''}" data-ally="${m.id}">
@@ -290,6 +319,7 @@ export function skillMenu(state, actor) {
       if (i >= skills.length) { back(); return; }
       if (actor.mp < skills[i].sk.cost) { audio.sfx('cancel'); ui.toast('MP insuficiente.', 'red', '✦'); return; }
       audio.sfx('confirm');
+      clearCommand(state);
       finishMenu(handler, resolve, skills[i].sid);
     };
     list.querySelectorAll('.skill-row').forEach((row, i) => {
@@ -339,6 +369,7 @@ export function itemMenu(state, game) {
     const choose = (i) => {
       if (!ids.length || i >= ids.length) { back(); return; }
       audio.sfx('confirm');
+      clearCommand(state);
       finishMenu(handler, resolve, ids[i]);
     };
     list.querySelectorAll('.skill-row').forEach((row, i) => {
@@ -417,15 +448,51 @@ export function targetMenu(state, opts = {}) {
 }
 
 // ---------------- Rendering ----------------
+// Element-coloured casting aura: soft body glow, a spreading rune ring at the
+// feet and six sparks orbiting the circle.
+function drawCastAura(g, state, x, y, col, p, ringW) {
+  const r = ringW + p * 26;
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  const ag = g.createRadialGradient(x, y - 14, 2, x, y - 14, r);
+  ag.addColorStop(0, hexA(col, 0.42 * p));
+  ag.addColorStop(1, hexA(col, 0));
+  g.fillStyle = ag;
+  g.beginPath(); g.arc(x, y - 14, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = hexA(col, 0.55 * p); g.lineWidth = 2;
+  g.beginPath(); g.ellipse(x, y, ringW + p * 14, ringW * 0.3 + p * 5, 0, 0, Math.PI * 2); g.stroke();
+  const ang0 = state.time * 5;
+  for (let k = 0; k < 6; k++) {
+    const a = ang0 + k * (Math.PI / 3);
+    const sx = x + Math.cos(a) * (ringW + 6 + p * 8);
+    const sy = y + Math.sin(a) * (ringW * 0.32 + p * 3);
+    g.fillStyle = hexA(col, 0.85 * p);
+    g.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+  }
+  g.restore();
+}
+
 export function drawBattleFrame(state, now) {
-  const dt = state.lastTime ? Math.min(0.05, (now - state.lastTime) / 1000) : 0.016;
+  let dt = state.lastTime ? Math.min(0.05, (now - state.lastTime) / 1000) : 0.016;
   state.lastTime = now;
+  const realDt = dt;
+  // Hit-stop freezes the world for a few frames on impact, then resumes.
+  if (state.hitstop > 0) {
+    state.hitstop = Math.max(0, state.hitstop - dt);
+    dt = 0;
+  }
   state.time += dt;
+  if (state.introT > 0) state.introT = Math.max(0, state.introT - realDt);
   const g = state.ctx;
   const w = state.w = window.innerWidth;
   const h = state.h = window.innerHeight;
   if (!state.fx) state.fx = new FX();
   state.fx.update(dt);
+  if (state.zoom > 0) state.zoom = Math.max(0, state.zoom - dt * 3.4);
+  if (state.hurtT > 0) state.hurtT = Math.max(0, state.hurtT - dt);
+  if (state.victoryT > 0) state.victoryT = Math.max(0, state.victoryT - realDt);
+  const battleRoot = document.getElementById('battle-ui');
+  if (battleRoot) battleRoot.classList.toggle('victory', state.victoryT > 0);
   layoutBattle(state);
 
   // ambient particles
@@ -450,24 +517,80 @@ export function drawBattleFrame(state, now) {
       a.anim.t += dt;
       if (a.anim.t >= a.anim.dur) a.anim = null;
     }
+    if (a.recoil) {
+      a.recoil.t += dt;
+      if (a.recoil.t >= a.recoil.dur) a.recoil = null;
+    }
   }
 
   const shake = state.fx.offset();
   g.save();
+  const zoom = 1 + (state.zoom || 0) * 0.035;
+  if (zoom !== 1) {
+    g.translate(w / 2, h * 0.56);
+    g.scale(zoom, zoom);
+    g.translate(-w / 2, -h * 0.56);
+  }
   g.translate(shake.x, shake.y);
   drawBattleBG(g, w, h, state.bg, state.time);
 
   // party sprites
   const alive = state.allies.filter((m) => m.hp > 0);
   for (const m of alive) {
-    let dx = 0, dy = 0;
+    let dx = 0, dy = 0, sx = 1, sy = 1, rot = 0;
     if (m.anim) {
       const p = Math.sin(clamp(m.anim.t / m.anim.dur, 0, 1) * Math.PI);
       dx = (m.anim.dx || 34) * p;
       dy = -6 * p;
+      sx = 1 + 0.07 * p;
+      sy = 1 - 0.06 * p;
+      rot = ((m.anim.dx || 34) > 0 ? 1 : -1) * 0.025 * p;
+    }
+    let rx = 0;
+    if (m.recoil) {
+      const p = Math.sin(clamp(m.recoil.t / m.recoil.dur, 0, 1) * Math.PI);
+      rx = m.recoil.dir * m.recoil.mag * p;
+      sy = 1 + 0.05 * p;
+      sx = 1 - 0.04 * p;
     }
     const bob = Math.sin(state.time * 2 + (m.id.length)) * 1.2;
-    drawCharacter(g, m.sprite, m.bx + dx, m.by + bob + dy, 'right', 0, m.bs, { flash: m.flashT > 0 });
+    const pose = m.anim ? poseForAnim(m.anim) : null;
+    const blink = !m.anim && isBlinking(state.time, m.id.length + 1);
+    // Casting aura: element-coloured glow and a rune ring spreading at the feet.
+    if (m.anim && m.anim.kind === 'cast') {
+      const p = Math.sin(clamp(m.anim.t / m.anim.dur, 0, 1) * Math.PI);
+      const col = m.anim.color || '#8ad8ff';
+      drawCastAura(g, state, m.bx, m.by, col, p, 24);
+      if (chance(0.55)) {
+        state.fx.burst(m.bx + rand(-11, 11), m.by - 6, {
+          count: 1, colors: [col, '#ffffff'], speedMin: 10, speedMax: 34,
+          gravity: -46, glow: true, sizeMin: 1, sizeMax: 2.4, lifeMin: 0.25, lifeMax: 0.6,
+        });
+      }
+    }
+    // Victory hop: each member jumps on its own beat, squashing as it lands.
+    if (state.victoryT > 0 && m.celebrate != null) {
+      const t = 1.5 - state.victoryT;
+      const hop = Math.max(0, Math.sin(t * 7 + m.celebrate * 7));
+      dy -= hop * 16;
+      sy += hop * 0.07;
+      sx -= hop * 0.03;
+    }
+    // Dash afterimages sell the lunge toward the enemy.
+    if (m.anim) {
+      const base = m.anim.t / m.anim.dur;
+      for (let k = 3; k >= 1; k--) {
+        const pk = base - k * 0.05;
+        if (pk < 0) continue;
+        const pp = Math.sin(clamp(pk, 0, 1) * Math.PI);
+        drawCharacter(g, m.sprite, m.bx + (m.anim.dx || 34) * pp, m.by + bob, 'right', 0, m.bs, { alpha: 0.08 * (4 - k), pose });
+      }
+      // Dust kicked up at the feet during the dash.
+      if (chance(0.4)) {
+        state.fx.burst(m.bx - 6, m.by, { count: 1, colors: ['#c9b98a', '#8a7a5a'], speedMin: 8, speedMax: 38, gravity: -8, sizeMin: 1, sizeMax: 2.4, lifeMin: 0.2, lifeMax: 0.45, glow: false });
+      }
+    }
+    drawCharacter(g, m.sprite, m.bx + dx + rx, m.by + bob + dy, 'right', 0, m.bs, { flash: m.flashT > 0, pose, blink, scaleX: sx, scaleY: sy, rot });
     if (state.current === m && state.phase === 'command') {
       g.fillStyle = 'rgba(231,199,123,.85)';
       const ay = m.by - 28 * m.bs - 18 + Math.sin(state.time * 4) * 3;
@@ -484,10 +607,29 @@ export function drawBattleFrame(state, now) {
   // enemies
   for (const e of state.enemies) {
     if (e.hp <= 0 && !e.deadDrawn) continue;
-    let dx = 0, dy = 0;
+    let dx = 0, sx = 1, sy = 1, rot = 0;
     if (e.anim) {
       const p = Math.sin(clamp(e.anim.t / e.anim.dur, 0, 1) * Math.PI);
       dx = (e.anim.dx || -34) * p;
+      sx = 1 + 0.06 * p;
+      sy = 1 - 0.05 * p;
+      rot = ((e.anim.dx || -34) < 0 ? -1 : 1) * 0.022 * p;
+    }
+    let rx = 0;
+    if (e.recoil) {
+      const p = Math.sin(clamp(e.recoil.t / e.recoil.dur, 0, 1) * Math.PI);
+      rx = e.recoil.dir * e.recoil.mag * p;
+      sy = 1 + 0.05 * p;
+      sx = 1 - 0.04 * p;
+    }
+    const epose = e.anim ? poseForAnim(e.anim) : null;
+    const eblink = !e.anim && isBlinking(state.time, (e.bobPhase || 0) + 2);
+    // Subtle breathing when idle, so beasts never look frozen.
+    if (!e.anim && e.hp > 0) sy *= 1 + Math.sin(state.time * 1.9 + (e.bobPhase || 0)) * 0.016;
+    // Enemy spellcasters get the same elemental aura as the party.
+    if (e.anim && e.anim.kind === 'cast' && e.hp > 0) {
+      const p = Math.sin(clamp(e.anim.t / e.anim.dur, 0, 1) * Math.PI);
+      drawCastAura(g, state, e.x, e.y, e.anim.color || '#b795e8', p, 30);
     }
     if (e.hp <= 0) {
       g.save(); g.globalAlpha = Math.max(0, 0.35 - (e.deadT || 0) * 0.1);
@@ -496,7 +638,16 @@ export function drawBattleFrame(state, now) {
       e.deadT = (e.deadT || 0) + dt;
       continue;
     }
-    drawEnemy(g, e.id, e.x + dx, e.y, e.scale, state.time, { flash: e.flashT > 0, phase: e.bobPhase });
+    if (e.anim) {
+      const base = e.anim.t / e.anim.dur;
+      for (let k = 3; k >= 1; k--) {
+        const pk = base - k * 0.05;
+        if (pk < 0) continue;
+        const pp = Math.sin(clamp(pk, 0, 1) * Math.PI);
+        drawEnemy(g, e.id, e.x + (e.anim.dx || -34) * pp, e.y, e.scale, state.time, { alpha: 0.08 * (4 - k), bob: false, pose: epose });
+      }
+    }
+    drawEnemy(g, e.id, e.x + dx + rx, e.y, e.scale, state.time, { flash: e.flashT > 0, phase: e.bobPhase, pose: epose, blink: eblink, scaleX: sx, scaleY: sy, rot });
     // HP bar — anchored to the sprite's real drawn height so it never floats.
     // Bosses already have the top strip, so skip the duplicate world-space bar.
     const bw = clamp((e.drawW || e.scale * 30) * 0.92, 50, 190);
@@ -530,7 +681,70 @@ export function drawBattleFrame(state, now) {
   }
 
   state.fx.draw(g);
+  // Red edge pulse when a party member is struck.
+  if (state.hurtT > 0) {
+    const a = (state.hurtT / 0.4) * 0.5;
+    const vg = g.createRadialGradient(w / 2, h / 2, h * 0.32, w / 2, h / 2, h * 0.9);
+    vg.addColorStop(0, 'rgba(150,20,34,0)');
+    vg.addColorStop(1, `rgba(150,20,34,${a})`);
+    g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  }
   g.restore();
+
+  // Victory banner: slides up and settles, then fades with the celebration.
+  if (state.victoryT > 0) {
+    const t = 1.5 - state.victoryT;
+    const inT = clamp(t / 0.28, 0, 1);
+    const outT = clamp((state.victoryT - 0.2) / 0.35, 0, 1);
+    const a = Math.min(inT, outT);
+    const ease = 1 - Math.pow(1 - inT, 3);
+    g.save();
+    g.globalAlpha = a;
+    g.translate(w / 2, h * 0.26 - (1 - ease) * 26);
+    const scale = 0.9 + ease * 0.1;
+    g.scale(scale, scale);
+    // Backing plate keeps the banner legible over any arena.
+    const pw = Math.min(w * 0.78, 390), ph = 78;
+    g.fillStyle = 'rgba(6,10,18,.74)';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(-pw / 2, -ph / 2, pw, ph, 8); else g.rect(-pw / 2, -ph / 2, pw, ph);
+    g.fill();
+    g.strokeStyle = 'rgba(231,199,123,.45)'; g.lineWidth = 1;
+    g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 42px "Press Start 2P", monospace';
+    g.shadowColor = 'rgba(255,220,140,.6)'; g.shadowBlur = 16;
+    g.lineWidth = 7; g.strokeStyle = 'rgba(8,10,18,.95)';
+    g.strokeText('VITÓRIA', 0, 0);
+    const bg = g.createLinearGradient(0, -22, 0, 22);
+    bg.addColorStop(0, '#fffbe8'); bg.addColorStop(0.5, '#f0d48a'); bg.addColorStop(1, '#c99a48');
+    g.fillStyle = bg; g.fillText('VITÓRIA', 0, 0);
+    g.shadowBlur = 0;
+    // Soft light sweep across the letters.
+    const sweep = ((t * 0.9) % 1) * 2 - 0.5;
+    const sx2 = sweep * w * 0.5;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = a * 0.45;
+    const lg = g.createLinearGradient(sx2 - 46, 0, sx2 + 46, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,0)');
+    lg.addColorStop(0.5, 'rgba(255,255,255,0.85)');
+    lg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = lg;
+    g.fillRect(sx2 - 46, -34, 92, 68);
+    g.restore();
+    g.restore();
+  }
+
+  // Cinematic battle intro: a dark wipe with a thin gold light sweep.
+  if (state.introT > 0) {
+    const t = clamp(state.introT / 0.6, 0, 1);
+    g.fillStyle = `rgba(4,8,16,${t * 0.92})`;
+    g.fillRect(0, 0, w, h);
+    const sx = w * (1 - t);
+    g.fillStyle = `rgba(231,199,123,${t * 0.5})`;
+    g.fillRect(sx - 1, 0, 2, h);
+  }
 }
 
 export function battleActorPos(actor) {
