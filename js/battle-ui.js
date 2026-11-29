@@ -127,12 +127,14 @@ export function layoutBattle(state) {
     e.labelLift = n > 1 ? (i % 2) * (compact ? 13 : 17) : 0;
   });
 
-  const alive = state.allies.filter((m) => m.hp > 0);
+  // Position the whole roster, including fallen allies: revive effects and
+  // floating numbers need a valid anchor before syncHUD repaints the living.
   const px0 = compact ? w * 0.13 : w * 0.2;
   const px1 = compact ? w * 0.43 : w * 0.43;
   const py = compact ? h * 0.52 : h * 0.67;
-  alive.forEach((m, i) => {
-    m.bx = alive.length === 1 ? (px0 + px1) / 2 : px0 + (px1 - px0) * (i / (alive.length - 1));
+  const roster = state.allies;
+  roster.forEach((m, i) => {
+    m.bx = roster.length === 1 ? (px0 + px1) / 2 : px0 + (px1 - px0) * (i / (roster.length - 1));
     m.by = py + (i % 2) * (compact ? 8 : 14);
     m.bs = compact ? 4.2 : 5.4;
   });
@@ -218,7 +220,8 @@ export function statusPips(actor) {
   }
   for (const b of actor.buffs || []) {
     if (b.turns > 0) {
-      const key = b.stat === 'atk' ? (b.mult >= 1 ? 'atkUp' : 'atkDown') : 'defUp';
+      const key = b.stat === 'atk' ? (b.mult >= 1 ? 'atkUp' : 'atkDown')
+        : b.stat === 'regen' ? 'regen' : 'defUp';
       const inf = STATUS_INFO[key];
       pips.push(`<span class="status-pip" title="${inf.name}">${inf.icon}</span>`);
     }

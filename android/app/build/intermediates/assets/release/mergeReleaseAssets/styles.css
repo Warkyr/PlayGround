@@ -681,3 +681,26 @@ button{font-family:inherit;color:inherit;}
 @media (hover:hover) and (pointer:fine){
   #touch-controls{display:none !important;}
 }
+
+/* Short landscape (e.g. 844x390 phones): the stacked title is taller than the
+   viewport, which clipped the logo and hid the last menu buttons. Split it
+   into a logo column and a menu column so every option stays reachable. */
+@media (max-height:560px) and (min-width:680px){
+  .title-inner{
+    width:min(900px,96vw);padding:8px 16px;
+    display:grid;grid-template-columns:1fr minmax(260px,320px);
+    grid-template-areas:"eyebrow menu" "logo menu" "sub menu" "badge menu";
+    align-items:center;column-gap:32px;
+  }
+  .title-eyebrow{grid-area:eyebrow;margin:0 0 6px;font-size:6.5px;letter-spacing:2px;text-align:left;}
+  .title-logo{grid-area:logo;text-align:left;}
+  .title-logo h1{font-size:clamp(26px,5vw,40px);letter-spacing:2px;}
+  .title-logo h1 .small{font-size:clamp(11px,1.8vw,16px);letter-spacing:clamp(3px,1vw,8px);margin-top:4px;}
+  .title-rule{display:none;}
+  .title-sub{grid-area:sub;font-size:14px;line-height:1.3;margin:6px 0 0;text-align:left;letter-spacing:1px;}
+  .title-menu{grid-area:menu;width:100%;margin:0;gap:5px;}
+  .title-btn{padding:7px 10px;font-size:9px;letter-spacing:1px;}
+  .title-btn .t-sub{font-size:11px;margin-top:1px;}
+  .title-badge{grid-area:badge;justify-self:start;margin-top:6px;font-size:6px;}
+  .title-foot{display:none;}
+}

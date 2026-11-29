@@ -50,7 +50,7 @@ export const SKILLS = {
     desc: 'Traz um aliado caído de volta com metade do HP.', fx: 'holy', sfx: 'holy' },
   luz: { name: 'Luz Purificadora', cost: 10, target: 'enemy', kind: 'mag', power: 1.9, element: 'holy',
     desc: 'Uma lança de luz sagrada.', fx: 'holy', sfx: 'holy' },
-  prece: { name: 'Prece de Cura', cost: 14, target: 'allAllies', kind: 'buff', buff: { stat: 'regen', mult: 1, turns: 3 },
+  prece: { name: 'Prece de Cura', cost: 14, target: 'allAllies', kind: 'buff', buff: { stat: 'regen', mult: 0.1, turns: 3 },
     desc: 'Todos os aliados regeneram HP por 3 turnos.', fx: 'heal', sfx: 'heal' },
   alvorada: { name: 'Alvorada', cost: 28, target: 'allAllies', kind: 'healAll', heal: 85, healMag: 1.7, cleanse: true,
     desc: 'Luz do amanhecer cura e purifica todos os aliados.', fx: 'holyAll', sfx: 'holy' },
