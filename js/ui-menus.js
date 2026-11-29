@@ -337,7 +337,9 @@ export async function pauseMenu(game, actions = {}) {
     if (focus === 'nav') {
       if (a === 'up') { navIndex = (navIndex - 1 + tabs.length) % tabs.length; switchTab(navIndex); return true; }
       if (a === 'down') { navIndex = (navIndex + 1) % tabs.length; switchTab(navIndex); return true; }
-      if (a === 'right' || a === 'confirm') {
+      if (a === 'left') { switchTab(tabIndex - 1); return true; }
+      if (a === 'right') { switchTab(tabIndex + 1); return true; }
+      if (a === 'confirm') {
         const tab = tabs[tabIndex];
         if (tab === 'save') { focus = 'content'; contentIndex = 0; renderContent(); return true; }
         if (tab === 'items' || tab === 'system') { focus = 'content'; contentIndex = 0; renderContent(); return true; }

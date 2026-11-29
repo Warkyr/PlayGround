@@ -429,63 +429,83 @@ class UI {
   async title(opts = {}) {
     this.titleActive = true;
     const hasSave = !!opts.save;
-    const wrap = document.createElement('div');
-    wrap.className = 'title-wrap';
-    wrap.innerHTML = `
-      <div class="title-inner">
-        <div class="title-eyebrow">Uma lenda de cinzas e aurora</div>
-        <div class="title-logo">
-          <h1>LÂMINA<span class="small">DO AMANHECER</span></h1>
-        </div>
-        <div class="title-rule"><span>✦</span></div>
-        <p class="title-sub">Traído pela amada e pelo melhor amigo.<br>Renascido na escuridão.</p>
-        <div class="title-menu">
-          <button class="title-btn" data-act="continue" ${hasSave ? '' : 'disabled'}>Continuar<span class="t-sub">${hasSave ? opts.saveLabel || '' : 'Nenhum progresso salvo'}</span></button>
-          <button class="title-btn" data-act="new">Novo Jogo<span class="t-sub">Começar a jornada de Kael</span></button>
-          <button class="title-btn" data-act="chronicles">Crônicas<span class="t-sub">O mundo de Valdoria</span></button>
-          <button class="title-btn" data-act="credits">Créditos<span class="t-sub">Quem ergueu esta lenda</span></button>
-          <button class="title-btn" data-act="sound" id="title-sound">Som: Ligado</button>
-        </div>
-        ${opts.completed ? '<div class="title-badge">✦ LENDA CONCLUÍDA ✦</div>' : ''}
-      </div>
-      <div class="title-foot">Um RPG de turnos · <span>✦</span> · Jogue com teclado, mouse ou toque</div>`;
-    this.openScreen(wrap, { dim: false, className: 'title-layer' });
-    this.updateMuteIcon(audio.muted);
-    this.showHUD(false);
-    this.setTouchVisible(false);
-
-    const buttons = [...wrap.querySelectorAll('.title-btn')];
-    let sel = buttons.findIndex((b) => !b.disabled);
-    const setSel = (i) => {
-      sel = i;
-      buttons.forEach((b, j) => b.classList.toggle('sel', j === sel));
-      if (!buttons[sel].disabled) audio.sfx('cursor');
-    };
-    setSel(sel);
-
+    // Re-render the menu after visiting a sub-screen (Crônicas/Créditos):
+    // those screens replace the layer content, so the old buttons would be
+    // detached and the title would stay blank forever.
+    let lastSel = -1;
     while (true) {
-      const action = await new Promise((resolve) => {
-        const finish = (a) => { Input.pop(handler); audio.sfx('confirm'); resolve(a); };
-        const handler = (a) => {
-          if (a === 'up') { let i = sel; do { i = (i - 1 + buttons.length) % buttons.length; } while (buttons[i].disabled); setSel(i); return true; }
-          if (a === 'down') { let i = sel; do { i = (i + 1) % buttons.length; } while (buttons[i].disabled); setSel(i); return true; }
-          if (a === 'confirm') { if (!buttons[sel].disabled) finish(buttons[sel].dataset.act); return true; }
-          if (a === 'cancel') { return true; }
-          return true;
-        };
-        Input.push(handler);
-        buttons.forEach((b, i) => {
-          b.addEventListener('mouseenter', () => { if (!b.disabled) setSel(i); });
-          b.addEventListener('click', () => { if (!b.disabled) { setSel(i); finish(b.dataset.act); } });
+      const wrap = document.createElement('div');
+      wrap.className = 'title-wrap';
+      wrap.innerHTML = `
+        <div class="title-inner">
+          <div class="title-eyebrow">Uma lenda de cinzas e aurora</div>
+          <div class="title-logo">
+            <h1>LÂMINA<span class="small">DO AMANHECER</span></h1>
+          </div>
+          <div class="title-rule"><span>✦</span></div>
+          <p class="title-sub">Traído pela amada e pelo melhor amigo.<br>Renascido na escuridão.</p>
+          <div class="title-menu">
+            <button class="title-btn" data-act="continue" ${hasSave ? '' : 'disabled'}>Continuar<span class="t-sub">${hasSave ? opts.saveLabel || '' : 'Nenhum progresso salvo'}</span></button>
+            <button class="title-btn" data-act="new">Novo Jogo<span class="t-sub">Começar a jornada de Kael</span></button>
+            <button class="title-btn" data-act="chronicles">Crônicas<span class="t-sub">O mundo de Valdoria</span></button>
+            <button class="title-btn" data-act="credits">Créditos<span class="t-sub">Quem ergueu esta lenda</span></button>
+            <button class="title-btn" data-act="sound" id="title-sound">Som: Ligado</button>
+          </div>
+          ${opts.completed ? '<div class="title-badge">✦ LENDA CONCLUÍDA ✦</div>' : ''}
+        </div>
+        <div class="title-foot">Um RPG de turnos · <span>✦</span> · Jogue com teclado, mouse ou toque</div>`;
+      this.openScreen(wrap, { dim: false, className: 'title-layer' });
+      this.updateMuteIcon(audio.muted);
+      this.showHUD(false);
+      this.setTouchVisible(false);
+
+      const buttons = [...wrap.querySelectorAll('.title-btn')];
+      let sel = (lastSel >= 0 && !buttons[lastSel].disabled)
+        ? lastSel
+        : buttons.findIndex((b) => !b.disabled);
+      const setSel = (i) => {
+        sel = i; lastSel = i;
+        buttons.forEach((b, j) => b.classList.toggle('sel', j === sel));
+        if (!buttons[sel].disabled) audio.sfx('cursor');
+      };
+      setSel(sel);
+
+      // One set of listeners for the whole screen; `pendingFinish` always
+      // points at the current keyboard promise so toggling sound does not
+      // stack duplicate click handlers.
+      let pendingFinish = null;
+      buttons.forEach((b, i) => {
+        b.addEventListener('mouseenter', () => { if (!b.disabled) setSel(i); });
+        b.addEventListener('click', () => {
+          if (b.disabled || !pendingFinish) return;
+          setSel(i);
+          pendingFinish(b.dataset.act);
         });
       });
 
-      if (action === 'sound') {
-        audio.unlock();
-        const m = audio.toggleMuted();
-        this.updateMuteIcon(m);
-        continue;
+      let action = null;
+      while (!action) {
+        action = await new Promise((resolve) => {
+          const finish = (a) => { pendingFinish = null; Input.pop(handler); audio.sfx('confirm'); resolve(a); };
+          pendingFinish = finish;
+          const handler = (a) => {
+            if (a === 'up') { let i = sel; do { i = (i - 1 + buttons.length) % buttons.length; } while (buttons[i].disabled); setSel(i); return true; }
+            if (a === 'down') { let i = sel; do { i = (i + 1) % buttons.length; } while (buttons[i].disabled); setSel(i); return true; }
+            if (a === 'confirm') { if (!buttons[sel].disabled) finish(buttons[sel].dataset.act); return true; }
+            if (a === 'cancel') { return true; }
+            return true;
+          };
+          Input.push(handler);
+        });
+
+        if (action === 'sound') {
+          audio.unlock();
+          const m = audio.toggleMuted();
+          this.updateMuteIcon(m);
+          action = null;
+        }
       }
+
       if (action === 'chronicles') { await this.showChronicles(); continue; }
       if (action === 'credits') { await this.showCredits(); continue; }
       this.titleActive = false;
@@ -495,10 +515,33 @@ class UI {
     }
   }
 
-  async showChronicles() {
+  async showStoryScreen(html) {
     const content = document.createElement('div');
     content.className = 'screen story-screen';
-    content.innerHTML = `
+    content.innerHTML = html;
+    this.openScreen(content, { dim: true });
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        Input.pop(handler);
+        this.closeScreen();
+        resolve();
+      };
+      const handler = (a) => {
+        if (a === 'cancel' || a === 'confirm') { finish(); return true; }
+        return true;
+      };
+      Input.push(handler);
+      // The on-screen "Voltar" must resolve the same promise as Esc/Enter;
+      // otherwise the title loop hangs on a screen that no longer exists.
+      content.querySelector('.screen-close').addEventListener('click', finish);
+    });
+  }
+
+  async showChronicles() {
+    await this.showStoryScreen(`
       <div class="screen-head">
         <div class="screen-title">Crônicas de Valdoria</div>
         <button class="screen-close">Voltar</button>
@@ -515,19 +558,11 @@ class UI {
         <p>Dizem que a primeira luz do amanhecer não perdoa. Mas também não esquece. E aqueles que carregam a aurora no peito podem incendiar impérios — ou salvá-los.</p>
         <h3>Controles</h3>
         <p><b>Mover:</b> WASD / setas · <b>Interagir:</b> Espaço, Enter ou Z · <b>Menu:</b> Esc ou X<br><b>Toque:</b> use o direcional e os botões A/B na tela.</p>
-      </div>`;
-    this.openScreen(content, { dim: true });
-    content.querySelector('.screen-close').addEventListener('click', () => this.closeScreen());
-    await new Promise((resolve) => {
-      const handler = (a) => { if (a === 'cancel' || a === 'confirm') { Input.pop(handler); this.closeScreen(); resolve(); return true; } return true; };
-      Input.push(handler);
-    });
+      </div>`);
   }
 
   async showCredits() {
-    const content = document.createElement('div');
-    content.className = 'screen story-screen';
-    content.innerHTML = `
+    await this.showStoryScreen(`
       <div class="screen-head">
         <div class="screen-title">Créditos</div>
         <button class="screen-close">Voltar</button>
@@ -545,13 +580,7 @@ class UI {
         </div>
         <h3>Nota</h3>
         <p>Todos os personagens, lugares e acontecimentos são ficcionais. Nenhum sprite foi ferido durante a produção.</p>
-      </div>`;
-    this.openScreen(content, { dim: true });
-    content.querySelector('.screen-close').addEventListener('click', () => this.closeScreen());
-    await new Promise((resolve) => {
-      const handler = (a) => { if (a === 'cancel' || a === 'confirm') { Input.pop(handler); this.closeScreen(); resolve(); return true; } return true; };
-      Input.push(handler);
-    });
+      </div>`);
   }
 
   // ---------------- Battle helpers ----------------

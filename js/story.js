@@ -515,6 +515,15 @@ const SCRIPTS = {
     ctx.quest('Entre no Santuário da Aurora.');
   },
 
+  async mira_temple(g, ctx) {
+    if (g.flags.blessed) return;
+    await lines([
+      ['Mira', 'A lâmina está ali. O santuário decide quem pode tocá-la.'],
+      ['Kael', 'E se eu não for digno?'],
+      ['Mira', 'Aí você descobre rápido.'],
+    ]);
+  },
+
   async temple_blessing(g, ctx) {
     if (g.flags.blessed) return;
     await lines([

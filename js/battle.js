@@ -340,6 +340,9 @@ async function basicAttack(state, actor, target) {
 }
 
 async function pickPlayerTarget(state, actor, sk) {
+  // `null` means the player cancelled; `undefined` means the skill needs no
+  // explicit target (self / all allies / all enemies). Keeping those two
+  // states distinct is what lets area and self skills actually resolve.
   if (sk.target === 'enemy') {
     return await targetMenu(state, { side: 'enemy' });
   }
@@ -348,12 +351,12 @@ async function pickPlayerTarget(state, actor, sk) {
   }
   if (sk.target === 'deadAlly') {
     const dead = state.allies.filter((m) => m.hp <= 0);
-    if (!dead.length) { ui.toast('Nenhum aliado caído.', 'red', '✚'); return undefined; }
+    if (!dead.length) { ui.toast('Nenhum aliado caído.', 'red', '✚'); return null; }
     const t = await targetMenu(state, { side: 'ally', allowDead: true, onlyDead: true });
     if (!t) return null;
     return t;
   }
-  return null;
+  return undefined;
 }
 
 async function useBattleItem(state, actor, id) {
@@ -511,16 +514,23 @@ function tickStart(state, actor) {
   actor.defending = false;
   if (actor.status.burn) {
     const dmg = Math.max(1, Math.round(actor.maxHp * 0.055));
-    damageTarget(state, null, actor, dmg, { color: '#ff9a4a' });
+    // Announce the tick before applying it so a lethal burn reads
+    // "queima" then "cai" instead of the other way around.
     logMsg(state, `${actor.name} queima (${dmg}).`);
+    damageTarget(state, null, actor, dmg, { color: '#ff9a4a' });
+    // Damage over time can finish the actor here; a dead combatant must not
+    // still take its turn (or keep regenerating) in the same round.
+    if (actor.hp <= 0) return true;
   }
   if (actor.status.poison) {
     const dmg = Math.max(1, Math.round(actor.maxHp * 0.07));
-    damageTarget(state, null, actor, dmg, { color: '#8ae08a' });
     logMsg(state, `${actor.name} sofre com o veneno (${dmg}).`);
+    damageTarget(state, null, actor, dmg, { color: '#8ae08a' });
+    if (actor.hp <= 0) return true;
   }
   const regenBuffs = (actor.buffs || []).filter((b) => b.stat === 'regen');
   for (const b of regenBuffs) {
+    if (actor.hp <= 0) break;
     const healed = healActor(actor, actor.maxHp * (b.mult || 0.06));
     if (healed > 0) {
       const p = battleActorPos(actor);
