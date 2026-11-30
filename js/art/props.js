@@ -84,15 +84,34 @@ function shadow(g, x, y, rx, ry, a = 0.32) {
   g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill();
 }
 
+// Dark, warm ink used on every silhouette. Stardew's readability comes from
+// these crisp outlines as much as from the palette.
+const INK = '#2a1a14';
+function outlineRect(g, x, y, w, h, c = INK) {
+  g.fillStyle = c;
+  g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1);
+  g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h);
+}
+function outlineEllipse(g, cx, cy, rx, ry, c = INK, lw = 1) {
+  g.strokeStyle = c; g.lineWidth = lw;
+  g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+}
+function outlinePoly(g, pts, c = INK, lw = 1) {
+  g.strokeStyle = c; g.lineWidth = lw; g.beginPath();
+  pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  g.closePath(); g.stroke();
+}
+
 function drawHouse(g, p, th, time, o) {
   const s = propSize(p);
   const W = s.w * 16, H = s.h * 16, x = p.x * 16, y = p.y * 16;
-  const roofC = p.v === 'blue' ? '#3e5678' : p.v === 'thatch' ? '#8a7038' : th.roof;
-  const roofD = p.v === 'blue' ? '#2a3c58' : p.v === 'thatch' ? '#6a5428' : th.roof2;
+  const roofC = p.v === 'blue' ? '#4a6a8a' : p.v === 'thatch' ? '#c8a050' : th.roof;
+  const roofD = p.v === 'blue' ? '#324a62' : p.v === 'thatch' ? '#96702e' : th.roof2;
   shadow(g, x + W / 2, y + H - 3, W * 0.55, 6, 0.36);
   const wallTop = y + H * 0.36;
   // wall
   rect(g, th.plaster, x + 5, wallTop, W - 10, H - (wallTop - y) - 3);
+  outlineRect(g, x + 5, wallTop, W - 10, H - (wallTop - y) - 3);
   rect(g, th.wall2, x + 5, wallTop, W - 10, 2);
   // timber frame
   g.fillStyle = th.wood2;
@@ -100,22 +119,28 @@ function drawHouse(g, p, th, time, o) {
   g.fillRect(x + 10, wallTop, 3, H - (wallTop - y) - 3);
   g.fillRect(x + W - 13, wallTop, 3, H - (wallTop - y) - 3);
   g.fillRect(x + W / 2 - 2, wallTop + 10, 3, H - (wallTop - y) - 12);
-  // roof
+  // roof, outlined as one crisp silhouette
   const over = 7;
-  poly(g, roofD, [[x - over, y + H * 0.40], [x + 8, y - 12], [x + W - 8, y - 12], [x + W + over, y + H * 0.40]]);
+  const roofPts = [[x - over, y + H * 0.40], [x + 8, y - 12], [x + W - 8, y - 12], [x + W + over, y + H * 0.40]];
+  poly(g, roofD, roofPts);
   poly(g, roofC, [[x - over + 2, y + H * 0.39], [x + 9, y - 10], [x + W - 9, y - 10], [x + W + over - 2, y + H * 0.39]]);
+  outlinePoly(g, roofPts);
+  // warm sun catching the shingles
+  g.fillStyle = 'rgba(255,214,150,.16)';
+  g.fillRect(x + 2, y - 8, W - 4, 2);
   // shingles
   g.fillStyle = roofD;
   for (let i = 0; i < 5; i++) {
     const yy = y - 6 + i * (H * 0.44 / 5);
     g.fillRect(x + 4 + i * 2, yy, W - 8 - i * 4, 1);
   }
-  g.fillStyle = 'rgba(255,255,255,.12)';
+  g.fillStyle = 'rgba(255,240,200,.16)';
   g.fillRect(x + 12, y - 9, W - 24, 2);
   // chimney
   const chx = x + W - 20;
-  rect(g, '#5a4a44', chx, y - 24, 9, 20);
-  rect(g, '#6e5c54', chx + 1, y - 23, 7, 2);
+  rect(g, '#6a5044', chx, y - 24, 9, 20);
+  outlineRect(g, chx, y - 24, 9, 20);
+  rect(g, '#8a6c58', chx + 1, y - 23, 7, 2);
   rect(g, '#3a2e2a', chx + 2, y - 25, 5, 2);
   if (time != null) {
     g.globalAlpha = 0.18;
@@ -131,9 +156,10 @@ function drawHouse(g, p, th, time, o) {
   // door
   const dx = x + W / 2 - 7;
   rect(g, th.wood2, dx - 2, y + H - 22, 18, 20);
+  outlineRect(g, dx - 2, y + H - 22, 18, 20);
   rect(g, '#4a2e1a', dx, y + H - 20, 14, 18);
-  rect(g, '#6e4728', dx + 1, y + H - 19, 12, 17);
-  g.fillStyle = '#c9a44c'; g.fillRect(dx + 10, y + H - 11, 2, 2);
+  rect(g, '#8a5c34', dx + 1, y + H - 19, 12, 17);
+  g.fillStyle = '#e7c77b'; g.fillRect(dx + 10, y + H - 11, 2, 2);
   // A lit doorstep tells the player this building can be entered.
   if (p.enterable) {
     g.fillStyle = th.stone2; g.fillRect(dx - 3, y + H - 4, 20, 3);
@@ -151,7 +177,7 @@ function drawHouse(g, p, th, time, o) {
     g.fillStyle = '#c9a44c'; g.fillRect(dx + 16, y + H - 24, 4, 1);
   }
   // windows
-  const glow = th.dark ? '#ffcf7a' : '#7a9aac';
+  const glow = th.dark ? '#ffcf7a' : '#a8d0d8';
   const wxs = [x + 14, x + W - 30];
   wxs.forEach((wx) => {
     rect(g, '#3a2a1e', wx - 2, wallTop + 16, 16, 14);
@@ -176,12 +202,18 @@ function drawTree(g, p, th, time, snowy) {
   shadow(g, cx, base - 1, 12, 4, 0.3);
   // trunk
   rect(g, '#4a3220', cx - 3, base - 18, 6, 18);
-  rect(g, '#5c4028', cx - 2, base - 17, 3, 15);
+  rect(g, '#6a4a2c', cx - 2, base - 17, 3, 15);
+  outlineRect(g, cx - 3, base - 18, 6, 18);
+  g.fillStyle = 'rgba(255,220,150,.16)'; g.fillRect(cx - 2, base - 16, 1, 11);
   const g1 = snowy ? '#d8e8f0' : th.grassDark;
   const g2 = snowy ? '#e8f4fa' : th.grass2;
   const g3 = snowy ? '#ffffff' : th.blade;
   const cy = base - 32;
   const blobs = [[-9, 2, 10], [9, 2, 10], [0, -7, 12], [-3, 9, 11], [4, 8, 10]];
+  // One dark canopy silhouette behind every lobe keeps the tree readable
+  // against grass of a similar hue.
+  g.fillStyle = snowy ? '#4a5a68' : '#24361f';
+  blobs.forEach(([bx, by, r]) => { g.beginPath(); g.arc(cx + bx + sway, cy + by, r + 1.5, 0, Math.PI * 2); g.fill(); });
   g.fillStyle = g1;
   blobs.forEach(([bx, by, r]) => { g.beginPath(); g.arc(cx + bx + sway, cy + by, r, 0, Math.PI * 2); g.fill(); });
   g.fillStyle = g2;
@@ -189,6 +221,8 @@ function drawTree(g, p, th, time, snowy) {
   g.fillStyle = g3;
   g.beginPath(); g.arc(cx - 4 + sway, cy - 6, 5, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.arc(cx + 7 + sway, cy + 4, 3, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,240,190,.22)';
+  g.beginPath(); g.arc(cx - 6 + sway, cy - 8, 2, 0, Math.PI * 2); g.fill();
   if (snowy) {
     g.fillStyle = '#ffffff';
     g.beginPath(); g.arc(cx - 7 + sway, cy - 3, 4, 0, Math.PI * 2); g.fill();
@@ -203,26 +237,35 @@ function drawPine(g, p, th, time, snowy) {
   const sway = Math.round(Math.sin(time * 0.7 + phase) * 1);
   shadow(g, cx, base - 1, 11, 4, 0.3);
   rect(g, '#4a3220', cx - 2, base - 14, 4, 14);
+  rect(g, '#6a4a2c', cx - 1, base - 13, 2, 11);
+  outlineRect(g, cx - 2, base - 14, 4, 14);
   const c1 = snowy ? '#4a6a6a' : th.grassDark;
   const c2 = snowy ? '#6a8a8a' : th.grass2;
   const c3 = snowy ? '#ffffff' : th.blade;
   for (let i = 0; i < 4; i++) {
     const yy = base - 16 - i * 10;
     const w = 20 - i * 4;
-    poly(g, c1, [[cx - w, yy], [cx + w, yy], [cx + sway, yy - 18]]);
+    const pts = [[cx - w, yy], [cx + w, yy], [cx + sway, yy - 18]];
+    poly(g, c1, pts);
+    outlinePoly(g, pts);
     poly(g, c2, [[cx - w + 4, yy - 1], [cx + w - 4, yy - 1], [cx + sway, yy - 15]]);
     if (snowy) poly(g, c3, [[cx - w + 5, yy - 2], [cx + w - 5, yy - 2], [cx + sway, yy - 12]]);
-    else { g.fillStyle = c3; g.fillRect(cx - 3 + sway, yy - 12, 2, 3); }
+    else {
+      g.fillStyle = c3; g.fillRect(cx - 3 + sway, yy - 12, 2, 3);
+      g.fillStyle = 'rgba(255,240,190,.25)'; g.fillRect(cx + 3 + sway, yy - 8, 2, 2);
+    }
   }
 }
 
 function drawRock(g, p, th, time, snowy) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 8, y + 14, 7, 3, 0.3);
-  const base = snowy ? '#9aa8b8' : '#5e6670';
-  const hi = snowy ? '#d8e4ee' : '#79828e';
-  const dk = snowy ? '#7a8898' : '#454c56';
-  poly(g, dk, [[x + 1, y + 14], [x + 3, y + 6], [x + 7, y + 2], [x + 13, y + 5], [x + 15, y + 12], [x + 12, y + 15], [x + 4, y + 15]]);
+  const base = snowy ? '#b8c4cc' : '#8a7e6a';
+  const hi = snowy ? '#e8f0f6' : '#b0a084';
+  const dk = snowy ? '#8a98a4' : '#5e5444';
+  const pts = [[x + 1, y + 14], [x + 3, y + 6], [x + 7, y + 2], [x + 13, y + 5], [x + 15, y + 12], [x + 12, y + 15], [x + 4, y + 15]];
+  poly(g, dk, pts);
+  outlinePoly(g, pts);
   poly(g, base, [[x + 3, y + 12], [x + 5, y + 6], [x + 9, y + 4], [x + 13, y + 7], [x + 13, y + 12], [x + 9, y + 13]]);
   g.fillStyle = hi; g.fillRect(x + 6, y + 5, 4, 2); g.fillRect(x + 9, y + 7, 2, 1);
   if (snowy) { g.fillStyle = '#fff'; g.fillRect(x + 6, y + 3, 5, 2); }
@@ -231,23 +274,30 @@ function drawRock(g, p, th, time, snowy) {
 function drawBush(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 8, y + 14, 6, 2, 0.25);
+  g.fillStyle = '#2a3a22';
+  g.beginPath(); g.arc(x + 8, y + 10, 8.5, 0, Math.PI * 2); g.fill();
   g.fillStyle = th.grassDark;
   g.beginPath(); g.arc(x + 8, y + 10, 7, 0, Math.PI * 2); g.fill();
   g.fillStyle = th.grass2;
   g.beginPath(); g.arc(x + 7, y + 9, 5, 0, Math.PI * 2); g.fill();
   g.fillStyle = th.blade;
   g.fillRect(x + 4, y + 6, 2, 2);
+  g.fillStyle = 'rgba(255,240,190,.25)'; g.fillRect(x + 6, y + 6, 2, 1);
   if (hash2(p.x, p.y) > 0.5) {
-    g.fillStyle = '#c94a5a'; g.fillRect(x + 10, y + 8, 2, 2); g.fillRect(x + 6, y + 11, 2, 2);
+    g.fillStyle = '#e05a64'; g.fillRect(x + 10, y + 8, 2, 2); g.fillRect(x + 6, y + 11, 2, 2);
+    g.fillStyle = '#ffd27a'; g.fillRect(x + 10, y + 8, 1, 1);
   }
 }
 
 function drawFence(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
-  g.fillStyle = '#5c4028';
+  g.fillStyle = '#3a2416';
   g.fillRect(x + 1, y + 6, 3, 10); g.fillRect(x + 11, y + 6, 3, 10);
   g.fillRect(x, y + 8, 16, 2); g.fillRect(x, y + 12, 16, 2);
-  g.fillStyle = '#7a5a38'; g.fillRect(x + 2, y + 7, 1, 8); g.fillRect(x + 12, y + 7, 1, 8);
+  g.fillStyle = '#8a6440';
+  g.fillRect(x + 2, y + 7, 1, 8); g.fillRect(x + 12, y + 7, 1, 8);
+  g.fillStyle = '#c89a60'; g.fillRect(x + 1, y + 6, 3, 1); g.fillRect(x + 11, y + 6, 3, 1);
+  g.fillStyle = '#6a4a2c'; g.fillRect(x, y + 8, 16, 1); g.fillRect(x, y + 12, 16, 1);
 }
 
 function drawLamp(g, p, th, time) {
@@ -261,46 +311,60 @@ function drawLamp(g, p, th, time) {
     g.fillStyle = grd; g.fillRect(x - 26, y - 32, 68, 68);
     g.restore();
   }
-  g.fillStyle = '#2a2622'; g.fillRect(x + 7, y + 6, 3, 11);
-  g.fillStyle = '#4a4038'; g.fillRect(x + 5, y + 15, 7, 2);
+  g.fillStyle = '#3a2a1e'; g.fillRect(x + 7, y + 6, 3, 11);
+  outlineRect(g, x + 7, y + 6, 3, 11);
+  g.fillStyle = '#6a4a2c'; g.fillRect(x + 5, y + 15, 7, 2);
+  outlineRect(g, x + 5, y + 15, 7, 2);
   g.fillStyle = '#3a322c'; g.fillRect(x + 4, y - 3, 9, 2); g.fillRect(x + 4, y + 6, 9, 2);
-  g.fillStyle = lit ? '#ffd27a' : '#8a7a5a'; g.fillRect(x + 5, y, 7, 6);
-  g.fillStyle = lit ? '#fff0b8' : '#b8a878'; g.fillRect(x + 7, y + 1, 3, 4);
+  g.fillStyle = lit ? '#ffd27a' : '#d8b878'; g.fillRect(x + 5, y, 7, 6);
+  outlineRect(g, x + 5, y, 7, 6);
+  g.fillStyle = lit ? '#fff0b8' : '#f0dca0'; g.fillRect(x + 7, y + 1, 3, 4);
   g.fillStyle = '#1a1614'; g.fillRect(x + 6, y - 2, 6, 2);
+  g.fillStyle = '#c9a44c'; g.fillRect(x + 4, y - 3, 9, 1);
 }
 
 function drawWell(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 16, y + 30, 15, 4, 0.3);
-  g.fillStyle = '#5e5a52';
+  g.fillStyle = '#5e5444';
   g.beginPath(); g.ellipse(x + 16, y + 22, 15, 8, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#7a766c';
+  outlineEllipse(g, x + 16, y + 22, 15, 8);
+  g.fillStyle = '#9a8a70';
   g.beginPath(); g.ellipse(x + 16, y + 20, 13, 6, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#1e3442';
+  g.fillStyle = '#3a7a96';
   g.beginPath(); g.ellipse(x + 16, y + 20, 10, 4, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#3a5a6a'; g.fillRect(x + 9, y + 18, 7, 1);
+  g.fillStyle = '#8ad0e8'; g.fillRect(x + 9, y + 18, 7, 1);
   // posts + roof
   g.fillStyle = '#5c4028'; g.fillRect(x + 4, y + 2, 3, 18); g.fillRect(x + 25, y + 2, 3, 18);
-  poly(g, th.roof, [[x + 1, y + 4], [x + 16, y - 8], [x + 31, y + 4]]);
+  outlineRect(g, x + 4, y + 2, 3, 18); outlineRect(g, x + 25, y + 2, 3, 18);
+  const roofPts = [[x + 1, y + 4], [x + 16, y - 8], [x + 31, y + 4]];
+  poly(g, th.roof, roofPts);
+  outlinePoly(g, roofPts);
   poly(g, th.roof2, [[x + 1, y + 4], [x + 16, y - 8], [x + 16, y - 4]]);
+  g.fillStyle = 'rgba(255,220,150,.2)'; g.fillRect(x + 8, y - 1, 8, 1);
   g.fillStyle = '#c9a44c'; g.fillRect(x + 15, y + 6, 2, 6);
   g.fillStyle = '#6e4728'; g.fillRect(x + 12, y + 12, 8, 6);
+  outlineRect(g, x + 12, y + 12, 8, 6);
 }
 
 function drawStall(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 24, y + 30, 22, 4, 0.3);
   g.fillStyle = '#5c4028'; g.fillRect(x + 2, y + 10, 3, 22); g.fillRect(x + 43, y + 10, 3, 22);
+  outlineRect(g, x + 2, y + 10, 3, 22); outlineRect(g, x + 43, y + 10, 3, 22);
   // awning
-  poly(g, '#8a3040', [[x - 2, y + 12], [x + 6, y + 1], [x + 42, y + 1], [x + 50, y + 12]]);
+  const awn = [[x - 2, y + 12], [x + 6, y + 1], [x + 42, y + 1], [x + 50, y + 12]];
+  poly(g, '#a83a4a', awn);
+  outlinePoly(g, awn);
   for (let i = 0; i < 6; i++) {
-    g.fillStyle = i % 2 ? '#e8dcc0' : '#8a3040';
+    g.fillStyle = i % 2 ? '#f4e4bc' : '#a83a4a';
     g.fillRect(x + 1 + i * 8, y + 2 + Math.abs(2 - i) * 2, 7, 9);
   }
-  g.fillStyle = '#5a1e2a'; g.fillRect(x, y + 11, 50, 2);
+  g.fillStyle = '#6a202c'; g.fillRect(x, y + 11, 50, 2);
   // counter
   g.fillStyle = '#6e4728'; g.fillRect(x + 3, y + 22, 42, 4);
-  g.fillStyle = '#8a5c34'; g.fillRect(x + 3, y + 22, 42, 2);
+  outlineRect(g, x + 3, y + 22, 42, 4);
+  g.fillStyle = '#a87040'; g.fillRect(x + 3, y + 22, 42, 2);
   // goods
   g.fillStyle = '#c94a5a'; g.fillRect(x + 8, y + 18, 4, 4);
   g.fillStyle = '#e0a040'; g.fillRect(x + 15, y + 19, 4, 3);
@@ -314,13 +378,14 @@ function drawStall(g, p, th) {
 function drawFountain(g, p, th, time) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 24, y + 42, 22, 5, 0.3);
-  g.fillStyle = '#5e6670';
+  g.fillStyle = '#6a5c4c';
   g.beginPath(); g.ellipse(x + 24, y + 34, 22, 11, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#767e88';
+  outlineEllipse(g, x + 24, y + 34, 22, 11);
+  g.fillStyle = '#b0a088';
   g.beginPath(); g.ellipse(x + 24, y + 32, 20, 9, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#2a5a72';
+  g.fillStyle = '#2f7a92';
   g.beginPath(); g.ellipse(x + 24, y + 32, 16, 7, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#4a8aa0';
+  g.fillStyle = '#62b8cc';
   g.beginPath(); g.ellipse(x + 24, y + 31, 14, 5, 0, 0, Math.PI * 2); g.fill();
   // ripples
   g.strokeStyle = 'rgba(180,230,240,.5)'; g.lineWidth = 1;
@@ -346,26 +411,34 @@ function drawFountain(g, p, th, time) {
 function drawStatue(g, p, th, time) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 16, y + 30, 14, 4, 0.3);
-  g.fillStyle = '#5e6670'; g.fillRect(x + 4, y + 22, 24, 8);
-  g.fillStyle = '#767e88'; g.fillRect(x + 4, y + 22, 24, 2);
+  g.fillStyle = '#6a5c4c'; g.fillRect(x + 4, y + 22, 24, 8);
+  outlineRect(g, x + 4, y + 22, 24, 8);
+  g.fillStyle = '#a89878'; g.fillRect(x + 4, y + 22, 24, 2);
   // knight
   g.fillStyle = '#8a94a0'; g.fillRect(x + 10, y + 6, 12, 17);
-  g.fillStyle = '#a8b4c0'; g.fillRect(x + 11, y + 7, 8, 15);
+  outlineRect(g, x + 10, y + 6, 12, 17);
+  g.fillStyle = '#b8c0c8'; g.fillRect(x + 11, y + 7, 8, 15);
   g.fillStyle = '#8a94a0'; g.fillRect(x + 12, y + 1, 8, 6);
+  outlineRect(g, x + 12, y + 1, 8, 6);
   g.fillStyle = '#3a4450'; g.fillRect(x + 13, y + 3, 6, 2);
-  g.fillStyle = '#c8d0d8'; g.fillRect(x + 24, y + 2, 2, 22); // sword
-  g.fillStyle = '#c9a44c'; g.fillRect(x + 22, y + 15, 6, 2);
-  g.fillStyle = '#6a7480'; g.fillRect(x + 7, y + 10, 3, 12); // shield
-  g.fillStyle = '#c9a44c'; g.fillRect(x + 8, y + 14, 1, 4);
+  g.fillStyle = '#d8e0e8'; g.fillRect(x + 24, y + 2, 2, 22); // sword
+  outlineRect(g, x + 24, y + 2, 2, 22);
+  g.fillStyle = '#e7c77b'; g.fillRect(x + 22, y + 15, 6, 2);
+  g.fillStyle = '#7a8490'; g.fillRect(x + 7, y + 10, 3, 12); // shield
+  outlineRect(g, x + 7, y + 10, 3, 12);
+  g.fillStyle = '#ffd27a'; g.fillRect(x + 8, y + 14, 1, 4);
 }
 
 function drawPillar(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 8, y + 30, 8, 3, 0.3);
   g.fillStyle = th.stone2; g.fillRect(x + 1, y + 26, 14, 4);
+  outlineRect(g, x + 1, y + 26, 14, 4);
   g.fillStyle = th.stone; g.fillRect(x + 2, y + 2, 12, 25);
-  g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(x + 3, y + 3, 3, 23);
+  outlineRect(g, x + 2, y + 2, 12, 25);
+  g.fillStyle = 'rgba(255,240,200,.18)'; g.fillRect(x + 3, y + 3, 3, 23);
   g.fillStyle = th.stone2; g.fillRect(x + 1, y, 14, 4);
+  outlineRect(g, x + 1, y, 14, 4);
   g.fillStyle = th.accent; g.fillRect(x + 4, y + 8, 2, 2); g.fillRect(x + 10, y + 16, 2, 2);
 }
 
@@ -374,16 +447,19 @@ function drawThrone(g, p, th) {
   shadow(g, x + 24, y + 44, 22, 5, 0.35);
   // dais
   g.fillStyle = '#3a3040'; g.fillRect(x + 2, y + 34, 44, 10);
-  g.fillStyle = '#4a3e4e'; g.fillRect(x + 4, y + 32, 40, 8);
-  g.fillStyle = '#5a4a5a'; g.fillRect(x + 8, y + 29, 32, 6);
+  outlineRect(g, x + 2, y + 34, 44, 10);
+  g.fillStyle = '#5a4a5a'; g.fillRect(x + 4, y + 32, 40, 8);
+  g.fillStyle = '#7a6a78'; g.fillRect(x + 8, y + 29, 32, 6);
   // back
   g.fillStyle = '#2a2230'; g.fillRect(x + 14, y + 2, 20, 28);
-  g.fillStyle = '#3a2e40'; g.fillRect(x + 16, y + 4, 16, 24);
-  g.fillStyle = '#6a2030'; g.fillRect(x + 19, y + 6, 10, 20);
-  g.fillStyle = '#8a3040'; g.fillRect(x + 20, y + 7, 8, 16);
+  outlineRect(g, x + 14, y + 2, 20, 28);
+  g.fillStyle = '#4a3a50'; g.fillRect(x + 16, y + 4, 16, 24);
+  g.fillStyle = '#7a2034'; g.fillRect(x + 19, y + 6, 10, 20);
+  g.fillStyle = '#a83a4a'; g.fillRect(x + 20, y + 7, 8, 16);
   // arms
   g.fillStyle = '#2a2230'; g.fillRect(x + 8, y + 22, 6, 12); g.fillRect(x + 34, y + 22, 6, 12);
-  g.fillStyle = '#c9a44c'; g.fillRect(x + 8, y + 22, 6, 2); g.fillRect(x + 34, y + 22, 6, 2);
+  outlineRect(g, x + 8, y + 22, 6, 12); outlineRect(g, x + 34, y + 22, 6, 12);
+  g.fillStyle = '#e7c77b'; g.fillRect(x + 8, y + 22, 6, 2); g.fillRect(x + 34, y + 22, 6, 2);
   // top spikes
   g.fillStyle = '#c9a44c'; g.fillRect(x + 22, y - 2, 4, 4); g.fillRect(x + 15, y + 2, 2, 3); g.fillRect(x + 31, y + 2, 2, 3);
 }
@@ -392,8 +468,10 @@ function drawAltar(g, p, th, time) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 24, y + 30, 22, 4, 0.32);
   g.fillStyle = th.stone2; g.fillRect(x + 4, y + 18, 40, 12);
+  outlineRect(g, x + 4, y + 18, 40, 12);
   g.fillStyle = th.stone; g.fillRect(x + 6, y + 16, 36, 10);
-  g.fillStyle = th.stone3 || '#8c929c'; g.fillRect(x + 6, y + 16, 36, 2);
+  outlineRect(g, x + 6, y + 16, 36, 10);
+  g.fillStyle = th.stone3 || '#c8b898'; g.fillRect(x + 6, y + 16, 36, 2);
   g.fillStyle = th.accent; g.fillRect(x + 10, y + 20, 2, 2); g.fillRect(x + 36, y + 20, 2, 2);
   // ember
   const pulse = 1 + Math.sin(time * 3) * 0.12;
@@ -414,11 +492,14 @@ function drawCampfire(g, p, th, time) {
   // stones
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    g.fillStyle = i % 2 ? '#5e5a52' : '#4a4640';
-    g.fillRect(x + 16 + Math.cos(a) * 11 - 2, y + 22 + Math.sin(a) * 5 - 1, 4, 3);
+    g.fillStyle = i % 2 ? '#8a7a62' : '#6a5c4a';
+    const sx = x + 16 + Math.cos(a) * 11 - 2, sy = y + 22 + Math.sin(a) * 5 - 1;
+    g.fillRect(sx, sy, 4, 3);
+    outlineRect(g, sx, sy, 4, 3);
   }
   g.fillStyle = '#4a2e1a'; g.fillRect(x + 8, y + 18, 16, 3);
-  g.fillStyle = '#6e4728'; g.fillRect(x + 9, y + 17, 14, 2);
+  outlineRect(g, x + 8, y + 18, 16, 3);
+  g.fillStyle = '#8a5c34'; g.fillRect(x + 9, y + 17, 14, 2);
   // flame
   const f = Math.sin(time * 9) * 2;
   g.save(); g.globalCompositeOperation = 'lighter';
@@ -456,24 +537,29 @@ function drawDummy(g, p, th) {
 function drawTent(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 24, y + 30, 22, 4, 0.3);
-  poly(g, '#5a4a34', [[x + 2, y + 30], [x + 24, y - 2], [x + 46, y + 30]]);
-  poly(g, '#6e5a3e', [[x + 5, y + 30], [x + 24, y + 1], [x + 43, y + 30]]);
+  const t1 = [[x + 2, y + 30], [x + 24, y - 2], [x + 46, y + 30]];
+  poly(g, '#5a4a34', t1);
+  outlinePoly(g, t1);
+  poly(g, '#8a7048', [[x + 5, y + 30], [x + 24, y + 1], [x + 43, y + 30]]);
   poly(g, '#4a3c2a', [[x + 20, y + 30], [x + 24, y + 10], [x + 28, y + 30]]);
+  outlinePoly(g, [[x + 20, y + 30], [x + 24, y + 10], [x + 28, y + 30]]);
   g.fillStyle = '#3a2e20'; g.fillRect(x + 2, y + 29, 44, 2);
-  g.fillStyle = '#c9a44c'; g.fillRect(x + 23, y - 4, 2, 6);
+  g.fillStyle = '#ffd27a'; g.fillRect(x + 23, y - 4, 2, 6);
 }
 
 function drawGate(g, p, th, opts) {
   const x = p.x * 16, y = p.y * 16;
   g.fillStyle = '#4a4640'; g.fillRect(x + 2, y + 4, 10, 28); g.fillRect(x + 52, y + 4, 10, 28);
-  g.fillStyle = '#5e5a52'; g.fillRect(x + 3, y + 5, 8, 26); g.fillRect(x + 53, y + 5, 8, 26);
+  outlineRect(g, x + 2, y + 4, 10, 28); outlineRect(g, x + 52, y + 4, 10, 28);
+  g.fillStyle = '#7a7468'; g.fillRect(x + 3, y + 5, 8, 26); g.fillRect(x + 53, y + 5, 8, 26);
   g.fillStyle = '#3a3632'; g.fillRect(x, y, 64, 6);
+  outlineRect(g, x, y, 64, 6);
   if (!opts.open) {
     g.fillStyle = '#2a2a30';
     for (let i = 0; i < 6; i++) g.fillRect(x + 13 + i * 7, y + 6, 2, 26);
-    g.fillStyle = '#3a3a42';
+    g.fillStyle = '#5a5a62';
     g.fillRect(x + 12, y + 14, 40, 2); g.fillRect(x + 12, y + 24, 40, 2);
-    g.fillStyle = '#c9a44c'; g.fillRect(x + 29, y + 16, 6, 4);
+    g.fillStyle = '#e7c77b'; g.fillRect(x + 29, y + 16, 6, 4);
   } else {
     g.fillStyle = 'rgba(255,210,130,.25)';
     g.fillRect(x + 13, y + 6, 38, 26);
@@ -516,7 +602,9 @@ function drawCrystal(g, p, th, time) {
 function drawTorch(g, p, th, time) {
   const x = p.x * 16, y = p.y * 16;
   g.fillStyle = '#3a2a1e'; g.fillRect(x + 6, y + 6, 4, 9);
-  g.fillStyle = '#5c4028'; g.fillRect(x + 5, y + 13, 6, 2);
+  outlineRect(g, x + 6, y + 6, 4, 9);
+  g.fillStyle = '#6a4a2c'; g.fillRect(x + 5, y + 13, 6, 2);
+  outlineRect(g, x + 5, y + 13, 6, 2);
   const f = Math.sin(time * 10 + p.x) * 1.5;
   g.save(); g.globalCompositeOperation = 'lighter';
   const grd = g.createRadialGradient(x + 8, y + 4, 1, x + 8, y + 4, 18);
@@ -533,9 +621,10 @@ function drawCounter(g, p, th) {
   const w = propSize(p).w * 16;
   shadow(g, x + w / 2, y + 15, w * 0.46, 3, 0.3);
   g.fillStyle = '#3a2416'; g.fillRect(x + 1, y + 5, w - 2, 11);
-  g.fillStyle = '#6e4728'; g.fillRect(x + 2, y + 4, w - 4, 9);
-  g.fillStyle = '#8a5c34'; g.fillRect(x + 2, y + 3, w - 4, 3);
-  g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x + 4, y + 3, w - 12, 1);
+  g.fillStyle = '#8a5c34'; g.fillRect(x + 2, y + 4, w - 4, 9);
+  outlineRect(g, x + 2, y + 4, w - 4, 9);
+  g.fillStyle = '#b07a44'; g.fillRect(x + 2, y + 3, w - 4, 3);
+  g.fillStyle = 'rgba(255,240,200,.2)'; g.fillRect(x + 4, y + 3, w - 12, 1);
   // goods on top
   g.fillStyle = '#c9a44c'; g.fillRect(x + 6, y + 1, 3, 3);
   g.fillStyle = '#8a3040'; g.fillRect(x + w - 12, y, 3, 4);
@@ -546,13 +635,15 @@ function drawPlant(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   shadow(g, x + 8, y + 15, 5, 2, 0.28);
   g.fillStyle = '#7a4a2e'; g.fillRect(x + 4, y + 10, 8, 6);
-  g.fillStyle = '#9a6238'; g.fillRect(x + 5, y + 10, 6, 2);
-  g.fillStyle = '#3a5a32'; g.fillRect(x + 7, y + 4, 2, 7);
-  g.fillStyle = '#4a7a3e';
+  outlineRect(g, x + 4, y + 10, 8, 6);
+  g.fillStyle = '#b07a44'; g.fillRect(x + 5, y + 10, 6, 2);
+  g.fillStyle = '#2a4a28'; g.fillRect(x + 7, y + 4, 2, 7);
+  g.fillStyle = '#4a8a3e';
   g.fillRect(x + 3, y + 5, 4, 2); g.fillRect(x + 9, y + 3, 4, 2);
   g.fillRect(x + 5, y + 1, 3, 3); g.fillRect(x + 8, y + 6, 3, 2);
-  g.fillStyle = '#6a9a50';
+  g.fillStyle = '#7ab85a';
   g.fillRect(x + 4, y + 4, 2, 1); g.fillRect(x + 10, y + 2, 2, 1);
+  g.fillStyle = 'rgba(255,240,180,.3)'; g.fillRect(x + 5, y + 1, 1, 1);
 }
 
 function drawAnvil(g, p, th) {
@@ -595,24 +686,29 @@ function drawForge(g, p, th, time = 0) {
 function drawTable(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   g.fillStyle = '#5c4028'; g.fillRect(x + 2, y + 4, 28, 8);
-  g.fillStyle = '#8a5c34'; g.fillRect(x + 2, y + 3, 28, 3);
+  outlineRect(g, x + 2, y + 4, 28, 8);
+  g.fillStyle = '#a87040'; g.fillRect(x + 2, y + 3, 28, 3);
   g.fillStyle = '#5c4028'; g.fillRect(x + 4, y + 11, 3, 4); g.fillRect(x + 25, y + 11, 3, 4);
-  g.fillStyle = '#c9a44c'; g.fillRect(x + 9, y + 4, 3, 2);
+  outlineRect(g, x + 4, y + 11, 3, 4); outlineRect(g, x + 25, y + 11, 3, 4);
+  g.fillStyle = '#ffd27a'; g.fillRect(x + 9, y + 4, 3, 2);
 }
 
 function drawBed(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   g.fillStyle = '#5c4028'; g.fillRect(x + 1, y + 4, 30, 26);
-  g.fillStyle = '#e8e0cc'; g.fillRect(x + 3, y + 6, 26, 10);
-  g.fillStyle = '#8a3040'; g.fillRect(x + 3, y + 16, 26, 12);
-  g.fillStyle = '#a83a4a'; g.fillRect(x + 3, y + 16, 26, 3);
+  outlineRect(g, x + 1, y + 4, 30, 26);
+  g.fillStyle = '#f4ead2'; g.fillRect(x + 3, y + 6, 26, 10);
+  g.fillStyle = '#b33a4a'; g.fillRect(x + 3, y + 16, 26, 12);
+  g.fillStyle = '#d85a64'; g.fillRect(x + 3, y + 16, 26, 3);
   g.fillStyle = '#fff'; g.fillRect(x + 6, y + 8, 8, 4);
+  g.fillStyle = 'rgba(255,220,150,.2)'; g.fillRect(x + 3, y + 6, 26, 1);
 }
 
 function drawShelf(g, p, th) {
   const x = p.x * 16, y = p.y * 16;
   g.fillStyle = '#4a3220'; g.fillRect(x + 1, y - 4, 30, 20);
-  g.fillStyle = '#5c4028'; g.fillRect(x + 2, y - 3, 28, 18);
+  outlineRect(g, x + 1, y - 4, 30, 20);
+  g.fillStyle = '#8a5c34'; g.fillRect(x + 2, y - 3, 28, 18);
   g.fillStyle = '#3a2416';
   g.fillRect(x + 2, y + 2, 28, 1); g.fillRect(x + 2, y + 8, 28, 1); g.fillRect(x + 2, y + 13, 28, 1);
   const cols = ['#8a3040', '#3a5a8a', '#5a8a4a', '#8a6a3a', '#6a4a8a'];
@@ -641,9 +737,10 @@ function drawBars(g, p, th, opts) {
 
 function drawDoor(g, p, th) {  const x = p.x * 16, y = p.y * 16;
   g.fillStyle = '#2a1e14'; g.fillRect(x + 1, y - 4, 14, 20);
-  g.fillStyle = '#4a2e1a'; g.fillRect(x + 2, y - 3, 12, 18);
-  g.fillStyle = '#6e4728'; g.fillRect(x + 3, y - 2, 10, 16);
-  g.fillStyle = '#c9a44c'; g.fillRect(x + 10, y + 7, 2, 2);
+  g.fillStyle = '#6a4428'; g.fillRect(x + 2, y - 3, 12, 18);
+  outlineRect(g, x + 2, y - 3, 12, 18);
+  g.fillStyle = '#9a6438'; g.fillRect(x + 3, y - 2, 10, 16);
+  g.fillStyle = '#e7c77b'; g.fillRect(x + 10, y + 7, 2, 2);
   g.fillStyle = '#3a2416'; g.fillRect(x + 3, y + 3, 10, 1); g.fillRect(x + 3, y + 10, 10, 1);
 }
 
@@ -704,24 +801,29 @@ export function drawProp(g, p, themeName, time = 0, opts = {}) {
     case 'crate': {
       const x = p.x * 16, y = p.y * 16;
       g.fillStyle = '#5c4028'; g.fillRect(x + 2, y + 3, 12, 12);
-      g.fillStyle = '#7a5a38'; g.fillRect(x + 3, y + 4, 10, 10);
+      outlineRect(g, x + 2, y + 3, 12, 12);
+      g.fillStyle = '#9a6c40'; g.fillRect(x + 3, y + 4, 10, 10);
       g.fillStyle = '#4a3220'; g.fillRect(x + 3, y + 4, 10, 1); g.fillRect(x + 3, y + 13, 10, 1);
       g.fillRect(x + 7, y + 4, 1, 10); g.fillRect(x + 3, y + 8, 10, 1);
+      g.fillStyle = 'rgba(255,220,150,.18)'; g.fillRect(x + 3, y + 4, 4, 1);
       break;
     }
     case 'barrel': {
       const x = p.x * 16, y = p.y * 16;
       g.fillStyle = '#4a3220'; g.fillRect(x + 3, y + 2, 10, 13);
-      g.fillStyle = '#6e4a2a'; g.fillRect(x + 4, y + 3, 8, 11);
-      g.fillStyle = '#3a3a40'; g.fillRect(x + 3, y + 5, 10, 2); g.fillRect(x + 3, y + 11, 10, 2);
-      g.fillStyle = '#8a5c34'; g.fillRect(x + 5, y + 3, 2, 11);
+      outlineRect(g, x + 3, y + 2, 10, 13);
+      g.fillStyle = '#8a5c34'; g.fillRect(x + 4, y + 3, 8, 11);
+      g.fillStyle = '#5a5a60'; g.fillRect(x + 3, y + 5, 10, 2); g.fillRect(x + 3, y + 11, 10, 2);
+      g.fillStyle = '#b07a44'; g.fillRect(x + 5, y + 3, 2, 11);
       break;
     }
     case 'sign': {
       const x = p.x * 16, y = p.y * 16;
       g.fillStyle = '#5c4028'; g.fillRect(x + 7, y + 6, 2, 10);
+      outlineRect(g, x + 7, y + 6, 2, 10);
       g.fillStyle = '#8a6a3a'; g.fillRect(x + 2, y, 12, 8);
-      g.fillStyle = '#a8865a'; g.fillRect(x + 3, y + 1, 10, 6);
+      outlineRect(g, x + 2, y, 12, 8);
+      g.fillStyle = '#c89a60'; g.fillRect(x + 3, y + 1, 10, 6);
       g.fillStyle = '#4a3220'; g.fillRect(x + 5, y + 3, 6, 1); g.fillRect(x + 5, y + 5, 4, 1);
       break;
     }
@@ -765,14 +867,17 @@ export function drawChest(g, x, y, open, time = 0) {
   const px = x * 16, py = y * 16;
   shadow(g, px + 8, py + 14, 7, 2, 0.3);
   g.fillStyle = '#3a2416'; g.fillRect(px + 2, py + 6, 12, 8);
-  g.fillStyle = '#8a5c34'; g.fillRect(px + 3, py + 7, 10, 6);
-  g.fillStyle = '#c9a44c'; g.fillRect(px + 3, py + 7, 10, 1); g.fillRect(px + 7, py + 7, 2, 6);
+  outlineRect(g, px + 2, py + 6, 12, 8);
+  g.fillStyle = '#a87040'; g.fillRect(px + 3, py + 7, 10, 6);
+  g.fillStyle = '#ffd27a'; g.fillRect(px + 3, py + 7, 10, 1); g.fillRect(px + 7, py + 7, 2, 6);
   if (open) {
     g.fillStyle = '#5c4028'; g.fillRect(px + 2, py + 1, 12, 4);
+    outlineRect(g, px + 2, py + 1, 12, 4);
     g.fillStyle = '#ffe6a0'; g.fillRect(px + 4, py + 6, 8, 2);
   } else {
     g.fillStyle = '#6e4728'; g.fillRect(px + 2, py + 3, 12, 5);
-    g.fillStyle = '#8a5c34'; g.fillRect(px + 3, py + 4, 10, 3);
-    g.fillStyle = '#e7c77b'; g.fillRect(px + 7, py + 7, 2, 3);
+    outlineRect(g, px + 2, py + 3, 12, 5);
+    g.fillStyle = '#a87040'; g.fillRect(px + 3, py + 4, 10, 3);
+    g.fillStyle = '#ffe6a0'; g.fillRect(px + 7, py + 7, 2, 3);
   }
 }

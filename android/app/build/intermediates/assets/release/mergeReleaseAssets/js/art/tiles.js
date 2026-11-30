@@ -1,79 +1,82 @@
 // art/tiles.js — terrain themes and ground pre-rendering
 import { makeCanvas, hash2 } from '../util.js';
 
+// Warm, saturated 16-bit palettes: sunlit greens, honeyed timber and
+// terracotta roofs. Even the darker maps keep amber torchlight in the mix so
+// the world still feels cosy rather than cold and blue.
 export const THEMES = {
   village: {
-    grass:'#3f6b3c', grass2:'#4a7a44', grassDark:'#315631', blade:'#5d8f50', flower:'#f2e6a8', flower2:'#d8a0c8',
-    path:'#9a8258', path2:'#8a724b', pathDark:'#73603e', pebble:'#b09a72',
-    water:'#2b5e7d', water2:'#3b7a98', waterLight:'#8fd4e6',
-    stone:'#767986', stone2:'#62656f', wood:'#8a5c34', wood2:'#6e4728',
-    wall:'#8a7a62', wall2:'#6e5f4a', roof:'#9a4444', roof2:'#6e2c2c', plaster:'#c9b894', accent:'#e7c77b',
-    sky:'#7fb0c9',
+    grass:'#67a84d', grass2:'#7abc5a', grassDark:'#4c853d', blade:'#97d46a', flower:'#ffe9a0', flower2:'#f2a8c8',
+    path:'#c8a76a', path2:'#b8945a', pathDark:'#8f6f46', pebble:'#e6cfa0',
+    water:'#3d8fbd', water2:'#55a8d2', waterLight:'#c2f0ff',
+    stone:'#a99e8a', stone2:'#857a68', wood:'#9a6438', wood2:'#72482a',
+    wall:'#b49c78', wall2:'#8a7458', roof:'#b34a3e', roof2:'#7c2f2a', plaster:'#f2ddb4', accent:'#ffd27a',
+    sky:'#8ecae6',
   },
   forest: {
-    grass:'#2f5236', grass2:'#3a6340', grassDark:'#233f2a', blade:'#4d7d50', flower:'#c9e0a8', flower2:'#8ab0e0',
-    path:'#6e5c42', path2:'#5c4c36', pathDark:'#4a3d2c', pebble:'#8a7658',
-    water:'#234c66', water2:'#2f6480', waterLight:'#78b8cc',
-    stone:'#5e6570', stone2:'#4a505a', wood:'#6e4a2a', wood2:'#523620',
-    wall:'#5e5a4a', wall2:'#464234', roof:'#6e3a34', roof2:'#4c2624', plaster:'#8a8068', accent:'#a8c47a',
-    sky:'#3a5a4a',
+    grass:'#4f8a43', grass2:'#5f9e4f', grassDark:'#376b31', blade:'#83c063', flower:'#dcecac', flower2:'#9cc8ec',
+    path:'#9a7a54', path2:'#856742', pathDark:'#675034', pebble:'#be9f76',
+    water:'#327a9a', water2:'#4294b4', waterLight:'#a8e0f0',
+    stone:'#7c8088', stone2:'#62666e', wood:'#7c5434', wood2:'#5c3c24',
+    wall:'#6e5a44', wall2:'#544434', roof:'#7c3a30', roof2:'#562622', plaster:'#a89470', accent:'#c8dc8a',
+    sky:'#5a8a6a',
   },
   night: {
-    grass:'#26384a', grass2:'#2d4254', grassDark:'#1c2a38', blade:'#3c5568', flower:'#a8c4d8', flower2:'#8a9ac8',
-    path:'#4e4a56', path2:'#413e4a', pathDark:'#34323c', pebble:'#5e5a68',
-    water:'#1c3850', water2:'#254a68', waterLight:'#6a9cb8',
-    stone:'#4a4c58', stone2:'#3a3c46', wood:'#4e3a2a', wood2:'#3a2a1e',
-    wall:'#4a4450', wall2:'#38323e', roof:'#4a2a34', roof2:'#32202a', plaster:'#6a6472', accent:'#e7c77b',
-    sky:'#0c1424', dark:true,
+    grass:'#3c5a48', grass2:'#466a54', grassDark:'#2c4436', blade:'#5c8466', flower:'#e8d8a0', flower2:'#c8a0d8',
+    path:'#6a6258', path2:'#5a534a', pathDark:'#463f38', pebble:'#8a7f70',
+    water:'#2e5570', water2:'#3a6a8a', waterLight:'#8ac0d8',
+    stone:'#5e6068', stone2:'#4a4c54', wood:'#5e4430', wood2:'#463022',
+    wall:'#5e5048', wall2:'#463a34', roof:'#5a3038', roof2:'#3c2028', plaster:'#8a7a64', accent:'#ffd27a',
+    sky:'#1a2438', dark:true,
   },
   snow: {
-    grass:'#c8d6e2', grass2:'#d8e4ee', grassDark:'#a8bccc', blade:'#e8f2fa', flower:'#ffffff', flower2:'#a8d0e8',
-    path:'#9aa8b8', path2:'#8a98a8', pathDark:'#788698', pebble:'#b8c4d0',
-    water:'#4a7a9a', water2:'#5a8aaa', waterLight:'#c8ecff',
-    stone:'#7a8490', stone2:'#646e7a', wood:'#6a5040', wood2:'#503c30',
-    wall:'#8a94a0', wall2:'#6e7884', roof:'#5a6a80', roof2:'#425268', plaster:'#a8b4c0', accent:'#a8d8f0',
-    sky:'#c8e0f0',
+    grass:'#e8e2d4', grass2:'#f2ece0', grassDark:'#c8c4b8', blade:'#ffffff', flower:'#ffffff', flower2:'#b8d8ec',
+    path:'#b8b0a0', path2:'#a89f8e', pathDark:'#8e8576', pebble:'#d8d0c0',
+    water:'#4a86a8', water2:'#5a9abc', waterLight:'#d8f4ff',
+    stone:'#8a8a86', stone2:'#6e6e6a', wood:'#7a5a40', wood2:'#5c4230',
+    wall:'#9a9488', wall2:'#7a7468', roof:'#6a5a6a', roof2:'#4c3e4e', plaster:'#c8c0b0', accent:'#b8e0f8',
+    sky:'#d8ecf8',
   },
   prison: {
-    grass:'#3a3a36', grass2:'#42423c', grassDark:'#2e2e2a', blade:'#4a4a42', flower:'#6a6a58', flower2:'#5a5a50',
-    path:'#4a4844', path2:'#3e3c38', pathDark:'#32302c', pebble:'#5a5852',
-    water:'#2a3a42', water2:'#354a54', waterLight:'#6a8a96',
-    stone:'#4e4e52', stone2:'#3e3e42', wood:'#5a4432', wood2:'#42301f',
-    wall:'#46464c', wall2:'#34343a', roof:'#3a3a40', roof2:'#28282e', plaster:'#56564e', accent:'#a88a5a',
-    sky:'#14161c', dark:true,
+    grass:'#4a4238', grass2:'#564c40', grassDark:'#3a342c', blade:'#5e5446', flower:'#8a7a5a', flower2:'#6a5e4a',
+    path:'#5a5248', path2:'#4c453c', pathDark:'#3a352e', pebble:'#6e6454',
+    water:'#3a4a52', water2:'#465a64', waterLight:'#7aa0ac',
+    stone:'#5e5a54', stone2:'#4a4642', wood:'#6a4e34', wood2:'#4c3826',
+    wall:'#564c42', wall2:'#3e3630', roof:'#4a3a34', roof2:'#332824', plaster:'#6a5e50', accent:'#d8a060',
+    sky:'#1c1814', dark:true,
   },
   shrine: {
-    grass:'#2a3a44', grass2:'#324450', grassDark:'#1e2c34', blade:'#3e5460', flower:'#8ac0c8', flower2:'#6a9aa8',
-    path:'#4a4e5a', path2:'#3e424c', pathDark:'#323640', pebble:'#5a5e6a',
-    water:'#254a5a', water2:'#2e5a6e', waterLight:'#7ac0d0',
-    stone:'#525a66', stone2:'#414852', wood:'#5a4a36', wood2:'#423422',
-    wall:'#464e5a', wall2:'#343a44', roof:'#3a4450', roof2:'#2a323c', plaster:'#6a727e', accent:'#7fe0d0',
-    sky:'#101a28', dark:true,
+    grass:'#3e4e4a', grass2:'#485a54', grassDark:'#2e3c38', blade:'#58706a', flower:'#a8d8c8', flower2:'#88b8b0',
+    path:'#5e5a54', path2:'#504c46', pathDark:'#3e3a36', pebble:'#7a746a',
+    water:'#2e5a64', water2:'#3a6e7a', waterLight:'#a0e0e0',
+    stone:'#66625c', stone2:'#504c48', wood:'#6a4e38', wood2:'#4c3828',
+    wall:'#56504a', wall2:'#3e3a36', roof:'#4a4440', roof2:'#332f2c', plaster:'#7a7268', accent:'#8ae8d8',
+    sky:'#142028', dark:true,
   },
   temple: {
-    grass:'#8a806a', grass2:'#968c76', grassDark:'#766c58', blade:'#a89e88', flower:'#e8d8a8', flower2:'#c8b888',
-    path:'#b8a888', path2:'#a89878', pathDark:'#968868', pebble:'#c8b898',
-    water:'#3a6a7a', water2:'#4a7e8e', waterLight:'#a8e0e8',
-    stone:'#a89a80', stone2:'#8e8068', wood:'#7a5a3a', wood2:'#5c4228',
-    wall:'#9a8a70', wall2:'#7e6e56', roof:'#8a6a4a', roof2:'#6a4e34', plaster:'#c8b898', accent:'#ffd27a',
-    sky:'#e8d8b0',
+    grass:'#a89a7c', grass2:'#b8aa8c', grassDark:'#8e8068', blade:'#c8ba9c', flower:'#ffe0a0', flower2:'#e8c088',
+    path:'#d8c4a0', path2:'#c8b490', pathDark:'#a89474', pebble:'#e8d8b8',
+    water:'#4a7a8a', water2:'#5a8e9e', waterLight:'#c8f0f0',
+    stone:'#c0b298', stone2:'#a2947c', wood:'#8a6440', wood2:'#68482e',
+    wall:'#b0a080', wall2:'#8e7e62', roof:'#9a7450', roof2:'#745438', plaster:'#e0cfa8', accent:'#ffd27a',
+    sky:'#f0d8a8',
   },
   castle: {
-    grass:'#3a3038', grass2:'#443844', grassDark:'#2e2630', blade:'#4e4250', flower:'#8a6a7a', flower2:'#6a5a7a',
-    path:'#4a3e48', path2:'#3e3440', pathDark:'#322a34', pebble:'#5a4e58',
-    water:'#2a2a3a', water2:'#34344a', waterLight:'#7a6a9a',
-    stone:'#4a3e4e', stone2:'#3a3040', wood:'#5a3a3a', wood2:'#42282a',
-    wall:'#443848', wall2:'#322a36', roof:'#4a2030', roof2:'#321420', plaster:'#5a4a5a', accent:'#e35f72',
-    sky:'#180e20', dark:true,
+    grass:'#4a3e42', grass2:'#56484c', grassDark:'#3a3034', blade:'#5e5054', flower:'#a87a88', flower2:'#8a6a7a',
+    path:'#564a50', path2:'#4a3e44', pathDark:'#3a3036', pebble:'#6a5a60',
+    water:'#343444', water2:'#404054', waterLight:'#8a7aa8',
+    stone:'#5a4c58', stone2:'#463a44', wood:'#6a4242', wood2:'#4c2e30',
+    wall:'#544450', wall2:'#3e323c', roof:'#5a2434', roof2:'#3e1824', plaster:'#6a5866', accent:'#ff8a7a',
+    sky:'#20101c', dark:true,
   },
   // Warm timber-and-plaster interiors used by the enterable village houses.
   interior: {
-    grass:'#5a4a36', grass2:'#66543e', grassDark:'#46382a', blade:'#7a6448', flower:'#c9a44c', flower2:'#a8865a',
-    path:'#8a6a44', path2:'#7a5a38', pathDark:'#5e442a', pebble:'#a88a62',
-    water:'#3a5a6a', water2:'#4a6a7a', waterLight:'#a8d0e0',
-    stone:'#9a8a72', stone2:'#766650', wood:'#8a6238', wood2:'#5e4026',
-    wall:'#5a3e2a', wall2:'#3e2a1c', roof:'#7a4a3a', roof2:'#5a3428', plaster:'#c9b894', accent:'#e7c77b',
-    sky:'#1a1410',
+    grass:'#6a543c', grass2:'#7a6246', grassDark:'#54422e', blade:'#8a7050', flower:'#e0b85a', flower2:'#c89a60',
+    path:'#a87848', path2:'#96683c', pathDark:'#74502e', pebble:'#c89a68',
+    water:'#4a6a7a', water2:'#5a7a8a', waterLight:'#b8d8e0',
+    stone:'#a89880', stone2:'#84745e', wood:'#9a6c3e', wood2:'#6a4828',
+    wall:'#6a4a32', wall2:'#4a3222', roof:'#8a5440', roof2:'#663c2c', plaster:'#e0cfa8', accent:'#ffd27a',
+    sky:'#241a12',
   },
 };
 
@@ -86,54 +89,78 @@ function baseRect(g, c, x, y, w, h) { g.fillStyle = c; g.fillRect(x, y, w, h); }
 
 function drawGrass(g, th, x, y, hash, tall = false) {
   baseRect(g, tall ? th.grassDark : th.grass, x, y, 16, 16);
-  const h2 = hash2(x, y + 7);
-  // subtle patches
-  baseRect(g, th.grass2, x + (hash > 0.5 ? 0 : 8), y + 0, 8, 8);
-  baseRect(g, th.grass2, x + (hash > 0.5 ? 8 : 0), y + 8, 8, 8);
-  // blades
-  const n = tall ? 7 : 3;
+  const h2 = hash2(x + 11, y + 3);
+  // Irregular sunlit patches, never full-width bands: the meadow should flow
+  // across tile seams instead of showing a grid.
+  if (hash > 0.42) baseRect(g, th.grass2, x + 1, y + 3, 6, 4);
+  if (hash > 0.7) baseRect(g, th.grass2, x + 9, y + 1, 5, 3);
+  if (h2 > 0.52) baseRect(g, th.grassDark, x + 8, y + 8, 6, 4);
+  if (h2 > 0.78) baseRect(g, th.grassDark, x + 2, y + 12, 5, 2);
+  // Clustered blades rather than a uniform speckle.
+  const n = tall ? 8 : 4;
   for (let i = 0; i < n; i++) {
     const bx = x + 1 + Math.floor(hash2(x + i * 3, y + i) * 14);
-    const by = y + 2 + Math.floor(hash2(x + i, y + i * 5) * 12);
+    const by = y + 3 + Math.floor(hash2(x + i, y + i * 5) * 11);
+    const lean = i % 2 ? 1 : 0;
     g.fillStyle = i % 3 === 0 ? th.blade : th.grassDark;
     g.fillRect(bx, by, 1, 2 + (i % 2));
-    if (i % 2 === 0) g.fillRect(bx + 1, by + 1, 1, 1);
+    g.fillRect(bx + lean, by + 1, 1, 1);
+    if (i % 4 === 0) g.fillRect(bx - 1, by + 1, 1, 1);
   }
   if (tall) {
     for (let i = 0; i < 5; i++) {
       const bx = x + 1 + Math.floor(hash2(x + i * 7, y + 3) * 14);
-      g.fillStyle = th.blade;
-      g.fillRect(bx, y + 5 + (i % 4), 1, 5);
+      g.fillStyle = i % 2 ? th.blade : th.grass2;
+      g.fillRect(bx, y + 4 + (i % 4), 1, 5);
+      g.fillRect(bx + 1, y + 6 + (i % 3), 1, 2);
     }
   }
-  if (h2 > 0.93) {
+  // Tiny wildflowers with a warm centre.
+  if (hash > 0.86) {
+    const fx = x + 4 + Math.floor(hash2(x + 9, y + 2) * 8);
+    const fy = y + 6 + Math.floor(hash2(x + 2, y + 9) * 7);
     g.fillStyle = th.flower;
-    g.fillRect(x + 5, y + 7, 2, 2);
-    g.fillStyle = th.flower2;
-    g.fillRect(x + 10, y + 11, 2, 2);
+    g.fillRect(fx, fy, 3, 3);
+    g.fillStyle = '#fff8dc'; g.fillRect(fx + 1, fy + 1, 1, 1);
+    if (h2 > 0.7) {
+      g.fillStyle = th.flower2;
+      g.fillRect(fx + 5, fy + 3, 2, 2);
+    }
   }
 }
 
 function drawFlowers(g, th, x, y, hash) {
   drawGrass(g, th, x, y, hash);
-  const c = hash > 0.5 ? th.flower : th.flower2;
-  const spots = [[4, 5], [10, 8], [7, 12]];
-  spots.forEach(([fx, fy], i) => {
-    g.fillStyle = c; g.fillRect(x + fx, y + fy, 2, 2);
-    g.fillStyle = '#fff6d8'; g.fillRect(x + fx, y + fy, 1, 1);
+  const clusters = hash > 0.5
+    ? [[4, 5, th.flower], [10, 9, th.flower2], [7, 12, th.flower]]
+    : [[5, 7, th.flower2], [11, 4, th.flower], [3, 12, th.flower2]];
+  clusters.forEach(([fx, fy, c], i) => {
+    // little stem and leaf
+    g.fillStyle = th.grassDark; g.fillRect(x + fx + 1, y + fy + 2, 1, 3);
+    g.fillStyle = th.blade; g.fillRect(x + fx, y + fy + 3, 1, 1);
+    g.fillStyle = c; g.fillRect(x + fx, y + fy, 3, 2); g.fillRect(x + fx + 1, y + fy - 1, 1, 4);
+    g.fillStyle = '#fff8dc'; g.fillRect(x + fx + 1, y + fy, 1, 1);
+    if (i === 1) { g.fillStyle = c; g.fillRect(x + fx + 4, y + fy + 4, 2, 2); }
   });
 }
 
 function drawPath(g, th, x, y, hash) {
   baseRect(g, th.path, x, y, 16, 16);
-  baseRect(g, th.path2, x, y + 8, 16, 8);
+  // Irregular worn patches, pebbles and ruts. No per-tile border: the dark
+  // edge is painted only where the road meets grass in renderGround().
+  const h2 = hash2(x + 4, y + 9);
+  if (hash > 0.38) baseRect(g, th.path2, x + 1, y + 3, 10, 5);
+  if (h2 > 0.5) baseRect(g, th.path2, x + 5, y + 9, 9, 4);
+  g.globalAlpha = 0.28;
   g.fillStyle = th.pathDark;
-  g.fillRect(x, y, 16, 1); g.fillRect(x, y + 15, 16, 1);
-  if (hash > 0.55) {
+  if (hash > 0.5) g.fillRect(x + 2, y + 7, 7, 1);
+  if (h2 > 0.65) g.fillRect(x + 9, y + 12, 5, 1);
+  g.globalAlpha = 1;
+  if (hash > 0.42) {
     g.fillStyle = th.pebble;
-    g.fillRect(x + Math.floor(hash * 12) + 2, y + Math.floor(hash2(x, y) * 12) + 2, 2, 2);
+    g.fillRect(x + 2 + Math.floor(hash * 11), y + 2 + Math.floor(h2 * 11), 2, 1);
   }
-  if (hash > 0.85) { g.fillStyle = th.pathDark; g.fillRect(x + 3, y + 9, 3, 1); }
+  if (hash > 0.78) { g.fillStyle = th.pathDark; g.fillRect(x + 3, y + 11, 3, 1); g.fillRect(x + 11, y + 5, 2, 1); }
 }
 
 function drawStoneFloor(g, th, x, y, hash, dark = false) {
@@ -185,13 +212,16 @@ function drawPlank(g, th, x, y, hash) {
 
 function drawWater(g, th, x, y, hash, time = 0) {
   baseRect(g, th.water, x, y, 16, 16);
-  baseRect(g, th.water2, x, y + 4, 16, 8);
+  baseRect(g, th.water2, x, y + 3, 16, 10);
+  baseRect(g, th.water, x, y + 13, 16, 3);
   g.fillStyle = th.waterLight;
   const w1 = 3 + Math.floor(hash * 5);
-  g.globalAlpha = 0.35;
+  g.globalAlpha = 0.3;
   g.fillRect(x + 2, y + 3, w1, 1);
   g.fillRect(x + 9, y + 8, 4, 1);
   g.fillRect(x + 4, y + 12, 5, 1);
+  g.globalAlpha = 0.5;
+  if (hash > 0.55) g.fillRect(x + 7, y + 6, 2, 1);
   g.globalAlpha = 1;
 }
 
@@ -272,7 +302,74 @@ function drawDirt(g, th, x, y, hash) {
   if (hash > 0.6) g.fillRect(x + 6, y + 3, 1, 1);
 }
 
-function drawVoid(g, x, y) { baseRect(g, '#04060a', x, y, 16, 16); }
+function drawVoid(g, x, y) { baseRect(g, '#140e0c', x, y, 16, 16); }
+
+const GRASSY = new Set(['.', ',', '"', 'f', 'S']);
+const PATHY = new Set(['p', 'd']);
+
+// Hand-placed edge fringe is what makes the maps read like painted 16-bit
+// tiles instead of a grid: dirt paths get an ink lip and grass spilling over
+// it, while water gets a dark bank and a bright foam line.
+function drawGroundTransitions(g, th, map) {
+  const at = (x, y) => (map.ground[y] && map.ground[y][x]) || '#';
+  const blade = (px, py, c) => {
+    g.fillStyle = c;
+    g.fillRect(px, py, 1, 2);
+    g.fillRect(px + 1, py + 1, 1, 1);
+  };
+
+  for (let y = 0; y < map.h; y++) {
+    for (let x = 0; x < map.w; x++) {
+      const ch = at(x, y);
+      const px = x * 16, py = y * 16;
+      if (PATHY.has(ch)) {
+        const up = GRASSY.has(at(x, y - 1));
+        const down = GRASSY.has(at(x, y + 1));
+        const left = GRASSY.has(at(x - 1, y));
+        const right = GRASSY.has(at(x + 1, y));
+        g.fillStyle = th.pathDark;
+        if (up) g.fillRect(px, py, 16, 1);
+        if (down) g.fillRect(px, py + 15, 16, 1);
+        if (left) g.fillRect(px, py, 1, 16);
+        if (right) g.fillRect(px + 15, py, 1, 16);
+        // Grass tufts leaning into the road.
+        if (up) { blade(px + 3, py + 1, th.grass); blade(px + 11, py + 1, th.blade); blade(px + 8, py + 2, th.grassDark); }
+        if (down) { blade(px + 4, py + 13, th.blade); blade(px + 12, py + 13, th.grass); }
+        if (left) { blade(px + 1, py + 4, th.grass); blade(px + 1, py + 11, th.blade); }
+        if (right) { blade(px + 13, py + 3, th.grass); blade(px + 13, py + 10, th.blade); }
+        if (up && left) { g.fillStyle = th.grassDark; g.fillRect(px, py, 2, 2); }
+        if (up && right) { g.fillStyle = th.grassDark; g.fillRect(px + 14, py, 2, 2); }
+        if (down && left) { g.fillStyle = th.grassDark; g.fillRect(px, py + 14, 2, 2); }
+        if (down && right) { g.fillStyle = th.grassDark; g.fillRect(px + 14, py + 14, 2, 2); }
+      }
+
+      if (ch === '~') {
+        const up = at(x, y - 1) !== '~' && at(x, y - 1) !== 'X';
+        const down = at(x, y + 1) !== '~' && at(x, y + 1) !== 'X';
+        const left = at(x - 1, y) !== '~' && at(x - 1, y) !== 'X';
+        const right = at(x + 1, y) !== '~' && at(x + 1, y) !== 'X';
+        g.fillStyle = 'rgba(18,42,52,.5)';
+        if (up) g.fillRect(px, py, 16, 1);
+        if (down) g.fillRect(px, py + 15, 16, 1);
+        if (left) g.fillRect(px, py, 1, 16);
+        if (right) g.fillRect(px + 15, py, 1, 16);
+        g.fillStyle = 'rgba(205,245,255,.55)';
+        if (up) { g.fillRect(px + 2, py + 1, 5, 1); g.fillRect(px + 10, py + 1, 4, 1); }
+        if (down) { g.fillRect(px + 4, py + 14, 6, 1); }
+        if (left) { g.fillRect(px + 1, py + 4, 1, 5); g.fillRect(px + 1, py + 11, 1, 3); }
+        if (right) { g.fillRect(px + 14, py + 5, 1, 5); }
+      }
+
+      if (GRASSY.has(ch)) {
+        // A darker bank on the land side keeps the shoreline from floating.
+        if (at(x, y + 1) === '~') { g.fillStyle = 'rgba(22,48,30,.32)'; g.fillRect(px, py + 14, 16, 2); }
+        if (at(x, y - 1) === '~') { g.fillStyle = 'rgba(22,48,30,.22)'; g.fillRect(px, py, 16, 1); }
+        if (at(x - 1, y) === '~') { g.fillStyle = 'rgba(22,48,30,.28)'; g.fillRect(px, py, 1, 16); }
+        if (at(x + 1, y) === '~') { g.fillStyle = 'rgba(22,48,30,.28)'; g.fillRect(px + 15, py, 1, 16); }
+      }
+    }
+  }
+}
 
 export function renderGround(map) {
   const th = THEMES[map.theme] || THEMES.village;
@@ -307,13 +404,17 @@ export function renderGround(map) {
       }
     }
   }
-  // soft ambient overlays
+  drawGroundTransitions(g, th, map);
+  // Soft ambient overlays: warm light in the village, dappled shade in the
+  // woods, and a gentler amber-tinted dusk on the dark maps.
   if (th.dark) {
-    g.fillStyle = 'rgba(4,8,20,.18)';
+    g.fillStyle = 'rgba(18,12,18,.16)';
     g.fillRect(0, 0, c.width, c.height);
-  }
-  if (map.theme === 'forest') {
-    g.fillStyle = 'rgba(30,60,30,.10)';
+  } else if (map.theme === 'forest') {
+    g.fillStyle = 'rgba(58,92,44,.08)';
+    g.fillRect(0, 0, c.width, c.height);
+  } else if (map.theme === 'village') {
+    g.fillStyle = 'rgba(255,206,120,.035)';
     g.fillRect(0, 0, c.width, c.height);
   }
   return c;
