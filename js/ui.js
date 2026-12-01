@@ -67,7 +67,6 @@ class UI {
     this.fadeEl = $('#fade');
     this.touch = $('#touch-controls');
     this.hudParty = $('#hud-party');
-    this.hudQuest = $('#hud-quest');
     this.hudGold = $('#hud-gold');
 
     // touch controls
@@ -121,7 +120,6 @@ class UI {
   }
 
   updateHUD(game) {
-    this.hudQuest.textContent = game.quest || '—';
     this.hudGold.textContent = game.gold;
     const key = game.party.map((m) => m.id + m.level).join(',');
     if (key !== this.partyKey) {
@@ -164,8 +162,6 @@ class UI {
       card.querySelector('[data-hp]').textContent = `${m.hp}`;
     });
   }
-
-  setQuest(text) { this.hudQuest.textContent = text; }
 
   // ---------------- Dialogue ----------------
   portraitFor(speaker, explicit) {

@@ -111,7 +111,7 @@ function newGame() {
     chapter: 0,
     chapterLabel: 'Capítulo I',
     quest: 'Encontre Lyra no centro da vila.',
-    journal: [],
+    journal: [{ chapter: 'I', text: 'Encontre Lyra no centro da vila.', active: true }],
     playTime: 0,
     playTimeLabel: '0m',
     battlesWon: 0,
@@ -139,7 +139,7 @@ function loadGame(save) {
     visited: save.visited || {},
     inventory: save.inventory || {},
     weapons: save.weapons || {},
-    journal: save.journal || [],
+    journal: Array.isArray(save.journal) ? save.journal.filter((mission) => mission && typeof mission.text === 'string') : [],
     party: save.party,
     chapter: save.chapter || 0,
     gold: save.gold || 0,
@@ -148,6 +148,16 @@ function loadGame(save) {
     battlesWon: save.battlesWon || 0,
     completed: !!save.completed,
   };
+  let currentMission = -1;
+  game.journal.forEach((mission, index) => {
+    mission.active = false;
+    if (mission.text === game.quest) currentMission = index;
+  });
+  if (currentMission < 0) {
+    game.journal.push({ chapter: CHAPTERS[game.chapter]?.n || 'I', text: game.quest, active: true });
+  } else {
+    game.journal[currentMission].active = true;
+  }
   for (const m of game.party) {
     m.status = {};
     m.buffs = [];
@@ -428,13 +438,11 @@ const storyCtx = {
     ui.updateHUD(game);
   },
   quest(text) {
-    if (game.quest !== text) {
-      for (const j of game.journal) j.active = false;
+    if (game.quest !== text || !game.journal.some((mission) => mission.active && mission.text === text)) {
+      for (const mission of game.journal) mission.active = false;
       game.journal.push({ chapter: CHAPTERS[game.chapter]?.n || 'I', text, active: true });
-      if (game.journal.length > 16) game.journal.shift();
     }
     game.quest = text;
-    ui.setQuest(text);
   },
   join(id, level) {
     if (game.party.some((m) => m.id === id)) { storyCtx.levelTo(id, level); return; }
