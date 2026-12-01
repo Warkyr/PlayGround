@@ -577,6 +577,13 @@ button{font-family:inherit;color:inherit;}
 .dpad-btn.left{left:0;top:50px;}
 .dpad-btn.right{left:100px;top:50px;}
 .dpad-btn.down{left:50px;top:100px;}
+.analog-stick{position:absolute;left:50%;bottom:max(24px,env(safe-area-inset-bottom));width:132px;height:132px;transform:translateX(-50%);pointer-events:auto;touch-action:none;opacity:.72;user-select:none;-webkit-user-select:none;}
+.analog-stick-base{position:absolute;inset:0;border:2px solid rgba(231,199,123,.42);border-radius:50%;background:radial-gradient(circle,rgba(40,28,19,.58),rgba(12,18,32,.78));box-shadow:0 6px 20px rgba(0,0,0,.38);backdrop-filter:blur(2px);}
+.analog-stick-base::before,.analog-stick-base::after{content:"";position:absolute;background:rgba(231,199,123,.16);pointer-events:none;}
+.analog-stick-base::before{left:50%;top:12%;bottom:12%;width:1px;}
+.analog-stick-base::after{top:50%;left:12%;right:12%;height:1px;}
+.analog-stick-knob{position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border:2px solid rgba(231,199,123,.7);border-radius:50%;background:radial-gradient(circle at 38% 30%,rgba(231,199,123,.58),rgba(40,28,19,.88) 72%);box-shadow:0 3px 10px rgba(0,0,0,.5);transition:filter .12s;}
+.analog-stick.active .analog-stick-knob{filter:brightness(1.2);}
 .touch-actions{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));display:flex;gap:12px;align-items:flex-end;pointer-events:auto;opacity:.82;}
 .touch-btn{width:62px;height:62px;border-radius:50%;font-family:var(--pixel);font-size:12px;cursor:pointer;
   background:radial-gradient(circle at 40% 30%,rgba(60,45,20,.85),rgba(12,18,32,.9));
@@ -597,6 +604,8 @@ button{font-family:inherit;color:inherit;}
   .hud-gold{font-size:17px;padding:6px 9px;}
   .icon-btn{width:32px;height:32px;font-size:16px;}
   #hud-party{width:184px;bottom:190px;}
+  .analog-stick{width:112px;height:112px;bottom:max(24px,env(safe-area-inset-bottom));}
+  .analog-stick-knob{width:42px;height:42px;}
   .party-card{padding:5px 7px 5px 5px;grid-template-columns:26px 1fr;gap:6px;}
   .party-card .pc-face{width:26px;height:26px;}
   .pc-hpnum{display:none;}

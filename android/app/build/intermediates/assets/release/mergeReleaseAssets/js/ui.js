@@ -80,6 +80,55 @@ class UI {
       btn.addEventListener('pointerleave', up);
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
     });
+
+    const stick = $('#analog-stick');
+    const knob = stick.querySelector('.analog-stick-knob');
+    let stickPointer = null;
+    let stickDirections = new Set();
+    const updateStick = (e) => {
+      const rect = stick.getBoundingClientRect();
+      const maxTravel = Math.max(12, (rect.width - knob.offsetWidth) / 2);
+      let x = e.clientX - (rect.left + rect.width / 2);
+      let y = e.clientY - (rect.top + rect.height / 2);
+      const distance = Math.hypot(x, y);
+      if (distance > maxTravel) { x = x / distance * maxTravel; y = y / distance * maxTravel; }
+      knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+
+      const next = new Set();
+      if (Math.abs(x) / maxTravel > 0.3) next.add(x < 0 ? 'left' : 'right');
+      if (Math.abs(y) / maxTravel > 0.3) next.add(y < 0 ? 'up' : 'down');
+      stickDirections.forEach((dir) => { if (!next.has(dir)) Input.touchUp(dir); });
+      next.forEach((dir) => { if (!stickDirections.has(dir)) Input.touchDown(dir); });
+      stickDirections = next;
+    };
+    const releaseStick = (e) => {
+      if (stickPointer === null || (e && e.pointerId !== stickPointer)) return;
+      stickPointer = null;
+      stickDirections.forEach((dir) => Input.touchUp(dir));
+      stickDirections.clear();
+      knob.style.transform = 'translate(-50%, -50%)';
+      stick.classList.remove('active');
+    };
+    stick.addEventListener('pointerdown', (e) => {
+      if (stickPointer !== null || (e.button !== undefined && e.button !== 0)) return;
+      e.preventDefault();
+      audio.unlock();
+      stickPointer = e.pointerId;
+      stick.classList.add('active');
+      try { stick.setPointerCapture(e.pointerId); } catch {}
+      updateStick(e);
+    });
+    stick.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== stickPointer) return;
+      e.preventDefault();
+      updateStick(e);
+    });
+    stick.addEventListener('pointerup', releaseStick);
+    stick.addEventListener('pointercancel', releaseStick);
+    stick.addEventListener('lostpointercapture', releaseStick);
+    stick.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => releaseStick());
+
     $('#touch-a').addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); Input.dispatch('confirm'); });
     $('#touch-b').addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); Input.dispatch('cancel'); });
     $('#hud-mute').addEventListener('click', () => { audio.unlock(); const m = audio.toggleMuted(); this.updateMuteIcon(m); });
