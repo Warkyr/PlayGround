@@ -27,7 +27,6 @@
   --line-strong:rgba(255,247,234,.22);
   --shadow:0 20px 60px rgba(0,0,0,.5);
   --r:18px;
-  --dock-h:236px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--cream);
@@ -50,11 +49,11 @@ button:disabled{cursor:not-allowed}
 #topbar{position:fixed;z-index:20;top:14px;left:16px;right:16px;height:64px;
   display:flex;align-items:center;gap:12px;padding:0 12px 0 16px;
   background:linear-gradient(180deg,rgba(36,28,21,.94),rgba(22,17,13,.92));
-  border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
+  border:0;border-radius:20px;box-shadow:0 14px 40px rgba(0,0,0,.32);
   backdrop-filter:blur(18px) saturate(1.2);opacity:0;transform:translateY(-14px);
   transition:opacity .45s ease,transform .45s ease}
 body.playing #topbar{opacity:1;transform:none}
-.brand{display:flex;align-items:center;gap:10px;min-width:0;padding-right:12px;border-right:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;padding-right:12px}
 .brand-mark{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;
   background:linear-gradient(145deg,#ffcf6a,#e8873f);color:#3a210b;font-size:20px;
   box-shadow:0 6px 18px rgba(232,135,63,.32),inset 0 1px 0 rgba(255,255,255,.5)}
@@ -134,35 +133,12 @@ body.playing #objective{opacity:1;transform:none}
 #buildBanner .bb-key{font-size:9px;color:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.18);padding:3px 6px;border-radius:6px}
 #buildBanner button{width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.22);display:grid;place-items:center;font-size:12px}
 
-/* ============ BOTTOM DOCK ============ */
-#dock{position:fixed;z-index:20;left:16px;right:16px;bottom:14px;height:var(--dock-h);
-  display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(31,25,19,.94),rgba(18,14,10,.96));
-  border:1px solid var(--line);border-radius:22px;box-shadow:0 -8px 50px rgba(0,0,0,.4),var(--shadow);
-  backdrop-filter:blur(20px) saturate(1.15);opacity:0;transform:translateY(22px);
-  transition:opacity .5s ease,transform .5s ease;overflow:hidden}
-body.playing #dock{opacity:1;transform:none}
-.dock-tabs{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:4px;padding:0 10px;
-  border-bottom:1px solid var(--line);background:rgba(0,0,0,.14)}
-.tab{position:relative;height:36px;padding:0 15px;border-radius:10px;display:flex;align-items:center;gap:7px;
-  font-size:11px;font-weight:800;letter-spacing:.35px;color:var(--muted);transition:.18s}
-.tab span{font-size:11px}
-.tab:hover{color:var(--cream);background:rgba(255,247,234,.06)}
-.tab.active{color:#2b1c0c;background:linear-gradient(145deg,#ffd479,#e9a638);box-shadow:0 5px 14px rgba(233,166,56,.25)}
-.tab.active span{color:#2b1c0c}
-.dock-title{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:900;letter-spacing:.35px;
-  padding:0 12px 0 4px;margin-right:4px;border-right:1px solid var(--line);height:22px;white-space:nowrap;color:var(--cream)}
-.dock-title span{font-size:11px}
-.build-cats{display:flex;align-items:center;gap:4px}
+/* ============ BUILD CATEGORIES ============ */
+.build-cats{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .cat-chip{height:32px;padding:0 12px;border-radius:9px;display:flex;align-items:center;gap:6px;
   font-size:10.5px;font-weight:800;letter-spacing:.2px;color:var(--muted);transition:.18s;white-space:nowrap}
 .cat-chip:hover{color:var(--cream);background:rgba(255,247,234,.06)}
 .cat-chip.active{color:#2b1c0c;background:linear-gradient(145deg,#ffd479,#e9a638);box-shadow:0 4px 12px rgba(233,166,56,.24)}
-.dock-spacer{flex:1}
-.dock-tip{font-size:9.5px;color:var(--dim);letter-spacing:.3px;white-space:nowrap;padding-right:6px}
-.dock-panel{flex:1;min-height:0;display:flex;gap:10px;padding:12px 14px 14px;overflow-x:auto;overflow-y:hidden;
-  scrollbar-width:thin;scrollbar-color:rgba(255,247,234,.2) transparent}
-.dock-panel::-webkit-scrollbar{height:5px}
-.dock-panel::-webkit-scrollbar-thumb{background:rgba(255,247,234,.2);border-radius:4px}
 .card{position:relative;flex:0 0 200px;min-width:200px;height:100%;display:flex;flex-direction:column;
   padding:12px 12px 10px;border-radius:15px;border:1px solid rgba(255,247,234,.09);
   background:linear-gradient(160deg,rgba(255,247,234,.065),rgba(255,247,234,.025));
@@ -255,7 +231,7 @@ body.playing #dock{opacity:1;transform:none}
 .wlabel .wl-stars{font-size:7px;color:var(--gold);letter-spacing:0}
 
 /* ============ TOASTS / FLOATS / TOOLTIP ============ */
-#toasts{position:fixed;z-index:35;left:50%;bottom:calc(var(--dock-h) + 26px);transform:translateX(-50%);
+#toasts{position:fixed;z-index:35;left:50%;bottom:22px;transform:translateX(-50%);
   display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:min(420px,90vw)}
 .toast{display:flex;align-items:center;gap:9px;padding:9px 15px;border-radius:12px;
   background:rgba(26,20,15,.94);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.4);
@@ -388,10 +364,8 @@ body.playing #dock{opacity:1;transform:none}
   .brand-sub{display:none}
   .brand-title{font-size:16px}
   #objective{width:218px}
-  .dock-tip{display:none}
 }
 @media (max-width:900px){
-  :root{--dock-h:218px}
   #topbar{height:58px;gap:8px;padding:0 9px 0 11px}
   .brand{padding-right:8px}
   .brand-mark{width:32px;height:32px;font-size:17px}
@@ -407,10 +381,8 @@ body.playing #dock{opacity:1;transform:none}
   #objective{display:none}
   .help-grid{grid-template-columns:1fr}
   .modal-card{padding:22px 20px 20px}
-  .dock-panel{padding:10px 11px 12px}
 }
 @media (max-width:640px){
-  :root{--dock-h:204px}
   #topbar{top:8px;left:8px;right:8px;height:54px;border-radius:15px}
   .brand-mark{width:30px;height:30px;font-size:16px;border-radius:9px}
   .brand-text{display:none}
@@ -435,11 +407,7 @@ body.playing #dock{opacity:1;transform:none}
   .star-chip .ico{display:none}
   .star-num{display:none}
   .star-meter{width:52px}
-  #dock{left:8px;right:8px;bottom:8px;border-radius:16px}
-  .dock-tabs{height:42px;flex-basis:42px;padding:0 6px;gap:2px}
-  .tab{padding:0 9px;height:32px;font-size:9.5px;gap:4px}
-  .tab span{font-size:9.5px}
-  .dock-title{display:none}
+  .build-cats{gap:4px}
   .cat-chip{padding:0 9px;height:28px;font-size:9px;gap:4px}
   .card{flex-basis:143px;min-width:143px;padding:10px 10px 9px}
   .card-ico{width:32px;height:32px;font-size:16px;border-radius:9px}
@@ -447,7 +415,7 @@ body.playing #dock{opacity:1;transform:none}
   .card-desc{font-size:8.5px}
   .price{font-size:11px}
   .card-buy{height:25px;font-size:9px;padding:0 8px}
-  #toasts{bottom:calc(var(--dock-h) + 18px)}
+  #toasts{bottom:16px}
   .start-title{font-size:56px}
   .start-sub{font-size:11px;max-width:330px}
   .start-features{display:none}
@@ -463,13 +431,13 @@ body.playing #dock{opacity:1;transform:none}
   #buildBanner .bb-key{display:none}
   #closingChip,#pauseChip{top:72px;font-size:9px;padding:6px 12px}
   .help-controls{display:none}
-  .manage-tab{height:32px;font-size:9px;gap:3px;padding:0 3px}
+  .manage-tabs{flex-wrap:wrap}
+  .manage-tab{flex:1 1 44%;height:32px;font-size:9px;gap:3px;padding:0 3px}
   .manage-grid{grid-template-columns:1fr}
   .recipe-grid{grid-template-columns:1fr}
   .manage-body{max-height:62vh}
 }
 @media (max-height:760px) and (min-width:641px){
-  :root{--dock-h:208px}
   .start-controls{margin-top:16px}
   .start-features{margin-top:12px}
 }
@@ -530,7 +498,7 @@ body.playing #dock{opacity:1;transform:none}
       <button class="speed-btn active" data-speed="1" title="Velocidade normal">1x</button>
       <button class="speed-btn" data-speed="2" title="Velocidade rápida">2x</button>
     </div>
-    <button class="tool-pill" id="manageBtn" title="Cardápio, melhorias e equipe"><span class="tp-ico">📋</span><span class="tp-txt">Gerenciar</span></button>
+    <button class="tool-pill" id="manageBtn" title="Construir, cardápio, melhorias e equipe"><span class="tp-ico">📋</span><span class="tp-txt">Gerenciar</span></button>
     <button class="icon-btn" id="soundBtn" title="Ativar/desativar som">🔊</button>
     <button class="icon-btn" id="helpBtn" title="Como jogar">?</button>
   </div>
@@ -552,20 +520,6 @@ body.playing #dock{opacity:1;transform:none}
 </div>
 
 <div id="hintTooltip"></div>
-
-<div id="dock">
-  <div class="dock-tabs">
-    <div class="dock-title">🏗️ <span>Construir</span></div>
-    <div class="build-cats" id="buildCats" role="tablist">
-      <button class="cat-chip active" data-cat="machines" role="tab">🍳 Máquinas</button>
-      <button class="cat-chip" data-cat="dining" role="tab">🍽️ Salão</button>
-      <button class="cat-chip" data-cat="decor" role="tab">🪴 Decoração</button>
-    </div>
-    <div class="dock-spacer"></div>
-    <div class="dock-tip" id="dockTip">Escolha uma máquina e clique em um espaço verde</div>
-  </div>
-  <div class="dock-panel" id="panelBuild"></div>
-</div>
 
 <div id="toasts"></div>
 
@@ -601,6 +555,7 @@ body.playing #dock{opacity:1;transform:none}
     <h2>Bem-vindo ao Sabor &amp; Cia</h2>
     <div class="help-grid">
       <div class="help-item"><span class="hi-ico">🍳</span><div><b>Monte a cozinha</b><p>Coloque grelha, forno, ilha de preparo e cafeteira nos espaços da cozinha. Cada máquina só faz as receitas dela.</p></div></div>
+      <div class="help-item"><span class="hi-ico">🏗️</span><div><b>Construa</b><p>Abra Gerenciar → Construir para instalar máquinas, mesas e decoração. Escolha o item e clique em um espaço verde.</p></div></div>
       <div class="help-item"><span class="hi-ico">📜</span><div><b>Escolha o cardápio</b><p>Abra Gerenciar → Cardápio e ative as receitas que quer servir. Clientes só pedem o que está no menu.</p></div></div>
       <div class="help-item"><span class="hi-ico">🍽️</span><div><b>Sirva</b><p>Clique no cliente: o chef cozinha na máquina certa e serve. Ou clique em uma máquina para preparar o pedido daquela estação.</p></div></div>
       <div class="help-item"><span class="hi-ico">🧹</span><div><b>Limpe</b><p>Mesas com pratos sujos ficam bloqueadas. Clique nelas para limpar ou deixe um garçom cuidar.</p></div></div>
@@ -608,7 +563,7 @@ body.playing #dock{opacity:1;transform:none}
       <div class="help-item"><span class="hi-ico">⚡</span><div><b>Melhore</b><p>Velocidade, preço e marketing ficam em Gerenciar → Melhorias, sem poluir a tela do salão.</p></div></div>
     </div>
     <div class="help-controls">
-      <span><kbd>WASD</kbd> / <kbd>Setas</kbd> câmera</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Q</kbd><kbd>E</kbd> / botão direito girar</span><span><kbd>P</kbd> pausa</span><span><kbd>1</kbd><kbd>2</kbd> velocidade</span>
+      <span><kbd>WASD</kbd> / <kbd>Setas</kbd> câmera</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Q</kbd><kbd>E</kbd> / botão direito girar</span><span><kbd>P</kbd> pausa</span><span><kbd>1</kbd><kbd>2</kbd> velocidade</span><span>📱 pinça com dois dedos para zoom</span>
     </div>
     <div class="help-actions">
       <button class="primary-btn" data-close="helpModal">Entendi</button>
@@ -643,7 +598,8 @@ body.playing #dock{opacity:1;transform:none}
     <div class="modal-kicker">Gerenciar</div>
     <h2>Seu restaurante</h2>
     <div class="manage-tabs" id="manageTabs" role="tablist">
-      <button class="manage-tab active" data-mtab="menu" role="tab">📜 Cardápio</button>
+      <button class="manage-tab active" data-mtab="build" role="tab">🏗️ Construir</button>
+      <button class="manage-tab" data-mtab="menu" role="tab">📜 Cardápio</button>
       <button class="manage-tab" data-mtab="upgrades" role="tab">⚡ Melhorias</button>
       <button class="manage-tab" data-mtab="team" role="tab">👥 Equipe</button>
     </div>
@@ -787,7 +743,7 @@ const state = {
   buildType: null,
   buildCat: 'machines',
   menu: { ...DEFAULT_MENU },
-  manageTab: 'menu',
+  manageTab: 'build',
   closing: false,
   summaryOpen: false,
   spawnTimer: 2.4,
@@ -2457,13 +2413,12 @@ function addFurniture(type, x, z, opts = {}) {
     sfx.build();
     spawnBuildDust(x, z);
     if (isStationType(type)) {
-      toast(item.name + ' instalada! Abra o Cardápio para escolher as receitas.', 'good', item.icon);
+      toast(item.name + ' instalada! Ative as receitas no Cardápio.', 'good', item.icon);
       renderManageBody();
     } else {
       toast(item.name + ' adicionada ao restaurante!', 'good', item.icon);
     }
     updateHUD(true);
-    renderBuildPanel();
     writeSave();
   }
   return f;
@@ -2610,9 +2565,7 @@ function enterBuildMode(type) {
   $('#buildBanner').classList.add('show');
   $('#bbIcon').textContent = BUILD_ITEMS[type].icon;
   $('#bbName').textContent = BUILD_ITEMS[type].name;
-  $('#dockTip').textContent = 'Clique em um espaço verde para posicionar';
   document.body.classList.add('building');
-  updateBuildPanel();
   sfx.click();
 }
 function exitBuildMode() {
@@ -2626,10 +2579,8 @@ function exitBuildMode() {
   }
   buildMarkers = [];
   $('#buildBanner').classList.remove('show');
-  $('#dockTip').textContent = 'Clique nos objetos do salão para interagir';
   document.body.classList.remove('building');
   hideTooltip();
-  updateBuildPanel();
 }
 function placeAtPointer(x, z) {
   if (!state.buildMode || !state.buildType) return;
@@ -2638,10 +2589,8 @@ function placeAtPointer(x, z) {
   const check = checkPlacement(state.buildType, slot.x, slot.z);
   if (!check.ok) { sfx.error(); toast(check.reason, 'bad', '🚫'); return; }
   addFurniture(state.buildType, slot.x, slot.z);
-  // Keep the same tool active for rapid placement, but refresh the ghost.
-  refreshBuildMarkers();
-  if (ghostGroup) ghostGroup.visible = false;
-  ghostSlot = null;
+  // One item per visit keeps accidental double purchases away.
+  exitBuildMode();
 }
 
 /* ---------------- SMALL FX ---------------- */
@@ -4446,7 +4395,6 @@ function updateHUD(force = false) {
     $('#bbName').textContent = BUILD_ITEMS[state.buildType].name;
     $('#buildBanner').classList.toggle('poor', poor);
   }
-  if (force && state.started) renderBuildPanel();
 }
 
 function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selected, extra, data }) {
@@ -4462,43 +4410,43 @@ function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selecte
   </button>`;
 }
 
-function renderBuildPanel() {
+const BUILD_CATS = [
+  { id: 'machines', icon: '🍳', label: 'Máquinas', tip: 'Coloque máquinas na cozinha; cada uma prepara receitas específicas.' },
+  { id: 'dining', icon: '🍽️', label: 'Salão', tip: 'Mesas recebem clientes e geram receita.' },
+  { id: 'decor', icon: '🪴', label: 'Decoração', tip: 'Decoração aumenta o charme e as gorjetas.' }
+];
+function renderBuildContent() {
   const counts = {};
   for (const f of state.furniture) counts[f.type] = (counts[f.type] || 0) + 1;
-  const items = Object.values(BUILD_ITEMS).filter((item) => item.cat === state.buildCat);
+  const cat = BUILD_CATS.find((c) => c.id === state.buildCat) || BUILD_CATS[0];
+  const items = Object.values(BUILD_ITEMS).filter((item) => item.cat === cat.id);
   const html = items.map((item) => {
     const count = counts[item.id] || 0;
-    const selected = state.buildMode && state.buildType === item.id;
     const poor = state.money < item.cost;
-    let sub = `${count} no restaurante`;
-    if (isStationType(item.id)) {
-      sub = `${count} instalada${count === 1 ? '' : 's'}`;
-    }
+    const sub = isStationType(item.id)
+      ? `${count} instalada${count === 1 ? '' : 's'}`
+      : `${count} no restaurante`;
     return cardHTML({
       icon: item.icon, name: item.name,
       sub,
       desc: item.desc,
       price: fmtMoney(item.cost),
-      button: selected ? 'Posicionando' : (poor ? 'Sem caixa' : 'Instalar'),
-      tag: item.tag, disabled: poor && !selected, selected,
+      button: poor ? 'Sem caixa' : (isStationType(item.id) ? 'Instalar' : 'Construir'),
+      tag: item.tag, disabled: poor,
       data: `data-build="${item.id}"`
     });
   }).join('');
-  $('#panelBuild').innerHTML = html || '<div class="empty-state">Nada nesta categoria.</div>';
+  return `<p class="manage-section-note">${cat.tip} Escolha um item e clique em um espaço verde do restaurante. Depois de instalar, ative as receitas em <b>Cardápio</b>.</p>
+    <div class="build-cats manage-build-cats" role="tablist">
+      ${BUILD_CATS.map((c) => `<button class="cat-chip${c.id === cat.id ? ' active' : ''}" data-cat="${c.id}" role="tab">${c.icon} ${c.label}</button>`).join('')}
+    </div>
+    <div class="manage-grid">${html || '<div class="manage-empty">Nada nesta categoria.</div>'}</div>`;
 }
-function updateBuildPanel() { renderBuildPanel(); }
 
 function switchBuildCat(cat) {
-  if (state.buildMode) exitBuildMode();
   state.buildCat = cat;
-  $$('.cat-chip').forEach((b) => b.classList.toggle('active', b.dataset.cat === cat));
-  const tips = {
-    machines: 'Coloque máquinas na cozinha; cada uma prepara receitas específicas',
-    dining: 'Mesas recebem clientes e geram receita',
-    decor: 'Decoração aumenta o charme e as gorjetas'
-  };
-  $('#dockTip').textContent = tips[cat] || '';
-  renderBuildPanel();
+  renderManageBody();
+  sfx.click();
 }
 
 /* ---------------- MENU / RECIPES ---------------- */
@@ -4614,7 +4562,8 @@ function renderManageBody() {
   const body = $('#manageBody');
   if (!body || $('#manageModal').classList.contains('hidden')) return;
   $$('.manage-tab').forEach((b) => b.classList.toggle('active', b.dataset.mtab === state.manageTab));
-  if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
+  if (state.manageTab === 'build') body.innerHTML = renderBuildContent();
+  else if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
   else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
   else body.innerHTML = renderTeamContent();
 }
@@ -4645,7 +4594,6 @@ function closeManage() {
   }
 }
 function renderAllPanels() {
-  renderBuildPanel();
   renderManageBody();
 }
 
@@ -4713,7 +4661,7 @@ hoverRing.position.y = 0.045;
 hoverRing.visible = false;
 world.add(hoverRing);
 const keys = {};
-const pointerState = { down: false, button: 0, startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false, dragging: null, touch: false };
+const pointerState = { down: false, button: 0, startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false, dragging: null, touch: false, touches: new Map(), pinch: null };
 let hovered = null;
 let hoverCheckTimer = 0;
 
@@ -4940,12 +4888,36 @@ function setupInput() {
     pointerState.moved = false;
     pointerState.touch = e.pointerType === 'touch';
     pointerState.dragging = (e.button === 2 || e.button === 1) ? (e.button === 2 ? 'orbit' : 'pan') : null;
-    if (e.pointerType === 'touch') pointerState.dragging = 'pan';
+    if (e.pointerType === 'touch') {
+      pointerState.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointerState.touches.size >= 2) {
+        const pts = [...pointerState.touches.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pointerState.pinch = { dist: Math.max(dist, 1), base: camRig.goalDist };
+        pointerState.dragging = null;
+        pointerState.moved = true;
+      } else {
+        pointerState.dragging = 'pan';
+      }
+    }
   });
   el.addEventListener('pointermove', (e) => {
     if (!state.started) return;
     const dx = e.clientX - pointerState.lastX;
     const dy = e.clientY - pointerState.lastY;
+    if (e.pointerType === 'touch' && pointerState.touches.has(e.pointerId)) {
+      pointerState.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointerState.pinch && pointerState.touches.size >= 2) {
+        const pts = [...pointerState.touches.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (dist > 1) {
+          camRig.goalDist = clamp(pointerState.pinch.base * (pointerState.pinch.dist / dist), camRig.minDist, camRig.maxDist);
+        }
+        pointerState.moved = true;
+        pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
+        return;
+      }
+    }
     if (pointerState.down && (Math.abs(e.clientX - pointerState.startX) > 5 || Math.abs(e.clientY - pointerState.startY) > 5)) {
       pointerState.moved = true;
       if (pointerState.touch) pointerState.dragging = 'pan';
@@ -4970,17 +4942,31 @@ function setupInput() {
   el.addEventListener('pointerup', (e) => {
     if (!state.started) return;
     const wasMoved = pointerState.moved;
-    pointerState.down = false;
-    pointerState.dragging = null;
+    const wasPinch = !!pointerState.pinch;
+    if (e.pointerType === 'touch') {
+      pointerState.touches.delete(e.pointerId);
+      if (pointerState.touches.size < 2) pointerState.pinch = null;
+    }
+    pointerState.down = pointerState.touches.size > 0;
+    if (!pointerState.down) pointerState.dragging = null;
+    pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
     el.releasePointerCapture?.(e.pointerId);
-    if (!wasMoved && (e.button === 0 || pointerState.touch)) {
+    if (!wasMoved && !wasPinch && (e.button === 0 || pointerState.touch)) {
       handleClick(e.clientX, e.clientY);
       updateHover(e.clientX, e.clientY);
     }
   });
+  el.addEventListener('pointercancel', (e) => {
+    pointerState.touches.delete(e.pointerId);
+    if (pointerState.touches.size < 2) pointerState.pinch = null;
+    pointerState.down = pointerState.touches.size > 0;
+    pointerState.dragging = null;
+  });
   el.addEventListener('pointerleave', () => {
     pointerState.down = false;
     pointerState.dragging = null;
+    pointerState.touches.clear();
+    pointerState.pinch = null;
     hovered = null;
     hoverRing.visible = false;
     hideTooltip();
@@ -5003,7 +4989,7 @@ function setupInput() {
     if (e.code === 'Digit0') setSpeed(0);
     if (e.code === 'Digit1') setSpeed(1);
     if (e.code === 'Digit2') setSpeed(2);
-    if (e.code === 'KeyB' && state.started) switchBuildCat('machines');
+    if (e.code === 'KeyB' && state.started) openManage('build');
     if (e.code === 'KeyM' && state.started) openManage();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -5062,14 +5048,12 @@ function setupUI() {
   $('#manageModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeManage(); });
   $('#nextDayBtn').addEventListener('click', nextDay);
   $('#bbCancel').addEventListener('click', exitBuildMode);
-  $$('.cat-chip').forEach((b) => b.addEventListener('click', () => switchBuildCat(b.dataset.cat)));
-  $('#panelBuild').addEventListener('click', (e) => {
-    const card = e.target.closest('[data-build]');
-    if (!card) return;
-    enterBuildMode(card.dataset.build);
-  });
   $$('.manage-tab').forEach((b) => b.addEventListener('click', () => switchManageTab(b.dataset.mtab)));
   $('#manageBody').addEventListener('click', (e) => {
+    const cat = e.target.closest('[data-cat]');
+    if (cat) { switchBuildCat(cat.dataset.cat); return; }
+    const build = e.target.closest('[data-build]');
+    if (build) { closeManage(); enterBuildMode(build.dataset.build); return; }
     const recipe = e.target.closest('[data-recipe]');
     if (recipe) { toggleRecipe(recipe.dataset.recipe); return; }
     const upgrade = e.target.closest('[data-upgrade]');
