@@ -92,21 +92,29 @@ body.playing #topbar{opacity:1;transform:none}
 .icon-btn:hover{background:rgba(255,247,234,.11)}
 .icon-btn:active{transform:scale(.94)}
 .icon-btn.muted{color:var(--red);background:rgba(255,107,94,.10);border-color:rgba(255,107,94,.22)}
+.tool-pill{height:40px;display:flex;align-items:center;gap:7px;padding:0 13px;border-radius:12px;
+  background:linear-gradient(145deg,rgba(245,185,66,.18),rgba(255,247,234,.05));
+  border:1px solid rgba(245,185,66,.32);color:var(--cream);font-size:11px;font-weight:900;letter-spacing:.3px;
+  transition:background .18s,transform .18s,box-shadow .18s;white-space:nowrap}
+.tool-pill:hover{background:linear-gradient(145deg,rgba(245,185,66,.28),rgba(255,247,234,.08));box-shadow:0 5px 16px rgba(233,166,56,.18)}
+.tool-pill:active{transform:scale(.96)}
+.tool-pill .tp-ico{font-size:14px}
 
 /* ============ OBJECTIVE / CHIPS ============ */
-#objective{position:fixed;z-index:16;top:92px;left:18px;width:248px;padding:14px 15px 13px;
+#objective{position:fixed;z-index:16;top:90px;left:18px;width:232px;padding:11px 13px 10px;
   background:linear-gradient(160deg,rgba(38,30,22,.90),rgba(22,17,13,.90));
-  border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);
+  border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
   backdrop-filter:blur(14px);pointer-events:none;opacity:0;transform:translateX(-14px);
   transition:opacity .5s ease .1s,transform .5s ease .1s}
 body.playing #objective{opacity:1;transform:none}
-.obj-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.obj-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .obj-kicker{font-size:8px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);font-weight:800}
 .obj-dot{width:5px;height:5px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}
-.obj-title{font-size:13px;font-weight:800;line-height:1.3;margin-bottom:5px}
-.obj-desc{font-size:10px;line-height:1.5;color:var(--muted)}
-.obj-progress{height:4px;border-radius:3px;background:rgba(255,247,234,.1);margin-top:10px;overflow:hidden}
+.obj-title{font-size:12px;font-weight:800;line-height:1.25}
+.obj-desc{display:none;font-size:10px;line-height:1.5;color:var(--muted);margin-top:5px}
+.obj-progress{height:3px;border-radius:3px;background:rgba(255,247,234,.1);margin-top:8px;overflow:hidden}
 .obj-progress i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--terracotta),var(--gold));transition:width .5s}
+@media (min-width:1500px){ .obj-desc{display:block} #objective{width:252px} }
 #closingChip{position:fixed;z-index:17;top:92px;left:50%;transform:translateX(-50%) translateY(-8px);padding:8px 16px;border-radius:99px;
   background:rgba(255,107,94,.14);border:1px solid rgba(255,107,94,.3);color:#ffb3ab;font-size:11px;font-weight:800;
   letter-spacing:.6px;backdrop-filter:blur(10px);opacity:0;transition:.35s;pointer-events:none}
@@ -141,6 +149,14 @@ body.playing #dock{opacity:1;transform:none}
 .tab:hover{color:var(--cream);background:rgba(255,247,234,.06)}
 .tab.active{color:#2b1c0c;background:linear-gradient(145deg,#ffd479,#e9a638);box-shadow:0 5px 14px rgba(233,166,56,.25)}
 .tab.active span{color:#2b1c0c}
+.dock-title{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:900;letter-spacing:.35px;
+  padding:0 12px 0 4px;margin-right:4px;border-right:1px solid var(--line);height:22px;white-space:nowrap;color:var(--cream)}
+.dock-title span{font-size:11px}
+.build-cats{display:flex;align-items:center;gap:4px}
+.cat-chip{height:32px;padding:0 12px;border-radius:9px;display:flex;align-items:center;gap:6px;
+  font-size:10.5px;font-weight:800;letter-spacing:.2px;color:var(--muted);transition:.18s;white-space:nowrap}
+.cat-chip:hover{color:var(--cream);background:rgba(255,247,234,.06)}
+.cat-chip.active{color:#2b1c0c;background:linear-gradient(145deg,#ffd479,#e9a638);box-shadow:0 4px 12px rgba(233,166,56,.24)}
 .dock-spacer{flex:1}
 .dock-tip{font-size:9.5px;color:var(--dim);letter-spacing:.3px;white-space:nowrap;padding-right:6px}
 .dock-panel{flex:1;min-height:0;display:flex;gap:10px;padding:12px 14px 14px;overflow-x:auto;overflow-y:hidden;
@@ -181,6 +197,41 @@ body.playing #dock{opacity:1;transform:none}
 .lvl-pips i{width:16px;height:4px;border-radius:3px;background:rgba(255,247,234,.12)}
 .lvl-pips i.on{background:linear-gradient(90deg,var(--terracotta),var(--gold));box-shadow:0 0 8px rgba(245,185,66,.25)}
 .payroll-note{font-size:9px;color:var(--dim);padding:6px 2px 0;white-space:nowrap}
+
+/* ============ MANAGE MODAL ============ */
+.modal-card.manage-card{width:min(780px,95vw)}
+.manage-tabs{display:flex;gap:5px;padding:4px;margin-top:14px;border-radius:12px;background:rgba(0,0,0,.24);border:1px solid var(--line)}
+.manage-tab{flex:1;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:10.5px;font-weight:800;color:var(--muted);transition:.18s;white-space:nowrap}
+.manage-tab:hover{color:var(--cream);background:rgba(255,247,234,.06)}
+.manage-tab.active{color:#2b1c0c;background:linear-gradient(145deg,#ffd479,#e9a638);box-shadow:0 4px 12px rgba(233,166,56,.22)}
+.manage-body{max-height:58vh;overflow-y:auto;margin-top:12px;padding-right:2px;scrollbar-width:thin;scrollbar-color:rgba(255,247,234,.2) transparent}
+.manage-body::-webkit-scrollbar{width:5px}
+.manage-body::-webkit-scrollbar-thumb{background:rgba(255,247,234,.2);border-radius:4px}
+.manage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(208px,1fr));gap:10px}
+.manage-grid .card{flex:none;min-width:0;height:auto;min-height:158px}
+.manage-section-note{font-size:9.5px;line-height:1.5;color:var(--dim);margin:0 0 10px}
+.recipe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(246px,1fr));gap:8px}
+.recipe-card{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;text-align:left;
+  border:1px solid rgba(255,247,234,.09);background:linear-gradient(160deg,rgba(255,247,234,.06),rgba(255,247,234,.025));
+  transition:transform .16s,border-color .16s,background .16s}
+.recipe-card:hover{transform:translateY(-1px);border-color:rgba(245,185,66,.3)}
+.recipe-card.active{border-color:rgba(116,214,141,.45);background:linear-gradient(160deg,rgba(116,214,141,.14),rgba(255,247,234,.03))}
+.recipe-card.locked{opacity:.5;cursor:not-allowed}
+.recipe-card.locked:hover{transform:none;border-color:rgba(255,247,234,.09)}
+.rc-ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:19px;flex:0 0 auto;
+  background:rgba(245,185,66,.11);border:1px solid rgba(245,185,66,.16)}
+.rc-main{flex:1;min-width:0}
+.rc-name{font-size:11.5px;font-weight:800;line-height:1.2;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rc-station{font-size:7.5px;font-weight:900;letter-spacing:.4px;text-transform:uppercase;color:var(--sage);
+  background:rgba(143,176,151,.13);border:1px solid rgba(143,176,151,.2);padding:2px 5px;border-radius:4px}
+.rc-meta{font-size:9px;color:var(--dim);margin-top:3px}
+.rc-toggle{width:34px;height:20px;border-radius:99px;background:rgba(255,247,234,.14);position:relative;flex:0 0 auto;transition:.18s}
+.rc-toggle i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted);transition:.18s}
+.recipe-card.active .rc-toggle{background:linear-gradient(145deg,#9ff0ad,#5ed17a)}
+.recipe-card.active .rc-toggle i{left:16px;background:#1c3a24}
+.manage-team-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.manage-empty{font-size:10px;color:var(--dim);text-align:center;padding:18px 0}
 
 /* ============ WORLD LABELS ============ */
 .world-labels{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
@@ -351,6 +402,7 @@ body.playing #dock{opacity:1;transform:none}
   .day-chip .val{font-size:11px}
   .speed-btn{width:30px;height:30px}
   .icon-btn{width:36px;height:36px}
+  .tool-pill{height:36px;padding:0 10px;font-size:10px}
   .card{flex-basis:156px;min-width:156px}
   #objective{display:none}
   .help-grid{grid-template-columns:1fr}
@@ -376,6 +428,8 @@ body.playing #dock{opacity:1;transform:none}
   .speed-btn{width:27px;height:27px;font-size:10px}
   .speed-group{gap:0;padding:2px}
   .icon-btn{width:31px;height:31px;font-size:13px;border-radius:9px}
+  .tool-pill{width:31px;height:31px;padding:0;justify-content:center;border-radius:9px}
+  .tool-pill .tp-txt{display:none}
   .top-tools{gap:5px}
   .stat-chip .ico{display:none}
   .star-chip .ico{display:none}
@@ -385,6 +439,8 @@ body.playing #dock{opacity:1;transform:none}
   .dock-tabs{height:42px;flex-basis:42px;padding:0 6px;gap:2px}
   .tab{padding:0 9px;height:32px;font-size:9.5px;gap:4px}
   .tab span{font-size:9.5px}
+  .dock-title{display:none}
+  .cat-chip{padding:0 9px;height:28px;font-size:9px;gap:4px}
   .card{flex-basis:143px;min-width:143px;padding:10px 10px 9px}
   .card-ico{width:32px;height:32px;font-size:16px;border-radius:9px}
   .card-name{font-size:11px}
@@ -407,6 +463,10 @@ body.playing #dock{opacity:1;transform:none}
   #buildBanner .bb-key{display:none}
   #closingChip,#pauseChip{top:72px;font-size:9px;padding:6px 12px}
   .help-controls{display:none}
+  .manage-tab{height:32px;font-size:9px;gap:3px;padding:0 3px}
+  .manage-grid{grid-template-columns:1fr}
+  .recipe-grid{grid-template-columns:1fr}
+  .manage-body{max-height:62vh}
 }
 @media (max-height:760px) and (min-width:641px){
   :root{--dock-h:208px}
@@ -420,8 +480,9 @@ body.playing #dock{opacity:1;transform:none}
   .stat-chip{margin-right:0}
   .spacer{min-width:0}
 }
-@media (max-width:380px){
+@media (max-width:400px){
   #topbar{gap:5px;padding:0 6px}
+  #soundBtn{display:none}
   .stat-chip{padding:0 5px}
   .speed-group{gap:0;padding:1px}
   .speed-btn{width:24px;height:24px;font-size:9px}
@@ -441,7 +502,7 @@ body.playing #dock{opacity:1;transform:none}
     <div class="brand-mark">🍽️</div>
     <div class="brand-text">
       <span class="brand-title">Sabor &amp; Cia</span>
-      <span class="brand-sub">Restaurant Tycoon 3D</span>
+      <span class="brand-sub">Seu bistrô 3D</span>
     </div>
   </div>
   <div class="stat-chip money-chip" title="Dinheiro disponível">
@@ -469,6 +530,7 @@ body.playing #dock{opacity:1;transform:none}
       <button class="speed-btn active" data-speed="1" title="Velocidade normal">1x</button>
       <button class="speed-btn" data-speed="2" title="Velocidade rápida">2x</button>
     </div>
+    <button class="tool-pill" id="manageBtn" title="Cardápio, melhorias e equipe"><span class="tp-ico">📋</span><span class="tp-txt">Gerenciar</span></button>
     <button class="icon-btn" id="soundBtn" title="Ativar/desativar som">🔊</button>
     <button class="icon-btn" id="helpBtn" title="Como jogar">?</button>
   </div>
@@ -477,7 +539,7 @@ body.playing #dock{opacity:1;transform:none}
 <div id="objective">
   <div class="obj-top"><span class="obj-dot"></span><span class="obj-kicker">Objetivo atual</span></div>
   <div class="obj-title" id="objTitle">Abra as portas</div>
-  <div class="obj-desc" id="objDesc">Clique em um cliente ou fogão para começar a atender.</div>
+  <div class="obj-desc" id="objDesc">Clique em um cliente ou em uma máquina para começar a atender.</div>
   <div class="obj-progress"><i id="objBar" style="width:0%"></i></div>
 </div>
 <div id="closingChip">🌙 Fechando — finalize os últimos pedidos</div>
@@ -492,27 +554,28 @@ body.playing #dock{opacity:1;transform:none}
 <div id="hintTooltip"></div>
 
 <div id="dock">
-  <div class="dock-tabs" role="tablist">
-    <button class="tab active" data-tab="build" role="tab">🏗️ <span>Construir</span></button>
-    <button class="tab" data-tab="team" role="tab">👥 <span>Equipe</span></button>
-    <button class="tab" data-tab="upgrades" role="tab">⚡ <span>Melhorias</span></button>
+  <div class="dock-tabs">
+    <div class="dock-title">🏗️ <span>Construir</span></div>
+    <div class="build-cats" id="buildCats" role="tablist">
+      <button class="cat-chip active" data-cat="machines" role="tab">🍳 Máquinas</button>
+      <button class="cat-chip" data-cat="dining" role="tab">🍽️ Salão</button>
+      <button class="cat-chip" data-cat="decor" role="tab">🪴 Decoração</button>
+    </div>
     <div class="dock-spacer"></div>
-    <div class="dock-tip" id="dockTip">Clique nos objetos do salão para interagir</div>
+    <div class="dock-tip" id="dockTip">Escolha uma máquina e clique em um espaço verde</div>
   </div>
   <div class="dock-panel" id="panelBuild"></div>
-  <div class="dock-panel hidden" id="panelTeam"></div>
-  <div class="dock-panel hidden" id="panelUpgrades"></div>
 </div>
 
 <div id="toasts"></div>
 
 <div id="startScreen">
   <div class="start-inner">
-    <div class="start-badge"><span></span> 3D RESTAURANT TYCOON</div>
+    <div class="start-badge"><span></span> SEU BISTRÔ 3D</div>
     <h1 class="start-title">Sabor <i>&amp;</i> Cia</h1>
-    <p class="start-sub">Comande sua cozinha, encante os clientes e transforme um pequeno bistrô na melhor casa da cidade.</p>
+    <p class="start-sub">Monte a cozinha do seu jeito, escolha as receitas do cardápio e cuide do salão como se fosse a sua casa.</p>
     <div class="start-features">
-      <span>🍳 Cozinha procedural</span><span>👥 Equipe com IA</span><span>🏗️ Construção livre</span><span>★ Reputação</span>
+      <span>🍳 Máquinas próprias</span><span>📜 Cardápio autoral</span><span>🏗️ Salão do seu jeito</span><span>★ Reputação</span>
     </div>
     <div class="start-actions">
       <button id="playBtn" class="play-btn" aria-label="Play"><span class="play-shine"></span><span class="play-ico">▶</span><span class="play-txt">Jogar</span></button>
@@ -537,12 +600,12 @@ body.playing #dock{opacity:1;transform:none}
     <div class="modal-kicker">Guia rápido</div>
     <h2>Bem-vindo ao Sabor &amp; Cia</h2>
     <div class="help-grid">
-      <div class="help-item"><span class="hi-ico">🍳</span><div><b>Cozinhe</b><p>Clique no fogão para preparar o pedido mais antigo. Ou clique direto no cliente: o chef cozinha e serve para você.</p></div></div>
-      <div class="help-item"><span class="hi-ico">🍽️</span><div><b>Sirva</b><p>Clique em um prato pronto no fogão e depois no cliente. Contrate garçons para fazer isso sozinhos.</p></div></div>
+      <div class="help-item"><span class="hi-ico">🍳</span><div><b>Monte a cozinha</b><p>Coloque grelha, forno, ilha de preparo e cafeteira nos espaços da cozinha. Cada máquina só faz as receitas dela.</p></div></div>
+      <div class="help-item"><span class="hi-ico">📜</span><div><b>Escolha o cardápio</b><p>Abra Gerenciar → Cardápio e ative as receitas que quer servir. Clientes só pedem o que está no menu.</p></div></div>
+      <div class="help-item"><span class="hi-ico">🍽️</span><div><b>Sirva</b><p>Clique no cliente: o chef cozinha na máquina certa e serve. Ou clique em uma máquina para preparar o pedido daquela estação.</p></div></div>
       <div class="help-item"><span class="hi-ico">🧹</span><div><b>Limpe</b><p>Mesas com pratos sujos ficam bloqueadas. Clique nelas para limpar ou deixe um garçom cuidar.</p></div></div>
-      <div class="help-item"><span class="hi-ico">🏗️</span><div><b>Expanda</b><p>Use Construir para adicionar mesas, fogões e decoração. A prévia verde significa que o lugar é válido.</p></div></div>
-      <div class="help-item"><span class="hi-ico">👥</span><div><b>Contrate</b><p>Garçons servem e limpam. Cozinheiros preparam pedidos. Salários são pagos no fim do dia.</p></div></div>
-      <div class="help-item"><span class="hi-ico">⚡</span><div><b>Melhore</b><p>Invista em velocidade de preparo, preço dos pratos e marketing para atrair mais clientes.</p></div></div>
+      <div class="help-item"><span class="hi-ico">👥</span><div><b>Contrate</b><p>Garçons servem e limpam. Cozinheiros preparam pedidos sozinhos. Salários são pagos no fim do dia.</p></div></div>
+      <div class="help-item"><span class="hi-ico">⚡</span><div><b>Melhore</b><p>Velocidade, preço e marketing ficam em Gerenciar → Melhorias, sem poluir a tela do salão.</p></div></div>
     </div>
     <div class="help-controls">
       <span><kbd>WASD</kbd> / <kbd>Setas</kbd> câmera</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Q</kbd><kbd>E</kbd> / botão direito girar</span><span><kbd>P</kbd> pausa</span><span><kbd>1</kbd><kbd>2</kbd> velocidade</span>
@@ -571,6 +634,20 @@ body.playing #dock{opacity:1;transform:none}
     </div>
     <div class="day-note" id="dayNote">A equipe recebeu seus salários. Amanhã é um novo dia!</div>
     <button class="primary-btn wide" id="nextDayBtn">Abrir no próximo dia →</button>
+  </div>
+</div>
+
+<div id="manageModal" class="modal hidden">
+  <div class="modal-card manage-card">
+    <button class="modal-x" data-close="manageModal">✕</button>
+    <div class="modal-kicker">Gerenciar</div>
+    <h2>Seu restaurante</h2>
+    <div class="manage-tabs" id="manageTabs" role="tablist">
+      <button class="manage-tab active" data-mtab="menu" role="tab">📜 Cardápio</button>
+      <button class="manage-tab" data-mtab="upgrades" role="tab">⚡ Melhorias</button>
+      <button class="manage-tab" data-mtab="team" role="tab">👥 Equipe</button>
+    </div>
+    <div class="manage-body" id="manageBody"></div>
   </div>
 </div>
 
@@ -612,36 +689,58 @@ const PAY = { x: 3.3, z: -4.55 };
 const KITCHEN = { minZ: -9.4, maxZ: -5.2 };
 
 const DISHES = [
-  { id: 'burger', name: 'Burger da casa', icon: '🍔', price: 18, time: 5.2 },
-  { id: 'pizza', name: 'Pizza margherita', icon: '🍕', price: 21, time: 6.2 },
-  { id: 'salad', name: 'Salada fresca', icon: '🥗', price: 15, time: 4.2 },
-  { id: 'cake', name: 'Bolo de cenoura', icon: '🍰', price: 13, time: 3.6 },
-  { id: 'coffee', name: 'Café coado', icon: '☕', price: 9, time: 2.8 }
+  { id: 'burger', name: 'Burger da casa', icon: '🍔', price: 18, time: 5.2, station: 'grill' },
+  { id: 'pizza', name: 'Pizza margherita', icon: '🍕', price: 21, time: 6.2, station: 'oven' },
+  { id: 'salad', name: 'Salada fresca', icon: '🥗', price: 15, time: 4.2, station: 'prep' },
+  { id: 'cake', name: 'Bolo de cenoura', icon: '🍰', price: 13, time: 3.6, station: 'oven' },
+  { id: 'coffee', name: 'Café coado', icon: '☕', price: 9, time: 2.8, station: 'coffee' }
 ];
 const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
 
+/* Machines are the heart of the kitchen: each one only prepares the recipes
+   that belong to it. Place them and then pick which recipes go on the menu. */
+const MACHINES = {
+  grill: {
+    id: 'grill', name: 'Grelha', icon: '🔥', cost: 340, cat: 'machines', zone: 'kitchen',
+    desc: 'Chapa quente para burgers suculentos.', tag: 'Burger', rep: 0.8
+  },
+  oven: {
+    id: 'oven', name: 'Forno a lenha', icon: '🍕', cost: 460, cat: 'machines', zone: 'kitchen',
+    desc: 'Assa pizzas e bolos com sabor de casa.', tag: 'Pizza · Bolo', rep: 0.9
+  },
+  prep: {
+    id: 'prep', name: 'Ilha de preparo', icon: '🥗', cost: 260, cat: 'machines', zone: 'kitchen',
+    desc: 'Bancada fresca para montar saladas.', tag: 'Salada', rep: 0.5
+  },
+  coffee: {
+    id: 'coffee', name: 'Cafeteira', icon: '☕', cost: 220, cat: 'machines', zone: 'kitchen',
+    desc: 'Café passado na hora para fechar a refeição.', tag: 'Café', rep: 0.4
+  }
+};
+const STATION_TYPES = Object.keys(MACHINES);
+const isStationType = (type) => STATION_TYPES.includes(type);
+const stationName = (id) => MACHINES[id]?.name || 'máquina';
+
 const BUILD_ITEMS = {
   table: {
-    id: 'table', name: 'Mesa de 4 lugares', icon: '🍽️', cost: 140,
+    id: 'table', name: 'Mesa de 4 lugares', icon: '🍽️', cost: 140, cat: 'dining',
     desc: 'Adiciona 4 lugares e deixa o salão mais aconchegante.', tag: '+4 lugares', rep: 1.2, zone: 'dining'
   },
-  stove: {
-    id: 'stove', name: 'Fogão industrial', icon: '🔥', cost: 340,
-    desc: 'Mais uma estação de preparo para pedidos simultâneos.', tag: '+1 fogão', rep: 0.8, zone: 'kitchen'
-  },
+  ...MACHINES,
   plant: {
-    id: 'plant', name: 'Vaso de planta', icon: '🪴', cost: 70,
+    id: 'plant', name: 'Vaso de planta', icon: '🪴', cost: 70, cat: 'decor',
     desc: 'Charme natural: aumenta a satisfação e as gorjetas.', tag: '+charme', rep: 1.4, zone: 'decor'
   },
   lamp: {
-    id: 'lamp', name: 'Luminária de pé', icon: '💡', cost: 90,
+    id: 'lamp', name: 'Luminária de pé', icon: '💡', cost: 90, cat: 'decor',
     desc: 'Luz quente e acolhedora para o salão.', tag: '+charme', rep: 1.1, zone: 'decor'
   }
 };
+const DEFAULT_MENU = { burger: true, pizza: true, salad: false, cake: false, coffee: false };
 
 const UPGRADES = {
   speed: {
-    id: 'speed', name: 'Fogão Turbo', icon: '🔥', desc: 'Reduz o tempo de preparo dos pratos.',
+    id: 'speed', name: 'Cozinha Turbo', icon: '🔥', desc: 'Reduz o tempo de preparo dos pratos.',
     max: 5, base: 260, effect: (l) => 1 - l * 0.1, effectText: (l) => `-${l * 10}% tempo`
   },
   price: {
@@ -686,11 +785,13 @@ const state = {
   dayStats: { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2 },
   buildMode: false,
   buildType: null,
+  buildCat: 'machines',
+  menu: { ...DEFAULT_MENU },
+  manageTab: 'menu',
   closing: false,
   summaryOpen: false,
   spawnTimer: 2.4,
   saveTimer: 0,
-  selectedTab: 'build',
   elapsed: 0
 };
 
@@ -794,12 +895,13 @@ function writeSave() {
   if (!state.started) return;
   try {
     const data = {
-      version: 1,
+      version: 2,
       money: Math.round(state.money),
       reputation: state.reputation,
       day: state.day,
       dayTime: state.dayTime,
       upgrades: { ...state.upgrades },
+      menu: { ...state.menu },
       furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z })),
       staff: state.staff.map((s) => ({ id: s.id, role: s.role, name: s.name })),
       stats: { ...state.stats },
@@ -829,9 +931,17 @@ function applySave(data) {
     built: data.stats?.built || 0, hired: data.stats?.hired || 0
   };
   state.muted = !!data.muted;
+  // Older saves used a single "stove" type; migrate it to the grill machine.
+  const legacyType = (type) => (type === 'stove' ? 'grill' : type);
   state.furniture = data.furniture
-    .filter((f) => f && BUILD_ITEMS[f.type] && Number.isFinite(f.x) && Number.isFinite(f.z))
-    .map((f) => ({ id: f.id || uid('f'), type: f.type, x: f.x, z: f.z }));
+    .filter((f) => f && BUILD_ITEMS[legacyType(f.type)] && Number.isFinite(f.x) && Number.isFinite(f.z))
+    .map((f) => ({ id: f.id || uid('f'), type: legacyType(f.type), x: f.x, z: f.z }));
+  state.menu = {};
+  for (const d of DISHES) {
+    state.menu[d.id] = data.menu && data.menu[d.id] !== undefined
+      ? !!data.menu[d.id]
+      : !!DEFAULT_MENU[d.id];
+  }
   state.staff = (data.staff || [])
     .filter((s) => s && STAFF_DEFS[s.role])
     .map((s) => ({ id: s.id || uid('s'), role: s.role, name: s.name || pick(STAFF_NAMES) }));
@@ -862,7 +972,7 @@ scene.background = new THREE.Color('#b7c6bd');
 scene.fog = new THREE.Fog('#b7c6bd', 48, 92);
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 200);
-const CAM_VIEW = { yaw: 0.45, pitch: 0.65, dist: 32, x: 0, y: 0.2, z: 11 };
+const CAM_VIEW = { yaw: 0.45, pitch: 0.65, dist: 32, x: 0, y: 0.4, z: 3.2 };
 function cameraFitDist() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   if (aspect >= 1.5) return CAM_VIEW.dist;
@@ -1741,6 +1851,107 @@ function makeStoveMesh() {
   return g;
 }
 
+/* ---------------- MACHINE MODELS ---------------- */
+// Each machine has its own silhouette so the kitchen reads at a glance.
+function makeGrillMesh() {
+  const g = new THREE.Group();
+  const copper = makeMat('#b4714d', { roughness: 0.5, metalness: 0.35 });
+  addBox(g, 1.86, 0.84, 1.24, MAT.steelTop, 0, 0.42, 0);
+  addBox(g, 1.94, 0.12, 1.32, MAT.metalDark, 0, 0.9, 0);
+  addBox(g, 1.78, 0.07, 1.14, MAT.black, 0, 0.98, 0.04);
+  // Griddle bars and a pair of burgers already sizzling.
+  for (let i = 0; i < 4; i++) addBox(g, 1.68, 0.025, 0.045, MAT.steelTop, 0, 1.02, -0.38 + i * 0.26);
+  for (const bx of [-0.42, 0.28]) {
+    addCyl(g, 0.17, 0.17, 0.05, 12, makeMat('#6b4630'), bx, 1.06, 0.16);
+    addBox(g, 0.3, 0.015, 0.3, makeMat('#d9a45c'), bx, 1.05, 0.16);
+  }
+  addBox(g, 0.05, 0.02, 0.42, MAT.steelTop, 0.72, 1.05, -0.2);
+  addCyl(g, 0.05, 0.05, 0.02, 8, MAT.brass, 0.72, 1.05, -0.44);
+  // Back splash + extraction hood.
+  addBox(g, 1.9, 0.72, 0.08, MAT.metal, 0, 1.32, -0.58);
+  addBox(g, 1.98, 0.16, 0.86, copper, 0, 2.16, -0.4);
+  addBox(g, 2.02, 0.05, 0.92, MAT.metalDark, 0, 2.06, -0.4);
+  addCyl(g, 0.22, 0.28, 0.34, 8, copper, 0, 2.4, -0.5);
+  for (let i = 0; i < 4; i++) addCyl(g, 0.055, 0.055, 0.05, 8, MAT.brass, -0.57 + i * 0.38, 0.86, 0.64).rotation.x = Math.PI / 2;
+  g.userData.readyAnchor = new THREE.Vector3(0, 1.1, 0.3);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeOvenMesh() {
+  const g = new THREE.Group();
+  const brick = makeMat('#b5674a', { roughness: 0.96 });
+  const brickDark = makeMat('#8f4c36', { roughness: 0.98 });
+  addBox(g, 1.9, 0.72, 1.3, brickDark, 0, 0.36, 0);
+  addBox(g, 2.02, 0.1, 1.4, MAT.metalDark, 0, 0.76, 0);
+  const dome = addSphere(g, 0.86, brick, 0, 0.9, -0.04, 12);
+  dome.scale.set(1.05, 0.95, 0.9);
+  addBox(g, 1.0, 0.52, 0.14, MAT.black, 0, 0.5, 0.62);
+  addBox(g, 1.16, 0.09, 0.2, brick, 0, 0.28, 0.62);
+  addCyl(g, 0.17, 0.2, 0.9, 8, brickDark, 0.5, 1.74, -0.42);
+  addCyl(g, 0.22, 0.22, 0.1, 8, MAT.metalDark, 0.5, 2.2, -0.42);
+  for (let i = 0; i < 3; i++) {
+    const log = addCyl(g, 0.07, 0.07, 0.72, 6, MAT.woodDark, -0.86, 0.86 + i * 0.13, 0.42);
+    log.rotation.z = Math.PI / 2;
+  }
+  // Serving shelf at the oven mouth, where finished plates wait.
+  addBox(g, 0.56, 0.06, 0.3, MAT.woodDark, 0, 0.82, 0.88);
+  g.userData.readyAnchor = new THREE.Vector3(0, 0.88, 0.9);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makePrepMesh() {
+  const g = new THREE.Group();
+  addBox(g, 1.85, 0.9, 1.15, MAT.metalDark, 0, 0.45, 0);
+  addBox(g, 1.98, 0.12, 1.26, MAT.steelTop, 0, 0.96, 0);
+  addBox(g, 1.6, 0.06, 0.9, MAT.metal, 0, 0.3, 0);
+  addBox(g, 0.82, 0.06, 0.56, MAT.woodLight, -0.36, 1.05, 0.12);
+  addCyl(g, 0.26, 0.18, 0.18, 12, MAT.cream, 0.4, 1.09, -0.12);
+  for (let i = 0; i < 5; i++) {
+    addSphere(g, 0.07, i % 2 ? MAT.leaf2 : MAT.leaf1, 0.4 + rand(-0.12, 0.12), 1.18, -0.12 + rand(-0.12, 0.12), 5);
+  }
+  for (let i = 0; i < 2; i++) {
+    addSphere(g, 0.05, makeMat('#c4432f'), 0.3 + i * 0.18, 1.14, 0.12, 5).scale.set(1, 0.75, 1);
+  }
+  addBox(g, 0.05, 0.02, 0.28, MAT.metal, -0.52, 1.09, 0.12);
+  addBox(g, 0.1, 0.02, 0.06, MAT.woodDark, -0.52, 1.09, 0.28);
+  g.userData.readyAnchor = new THREE.Vector3(0, 1.04, 0.36);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeCoffeeMesh() {
+  const g = new THREE.Group();
+  const copper = makeMat('#a9663f', { roughness: 0.5, metalness: 0.3 });
+  addBox(g, 1.55, 0.86, 0.9, copper, 0, 0.43, 0);
+  addBox(g, 1.66, 0.09, 1.0, MAT.woodDark, 0, 0.9, 0);
+  addBox(g, 0.92, 0.6, 0.55, MAT.metal, -0.26, 1.24, -0.06);
+  addBox(g, 0.5, 0.38, 0.03, MAT.cream, -0.26, 1.26, 0.225);
+  addBox(g, 0.98, 0.1, 0.6, MAT.metalDark, -0.26, 1.57, -0.06);
+  addCyl(g, 0.07, 0.07, 0.14, 8, MAT.brass, -0.48, 0.99, 0.22);
+  addCyl(g, 0.07, 0.07, 0.14, 8, MAT.brass, -0.05, 0.99, 0.22);
+  addCyl(g, 0.08, 0.06, 0.1, 8, MAT.cream, 0.4, 0.98, 0.2);
+  addCyl(g, 0.08, 0.06, 0.1, 8, MAT.cream, 0.4, 0.98, -0.14);
+  addCyl(g, 0.18, 0.2, 0.4, 10, MAT.metalDark, 0.55, 1.1, -0.2);
+  addCyl(g, 0.1, 0.12, 0.18, 8, makeMat('#6b4a32'), 0.55, 1.38, -0.2);
+  addCyl(g, 0.03, 0.03, 0.34, 6, MAT.brass, 0.58, 1.34, 0.08).rotation.z = -0.25;
+  g.userData.readyAnchor = new THREE.Vector3(0, 1.0, 0.4);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeStationMesh(type) {
+  if (type === 'oven') return makeOvenMesh();
+  if (type === 'prep') return makePrepMesh();
+  if (type === 'coffee') return makeCoffeeMesh();
+  return makeGrillMesh();
+}
+
 function makeLampMesh() {
   const g = new THREE.Group();
   addCyl(g, 0.34, 0.42, 0.08, 12, MAT.metalDark, 0, 0.04, 0);
@@ -1871,7 +2082,7 @@ function markCircle(arr, x, z, r) {
 }
 function furnitureHalf(f) {
   if (f.type === 'table') return [1.06, 1.06];
-  if (f.type === 'stove') return [1.02, 0.92];
+  if (isStationType(f.type)) return [1.02, 0.92];
   if (f.type === 'plant') return [0.52, 0.52];
   return [0.44, 0.44];
 }
@@ -2091,11 +2302,11 @@ function validateLayout(candidate) {
   }
   const staffSeen = floodReach(0, -7.0, arrays.staff);
   if (!reachable(staffSeen, 0, 1.0)) return { ok: false, reason: 'A equipe ficaria presa na cozinha.' };
-  const stoves = state.furniture.filter((f) => f.type === 'stove');
-  if (candidate && candidate.type === 'stove') stoves.push(candidate);
-  for (const s of stoves) {
+  const stations = state.furniture.filter((f) => isStationType(f.type));
+  if (candidate && isStationType(candidate.type)) stations.push(candidate);
+  for (const s of stations) {
     const p = stoveFront(s);
-    if (!reachable(staffSeen, p.x, p.z)) return { ok: false, reason: 'Um fogão ficaria sem acesso.' };
+    if (!reachable(staffSeen, p.x, p.z)) return { ok: false, reason: 'Uma máquina ficaria sem acesso.' };
   }
   return { ok: true, reason: '' };
 }
@@ -2143,17 +2354,18 @@ buildGroup.add(buildGrid);
 
 function getBuildSlots(type) {
   if (type === 'table') return TABLE_SLOTS;
-  if (type === 'stove') return STOVE_SLOTS;
+  if (isStationType(type)) return STOVE_SLOTS;
   return DECOR_SLOTS;
 }
 function isSlotOccupied(type, x, z) {
+  const large = type === 'table' || isStationType(type);
   for (const f of state.furniture) {
     const d = dist2(x, z, f.x, f.z);
-    if (type === 'table' || type === 'stove') {
-      if (f.type === 'table' || f.type === 'stove') { if (d < 2.8) return true; }
+    if (large) {
+      if (f.type === 'table' || isStationType(f.type)) { if (d < 2.8) return true; }
       else if (d < 1.5) return true;
     } else {
-      if (f.type === 'table' || f.type === 'stove') { if (d < 2.35) return true; }
+      if (f.type === 'table' || isStationType(f.type)) { if (d < 2.35) return true; }
       else if (d < 1.25) return true;
     }
   }
@@ -2202,8 +2414,8 @@ function makeFurnitureObject(def) {
     }));
     f.mesh = mesh;
     mesh.userData.seats = f.seats;
-  } else if (def.type === 'stove') {
-    mesh = makeStoveMesh();
+  } else if (isStationType(def.type)) {
+    mesh = makeStationMesh(def.type);
     f.cook = null;
     f.ready = null;
     f.readyMesh = null;
@@ -2214,7 +2426,7 @@ function makeFurnitureObject(def) {
     mesh = makeLampMesh();
   }
   mesh.position.set(def.x, 0, def.z);
-  if (def.type === 'table' || def.type === 'stove') f.label = createWorldLabel('stove');
+  if (def.type === 'table' || isStationType(def.type)) f.label = createWorldLabel('stove');
   mesh.userData.interactive = { kind: def.type, ref: f };
   mesh.traverse((o) => { if (o.isMesh) { o.userData.interactive = mesh.userData.interactive; } });
   furnitureGroup.add(mesh);
@@ -2236,6 +2448,7 @@ function addFurniture(type, x, z, opts = {}) {
   }
   const f = makeFurnitureObject({ type, x, z });
   state.furniture.push(f);
+  reconcileMenu();
   rebuildNav();
   validationCache.clear();
   if (state.buildMode) refreshBuildMarkers();
@@ -2243,8 +2456,14 @@ function addFurniture(type, x, z, opts = {}) {
     state.stats.built++;
     sfx.build();
     spawnBuildDust(x, z);
-    toast(item.name + ' adicionada ao restaurante!', 'good', item.icon);
+    if (isStationType(type)) {
+      toast(item.name + ' instalada! Abra o Cardápio para escolher as receitas.', 'good', item.icon);
+      renderManageBody();
+    } else {
+      toast(item.name + ' adicionada ao restaurante!', 'good', item.icon);
+    }
     updateHUD(true);
+    renderBuildPanel();
     writeSave();
   }
   return f;
@@ -2273,7 +2492,7 @@ function clearFurniture() {
 const INITIAL_LAYOUT = [
   { type: 'table', x: -8, z: 0 }, { type: 'table', x: -8, z: 8 },
   { type: 'table', x: 8, z: 0 }, { type: 'table', x: 8, z: 8 },
-  { type: 'stove', x: -4, z: -8 }, { type: 'stove', x: 4, z: -8 },
+  { type: 'grill', x: -4, z: -8 }, { type: 'oven', x: 4, z: -8 },
   { type: 'plant', x: -10, z: 4 }, { type: 'plant', x: 10, z: 4 },
   { type: 'lamp', x: -10, z: -2 }, { type: 'lamp', x: 10, z: -2 }
 ];
@@ -2282,6 +2501,7 @@ function buildInitialFurniture() {
     const f = makeFurnitureObject({ ...def });
     state.furniture.push(f);
   }
+  reconcileMenu();
   rebuildNav();
   validationCache.clear();
 }
@@ -2312,7 +2532,7 @@ function makeGhost(type) {
   ghostType = type;
   let model;
   if (type === 'table') model = makeTableMesh();
-  else if (type === 'stove') model = makeStoveMesh();
+  else if (isStationType(type)) model = makeStationMesh(type);
   else if (type === 'plant') { const holder = new THREE.Group(); model = addPlantMesh(holder, 0, 0, 1); }
   else model = makeLampMesh();
   ghostGroup = new THREE.Group();
@@ -2932,19 +3152,47 @@ function removeOrder(order) {
 }
 function customerById(id) { return runtime.customers.find((c) => c.id === id); }
 function tableById(id) { return state.furniture.find((f) => f.type === 'table' && f.id === id); }
-function stoveById(id) { return state.furniture.find((f) => f.type === 'stove' && f.id === id); }
+function stationById(id) { return state.furniture.find((f) => isStationType(f.type) && f.id === id); }
+function stationForDish(dishId) { return DISH_BY_ID[dishId]?.station || null; }
+function stationCount(type) { return state.furniture.filter((f) => f.type === type).length; }
+function canMakeDish(dishId) {
+  const station = stationForDish(dishId);
+  return !!station && stationCount(station) > 0;
+}
+function enabledDishes() {
+  return DISHES.filter((d) => state.menu[d.id] && canMakeDish(d.id));
+}
+// Keep the menu honest whenever the kitchen changes (or a save is loaded).
+function reconcileMenu() {
+  let any = false;
+  for (const d of DISHES) {
+    if (!canMakeDish(d.id)) state.menu[d.id] = false;
+    if (state.menu[d.id]) any = true;
+  }
+  if (!any) {
+    const fallback = DISHES.find((d) => canMakeDish(d.id));
+    if (fallback) state.menu[fallback.id] = true;
+  }
+}
 function findWaitingOrder() {
   return runtime.orders.filter((o) => o.status === 'waiting').sort((a, b) => a.createdAt - b.createdAt)[0] || null;
 }
-function findIdleStove(exclude = null) {
-  const stoves = state.furniture.filter((f) => f.type === 'stove' && !f.cook && !f.ready);
-  return stoves.find((s) => s !== exclude) || null;
+function findWaitingOrderForStation(station) {
+  return runtime.orders
+    .filter((o) => o.status === 'waiting' && stationForDish(o.dishId) === station.type)
+    .sort((a, b) => a.createdAt - b.createdAt)[0] || null;
+}
+function findIdleStation(dishId, exclude = null) {
+  const need = stationForDish(dishId);
+  if (!need) return null;
+  return state.furniture.find((f) => f.type === need && f !== exclude && !f.cook && !f.ready) || null;
 }
 function findReadyFor(order) {
-  return state.furniture.find((f) => f.type === 'stove' && f.ready && f.ready.orderId === order.id) || null;
+  const need = stationForDish(order.dishId);
+  return state.furniture.find((f) => f.type === need && f.ready && f.ready.orderId === order.id) || null;
 }
 function anyReadyDish() {
-  return state.furniture.find((f) => f.type === 'stove' && f.ready) || null;
+  return state.furniture.find((f) => isStationType(f.type) && f.ready) || null;
 }
 function cookDuration(order, actor) {
   const dish = DISH_BY_ID[order.dishId];
@@ -3022,7 +3270,7 @@ function claimOrder(order, stove, actor) {
 function releaseCookingOrder(order) {
   if (!order) return;
   for (const f of state.furniture) {
-    if (f.type === 'stove' && f.cook && f.cook.orderId === order.id) f.cook = null;
+    if (isStationType(f.type) && f.cook && f.cook.orderId === order.id) f.cook = null;
   }
   if (order.status === 'cooking') {
     order.status = 'waiting';
@@ -3115,7 +3363,7 @@ function cancelCustomerOrder(customer) {
   if (!order) return;
   releaseCookingOrder(order);
   for (const f of state.furniture) {
-    if (f.type === 'stove' && f.ready && f.ready.orderId === order.id) {
+    if (isStationType(f.type) && f.ready && f.ready.orderId === order.id) {
       if (f.ready.mesh && f.ready.mesh.parent) f.ready.mesh.parent.remove(f.ready.mesh);
       f.ready = null;
     }
@@ -3177,7 +3425,9 @@ class Customer extends Actor {
   }
   placeOrder() {
     if (this.state !== 'deciding' || !runtime.customers.includes(this)) return;
-    const dish = pick(DISHES);
+    const options = enabledDishes();
+    if (!options.length) { this.leaveAngry(); return; }
+    const dish = pick(options);
     const order = {
       id: uid('o'),
       customerId: this.id,
@@ -3348,18 +3598,21 @@ class Staff extends Actor {
     }
   }
   findCookJob() {
-    const order = findWaitingOrder();
-    if (!order) return null;
-    const stove = findIdleStove();
-    if (!stove) return null;
-    return { order, stove };
+    const waiting = runtime.orders
+      .filter((o) => o.status === 'waiting')
+      .sort((a, b) => a.createdAt - b.createdAt);
+    for (const order of waiting) {
+      const stove = findIdleStation(order.dishId);
+      if (stove) return { order, stove };
+    }
+    return null;
   }
   findDirtyTable() {
     return state.furniture.find((f) => f.type === 'table' && f.dirty && !f.cleanAssigned && !tableHasCustomers(f)) || null;
   }
   findDeliveryJob() {
     for (const stove of state.furniture) {
-      if (stove.type !== 'stove' || !stove.ready) continue;
+      if (!isStationType(stove.type) || !stove.ready) continue;
       const order = orderById(stove.ready.orderId);
       if (!order) continue;
       const customer = customerById(order.customerId);
@@ -3382,7 +3635,7 @@ class Staff extends Actor {
   cookTask(order, stove) {
     const alive = () => runtime.orders.includes(order) && customerById(order.customerId);
     startTask(this, [
-      { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo ao fogão', abort: () => !alive() },
+      { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo à máquina', abort: () => !alive() },
       {
         type: 'work', duration: cookDuration(order, this), label: 'Cozinhando',
         onStart: (a) => { if (runtime.orders.includes(order) && order.status === 'waiting') claimOrder(order, stove, a); },
@@ -3470,7 +3723,7 @@ function hireStaff(role) {
   spawnBuildDust(s.x, s.z);
   toast(def.name + ' ' + name + ' contratado(a)! Salário: $' + def.salary + '/dia.', 'good', def.icon);
   updateHUD(true);
-  renderTeamPanel();
+  renderManageBody();
   writeSave();
 }
 function fireStaff(staff, silent = false) {
@@ -3495,7 +3748,7 @@ function fireStaff(staff, silent = false) {
   if (!silent) {
     sfx.click();
     toast(staff.name + ' foi dispensado(a).', 'bad', '👋');
-    renderTeamPanel();
+    renderManageBody();
     updateHUD(true);
     writeSave();
   }
@@ -3578,8 +3831,12 @@ class Player extends Actor {
     const ready = findReadyFor(order);
     if (ready) { this.request(() => this.pickAndServe(ready, customer)); return; }
     if (anyReadyDish()) { toast('Há um prato pronto, mas ele pertence a outro cliente.', 'gold', '🍽️'); return; }
-    const stove = findIdleStove();
-    if (!stove) { toast('Todos os fogões estão ocupados. Contrate um cozinheiro!', 'bad', '🔥'); return; }
+    const stove = findIdleStation(order.dishId);
+    if (!stove) {
+      const need = MACHINES[stationForDish(order.dishId)];
+      toast((need ? need.name : 'A estação') + ' está ocupada. Contrate um cozinheiro!', 'bad', need?.icon || '🔥');
+      return;
+    }
     this.request(() => this.cookAndServe(order, stove, customer));
   }
   deliverCarried(customer) {
@@ -3610,7 +3867,7 @@ class Player extends Actor {
   cookAndServe(order, stove, customer) {
     const alive = () => runtime.orders.includes(order) && customer.state === 'waiting' && customer.order === order;
     startTask(this, [
-      { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo ao fogão', abort: () => !alive() },
+      { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo à máquina', abort: () => !alive() },
       {
         type: 'work', duration: cookDuration(order, this), label: 'Cozinhando',
         onStart: (a) => { if (alive() && order.status === 'waiting') claimOrder(order, stove, a); },
@@ -3638,8 +3895,8 @@ class Player extends Actor {
     });
   }
   cookAtStove(stove) {
-    if (!stove || stove.type !== 'stove') return;
-    if (stove.cook) { toast('Este fogão já está preparando um pedido.', 'gold', '🔥'); return; }
+    if (!stove || !isStationType(stove.type)) return;
+    if (stove.cook) { toast('Esta máquina já está preparando um pedido.', 'gold', '🔥'); return; }
     if (stove.ready) {
       const order = orderById(stove.ready.orderId);
       if (!order) { stove.ready = null; return; }
@@ -3651,12 +3908,16 @@ class Player extends Actor {
       });
       return;
     }
-    const order = findWaitingOrder();
-    if (!order) { toast('Nenhum pedido aguardando na fila.', 'gold', '📝'); return; }
+    const order = findWaitingOrderForStation(stove);
+    if (!order) {
+      const recipe = MACHINES[stove.type]?.tag || 'desta máquina';
+      toast('Nenhum pedido de ' + recipe + ' na fila. Ajuste o cardápio!', 'gold', '📝');
+      return;
+    }
     const alive = () => runtime.orders.includes(order) && order.status === 'waiting';
     this.request(() => {
       startTask(this, [
-        { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo ao fogão', abort: () => !alive() },
+        { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo à máquina', abort: () => !alive() },
         {
           type: 'work', duration: cookDuration(order, this), label: 'Cozinhando',
           onStart: (a) => { if (alive()) claimOrder(order, stove, a); },
@@ -3761,7 +4022,7 @@ function updateGame(dt) {
   if (runtime.player) runtime.player.update(dt);
   for (const f of state.furniture) {
     if (f.type === 'table') updateTableDirty(f);
-    if (f.type === 'stove' && f.cook) {
+    if (isStationType(f.type) && f.cook) {
       f.steamTimer = (f.steamTimer || 0) - dt;
       if (f.steamTimer <= 0) {
         f.steamTimer = rand(0.18, 0.38);
@@ -3832,7 +4093,7 @@ function nextDay() {
   $('#closingChip').classList.remove('show');
   for (const f of state.furniture) {
     if (f.type === 'table') cleanTable(f, true);
-    if (f.type === 'stove') { f.cook = null; if (f.ready) { if (f.ready.mesh && f.ready.mesh.parent) f.ready.mesh.parent.remove(f.ready.mesh); f.ready = null; } }
+    if (isStationType(f.type)) { f.cook = null; if (f.ready) { if (f.ready.mesh && f.ready.mesh.parent) f.ready.mesh.parent.remove(f.ready.mesh); f.ready = null; } }
   }
   for (const c of runtime.customers.slice()) removeCustomer(c);
   for (const o of runtime.orders.slice()) removeOrder(o);
@@ -3902,7 +4163,7 @@ function updateLabels() {
   }
   for (const f of state.furniture) {
     if (!f.label) continue;
-    if (f.type === 'stove') {
+    if (isStationType(f.type)) {
       if (f.cook) {
         setLabelObj(f.label, { icon: '🔥', text: 'Preparando', fill: f.cook.progress, tone: 'warn' });
         positionLabelAt(f.label, f.x, f.z, 2.1, true);
@@ -4005,6 +4266,7 @@ function resetStateToNew() {
   state.day = 1;
   state.dayTime = 0;
   state.upgrades = { speed: 0, price: 0, marketing: 0 };
+  state.menu = { ...DEFAULT_MENU };
   state.furniture = [];
   state.staff = [];
   state.stats = { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
@@ -4059,6 +4321,7 @@ function startGame(continueSave) {
     resetStateToNew();
     buildInitialFurniture();
   }
+  reconcileMenu();
   validationCache.clear();
   runtime.player = new Player();
   for (const rec of state.staff) {
@@ -4092,7 +4355,7 @@ function startGame(continueSave) {
   sfx.ensure();
   sfx.click();
   if (save) toast('Bem-vindo de volta! Dia ' + state.day + ', ' + fmtClock(state.dayTime) + '.', 'gold', '👋');
-  else toast('Bem-vindo ao Sabor & Cia! Clique em um cliente ou fogão para começar.', 'gold', '👨‍🍳');
+  else toast('Bem-vindo! Monte sua cozinha e escolha o cardápio no menu Gerenciar.', 'gold', '👨‍🍳');
 }
 
 /* ============================================================
@@ -4122,13 +4385,16 @@ function toast(text, kind = '', icon = '') {
 function getObjective() {
   if (!state.started) return { title: 'Abra as portas', desc: 'Comece o dia e atenda seus primeiros clientes.', progress: 0 };
   if (state.stats.served === 0) {
-    return { title: 'Sirva seu primeiro cliente', desc: 'Clique em um cliente com pedido: o chef cozinha e serve.', progress: 0 };
+    return { title: 'Sirva seu primeiro cliente', desc: 'Clique em um cliente com pedido: o chef cozinha na máquina certa e serve.', progress: 0 };
   }
   if (!state.staff.some((s) => s.role === 'waiter')) {
-    return { title: 'Contrate um garçom', desc: 'Garçons servem pratos e limpam mesas automaticamente.', progress: 0.2 };
+    return { title: 'Contrate um garçom', desc: 'Garçons servem pratos e limpam mesas automaticamente.', progress: 0.15 };
   }
   if (state.furniture.filter((f) => f.type === 'table').length < 5) {
-    return { title: 'Expanda o salão', desc: 'Construa uma nova mesa para receber mais clientes.', progress: 0.4 };
+    return { title: 'Expanda o salão', desc: 'Construa uma nova mesa para receber mais clientes.', progress: 0.35 };
+  }
+  if (enabledDishes().length < 4) {
+    return { title: 'Amplie o cardápio', desc: 'Instale novas máquinas e ative receitas em Gerenciar → Cardápio.', progress: 0.5 };
   }
   if (state.reputation < 3) {
     return { title: 'Alcance 3 estrelas', desc: 'Atenda rápido e mantenha a paciência dos clientes.', progress: clamp(state.reputation / 3, 0, 0.95) };
@@ -4180,7 +4446,7 @@ function updateHUD(force = false) {
     $('#bbName').textContent = BUILD_ITEMS[state.buildType].name;
     $('#buildBanner').classList.toggle('poor', poor);
   }
-  if (force && state.started && state.selectedTab === 'build') renderBuildPanel();
+  if (force && state.started) renderBuildPanel();
 }
 
 function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selected, extra, data }) {
@@ -4199,64 +4465,95 @@ function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selecte
 function renderBuildPanel() {
   const counts = {};
   for (const f of state.furniture) counts[f.type] = (counts[f.type] || 0) + 1;
-  const html = Object.values(BUILD_ITEMS).map((item) => {
+  const items = Object.values(BUILD_ITEMS).filter((item) => item.cat === state.buildCat);
+  const html = items.map((item) => {
     const count = counts[item.id] || 0;
     const selected = state.buildMode && state.buildType === item.id;
     const poor = state.money < item.cost;
+    let sub = `${count} no restaurante`;
+    if (isStationType(item.id)) {
+      sub = `${count} instalada${count === 1 ? '' : 's'}`;
+    }
     return cardHTML({
       icon: item.icon, name: item.name,
-      sub: `${count} no restaurante`,
+      sub,
       desc: item.desc,
       price: fmtMoney(item.cost),
-      button: selected ? 'Posicionando' : (poor ? 'Sem caixa' : 'Construir'),
+      button: selected ? 'Posicionando' : (poor ? 'Sem caixa' : 'Instalar'),
       tag: item.tag, disabled: poor && !selected, selected,
       data: `data-build="${item.id}"`
     });
   }).join('');
-  $('#panelBuild').innerHTML = html;
+  $('#panelBuild').innerHTML = html || '<div class="empty-state">Nada nesta categoria.</div>';
 }
 function updateBuildPanel() { renderBuildPanel(); }
 
-function renderTeamPanel() {
-  const hireCards = Object.values(STAFF_DEFS).map((def) => {
-    const count = state.staff.filter((s) => s.role === def.id).length;
-    const poor = state.money < def.cost;
-    return cardHTML({
-      icon: def.icon, name: 'Contratar ' + def.name,
-      sub: `${count}/3 contratados · $${def.salary}/dia`,
-      desc: def.desc,
-      price: fmtMoney(def.cost),
-      button: count >= 3 ? 'Limite' : (poor ? 'Sem caixa' : 'Contratar'),
-      disabled: count >= 3 || poor,
-      data: `data-hire="${def.id}"`
-    });
-  }).join('');
-  let staffList = '';
-  if (!state.staff.length) {
-    staffList = `<div class="empty-state">Nenhum funcionário ainda.<br>Contrate um garçom para automatizar o salão.</div>`;
-  } else {
-    staffList = state.staff.map((s) => {
-      const def = STAFF_DEFS[s.role];
-      return `<div class="staff-row">
-        <div class="staff-avatar">${def.icon}</div>
-        <div class="staff-meta"><div class="staff-name">${s.name}</div><div class="staff-role">${def.name} · $${def.salary}/dia</div></div>
-        <button type="button" class="fire-btn" data-fire="${s.id}" title="Dispensar">✕</button>
-      </div>`;
-    }).join('');
-  }
-  const listCard = `<div class="card" style="flex-basis:246px;min-width:246px">
-    <div class="card-top"><div class="card-ico">👥</div><div><div class="card-name">Equipe atual</div><div class="card-sub">Folha: ${fmtMoney(payroll())}/dia</div></div></div>
-    <div style="flex:1;min-height:0;overflow-y:auto;margin-top:2px">${staffList}</div>
-    <div class="payroll-note">Salários são pagos ao fim de cada dia.</div>
-  </div>`;
-  $('#panelTeam').innerHTML = hireCards + listCard;
+function switchBuildCat(cat) {
+  if (state.buildMode) exitBuildMode();
+  state.buildCat = cat;
+  $$('.cat-chip').forEach((b) => b.classList.toggle('active', b.dataset.cat === cat));
+  const tips = {
+    machines: 'Coloque máquinas na cozinha; cada uma prepara receitas específicas',
+    dining: 'Mesas recebem clientes e geram receita',
+    decor: 'Decoração aumenta o charme e as gorjetas'
+  };
+  $('#dockTip').textContent = tips[cat] || '';
+  renderBuildPanel();
 }
 
+/* ---------------- MENU / RECIPES ---------------- */
+function recipeCardHTML(d) {
+  const enabled = !!state.menu[d.id];
+  const locked = !canMakeDish(d.id);
+  const machine = MACHINES[d.station];
+  const stationLabel = locked ? 'sem ' + machine.name : machine.name;
+  return `<button type="button" class="recipe-card${enabled && !locked ? ' active' : ''}${locked ? ' locked' : ''}"
+    data-recipe="${d.id}"
+    title="${locked ? 'Instale uma ' + machine.name + ' para servir esta receita' : 'Ativar ou tirar do cardápio'}">
+    <div class="rc-ico">${d.icon}</div>
+    <div class="rc-main">
+      <div class="rc-name">${d.name}<span class="rc-station">${stationLabel}</span></div>
+      <div class="rc-meta">${fmtMoney(priceFor(d.id))} · ${d.time}s de preparo</div>
+    </div>
+    <span class="rc-toggle"><i></i></span>
+  </button>`;
+}
+function renderMenuContent() {
+  const active = enabledDishes().length;
+  return `<p class="manage-section-note">Escolha o que a casa serve. Clientes só pedem receitas ativas e cada receita precisa da máquina correspondente. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
+    <div class="recipe-grid">${DISHES.map(recipeCardHTML).join('')}</div>`;
+}
+function toggleRecipe(id) {
+  const d = DISH_BY_ID[id];
+  if (!d) return;
+  if (!canMakeDish(id)) {
+    const machine = MACHINES[d.station];
+    sfx.error();
+    toast('Instale uma ' + machine.name + ' antes de servir ' + d.name + '.', 'bad', machine.icon);
+    return;
+  }
+  if (state.menu[id]) {
+    if (enabledDishes().length <= 1) {
+      toast('Deixe pelo menos uma receita no cardápio.', 'gold', '📜');
+      return;
+    }
+    state.menu[id] = false;
+    toast(d.name + ' saiu do cardápio.', 'gold', d.icon);
+  } else {
+    state.menu[id] = true;
+    toast(d.name + ' entrou no cardápio!', 'good', d.icon);
+  }
+  sfx.click();
+  renderManageBody();
+  writeSave();
+}
+
+/* ---------------- UPGRADES ---------------- */
 function upgradeCost(key) {
   const up = UPGRADES[key];
   return Math.round(up.base * Math.pow(1.55, state.upgrades[key]));
 }
-function renderUpgradesPanel() {
+function renderUpgradesContent() {
   const html = Object.values(UPGRADES).map((up) => {
     const lvl = state.upgrades[up.id];
     const max = lvl >= up.max;
@@ -4275,30 +4572,81 @@ function renderUpgradesPanel() {
       data: `data-upgrade="${up.id}"`
     });
   }).join('');
-  $('#panelUpgrades').innerHTML = html;
+  return `<p class="manage-section-note">Melhorias valem para o restaurante inteiro e ficam guardadas no salvamento.</p>
+    <div class="manage-grid">${html}</div>`;
+}
+
+/* ---------------- TEAM ---------------- */
+function renderTeamContent() {
+  const hireCards = Object.values(STAFF_DEFS).map((def) => {
+    const count = state.staff.filter((s) => s.role === def.id).length;
+    const poor = state.money < def.cost;
+    return cardHTML({
+      icon: def.icon, name: 'Contratar ' + def.name,
+      sub: `${count}/3 contratados · $${def.salary}/dia`,
+      desc: def.desc,
+      price: fmtMoney(def.cost),
+      button: count >= 3 ? 'Limite' : (poor ? 'Sem caixa' : 'Contratar'),
+      disabled: count >= 3 || poor,
+      data: `data-hire="${def.id}"`
+    });
+  }).join('');
+  let staffList = '';
+  if (!state.staff.length) {
+    staffList = '<div class="manage-empty">Nenhum funcionário ainda. Contrate um garçom para automatizar o salão.</div>';
+  } else {
+    staffList = state.staff.map((s) => {
+      const def = STAFF_DEFS[s.role];
+      return `<div class="staff-row">
+        <div class="staff-avatar">${def.icon}</div>
+        <div class="staff-meta"><div class="staff-name">${s.name}</div><div class="staff-role">${def.name} · $${def.salary}/dia</div></div>
+        <button type="button" class="fire-btn" data-fire="${s.id}" title="Dispensar">✕</button>
+      </div>`;
+    }).join('');
+  }
+  return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
+    <div class="manage-grid">${hireCards}</div>
+    <div class="manage-team-list">${staffList}</div>`;
+}
+
+/* ---------------- MANAGE MODAL ---------------- */
+function renderManageBody() {
+  const body = $('#manageBody');
+  if (!body || $('#manageModal').classList.contains('hidden')) return;
+  $$('.manage-tab').forEach((b) => b.classList.toggle('active', b.dataset.mtab === state.manageTab));
+  if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
+  else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
+  else body.innerHTML = renderTeamContent();
+}
+function switchManageTab(tab) {
+  state.manageTab = tab;
+  renderManageBody();
+  sfx.click();
+}
+let manageWasRunning = false;
+function openManage(tab) {
+  if (tab) state.manageTab = tab;
+  if (state.buildMode) exitBuildMode();
+  $('#manageModal').classList.remove('hidden');
+  if (state.started && !state.paused && !state.summaryOpen) {
+    manageWasRunning = true;
+    setSpeed(0);
+  } else {
+    manageWasRunning = false;
+  }
+  renderManageBody();
+  sfx.click();
+}
+function closeManage() {
+  $('#manageModal').classList.add('hidden');
+  if (manageWasRunning) {
+    manageWasRunning = false;
+    if (state.started && !state.summaryOpen) setSpeed(1);
+  }
 }
 function renderAllPanels() {
   renderBuildPanel();
-  renderTeamPanel();
-  renderUpgradesPanel();
-}
-
-function switchTab(tab) {
-  if (state.buildMode && tab !== 'build') exitBuildMode();
-  state.selectedTab = tab;
-  $$('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-  $('#panelBuild').classList.toggle('hidden', tab !== 'build');
-  $('#panelTeam').classList.toggle('hidden', tab !== 'team');
-  $('#panelUpgrades').classList.toggle('hidden', tab !== 'upgrades');
-  const tips = {
-    build: 'Selecione um móvel e clique em um espaço verde da grade',
-    team: 'Contrate garçons e cozinheiros para automatizar o atendimento',
-    upgrades: 'Invista no restaurante para servir mais rápido e faturar mais'
-  };
-  $('#dockTip').textContent = tips[tab] || '';
-  if (tab === 'team') renderTeamPanel();
-  if (tab === 'upgrades') renderUpgradesPanel();
-  if (tab === 'build') renderBuildPanel();
+  renderManageBody();
 }
 
 function buyUpgrade(key) {
@@ -4314,7 +4662,7 @@ function buyUpgrade(key) {
   sfx.hire();
   toast(up.name + ' melhorado para o nível ' + state.upgrades[key] + '!', 'good', up.icon);
   updateHUD(true);
-  renderUpgradesPanel();
+  renderManageBody();
   writeSave();
 }
 
@@ -4433,11 +4781,17 @@ function tooltipFor(kind, ref) {
     const busy = ref.seats.some((s) => s.customer);
     return { text: busy ? 'Mesa ocupada' : 'Mesa livre', sub: busy ? 'Clientes estão aqui' : 'Aguardando clientes' };
   }
-  if (kind === 'stove') {
+  if (isStationType(kind)) {
+    const machine = MACHINES[kind];
     if (ref.cook) return { text: 'Preparando...', sub: Math.round((ref.cook.progress || 0) * 100) + '% concluído' };
     if (ref.ready) return { text: 'Pegar prato', sub: 'Clique para levar ao cliente' };
-    const order = findWaitingOrder();
-    return { text: 'Cozinhar pedido', sub: order ? DISH_BY_ID[order.dishId].icon + ' ' + DISH_BY_ID[order.dishId].name : 'Nenhum pedido na fila' };
+    const order = findWaitingOrderForStation(ref);
+    return {
+      text: 'Cozinhar na ' + machine.name,
+      sub: order
+        ? DISH_BY_ID[order.dishId].icon + ' ' + DISH_BY_ID[order.dishId].name
+        : 'Sem pedidos de ' + machine.tag + ' na fila'
+    };
   }
   if (kind === 'staff') {
     return { text: ref.name, sub: (STAFF_DEFS[ref.role]?.name || 'Funcionário') + ' · ' + (ref.taskLabel || 'Ocioso') };
@@ -4497,7 +4851,7 @@ function updateHover(x, y) {
     hoverRing.scale.setScalar(0.85);
   } else if (ref && ref.x != null) {
     hoverRing.position.set(ref.x, 0.045, ref.z);
-    hoverRing.scale.setScalar(hit.kind === 'table' || hit.kind === 'stove' ? 1.5 : 0.7);
+    hoverRing.scale.setScalar(hit.kind === 'table' || isStationType(hit.kind) ? 1.5 : 0.7);
   }
   hoverRing.visible = true;
 }
@@ -4526,7 +4880,7 @@ function handleClick(x, y) {
           else toast('Esta mesa está ' + (ref.seats.some((s) => s.customer) ? 'ocupada, mas sem pedidos prontos.' : 'livre. Aguardando clientes.'), 'gold', '🍽️');
         }
       }
-    } else if (kind === 'stove') {
+    } else if (isStationType(kind)) {
       if (runtime.player) runtime.player.cookAtStove(ref);
     } else if (kind === 'staff') {
       toast(ref.name + ' · ' + (STAFF_DEFS[ref.role]?.name || '') + ' · ' + (ref.taskLabel || 'Ocioso'), 'gold', STAFF_DEFS[ref.role]?.icon || '👥');
@@ -4641,14 +4995,16 @@ function setupInput() {
     if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
     keys[e.code] = true;
     if (e.code === 'Escape') {
-      if (state.buildMode) exitBuildMode();
-      else if (!$('#helpModal').classList.contains('hidden')) $('#helpModal').classList.add('hidden');
+      if (!$('#manageModal').classList.contains('hidden')) closeManage();
+      else if (state.buildMode) exitBuildMode();
+      else if (!$('#helpModal').classList.contains('hidden')) closeHelp();
     }
     if (e.code === 'KeyP') { e.preventDefault(); togglePause(); }
     if (e.code === 'Digit0') setSpeed(0);
     if (e.code === 'Digit1') setSpeed(1);
     if (e.code === 'Digit2') setSpeed(2);
-    if (e.code === 'KeyB' && state.started) switchTab('build');
+    if (e.code === 'KeyB' && state.started) switchBuildCat('machines');
+    if (e.code === 'KeyM' && state.started) openManage();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
   window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; pointerState.down = false; pointerState.dragging = null; });
@@ -4690,6 +5046,7 @@ function setupUI() {
   $$('[data-close]').forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.close;
     if (id === 'helpModal') closeHelp();
+    else if (id === 'manageModal') closeManage();
     else $('#' + id)?.classList.add('hidden');
   }));
   $('#resetSaveBtn').addEventListener('click', () => {
@@ -4701,30 +5058,33 @@ function setupUI() {
   });
   $$('.speed-btn').forEach((b) => b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))));
   $('#soundBtn').addEventListener('click', toggleSound);
+  $('#manageBtn').addEventListener('click', () => openManage());
+  $('#manageModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeManage(); });
   $('#nextDayBtn').addEventListener('click', nextDay);
   $('#bbCancel').addEventListener('click', exitBuildMode);
-  $$('.tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $$('.cat-chip').forEach((b) => b.addEventListener('click', () => switchBuildCat(b.dataset.cat)));
   $('#panelBuild').addEventListener('click', (e) => {
     const card = e.target.closest('[data-build]');
     if (!card) return;
     enterBuildMode(card.dataset.build);
   });
-  $('#panelTeam').addEventListener('click', (e) => {
+  $$('.manage-tab').forEach((b) => b.addEventListener('click', () => switchManageTab(b.dataset.mtab)));
+  $('#manageBody').addEventListener('click', (e) => {
+    const recipe = e.target.closest('[data-recipe]');
+    if (recipe) { toggleRecipe(recipe.dataset.recipe); return; }
+    const upgrade = e.target.closest('[data-upgrade]');
+    if (upgrade) { buyUpgrade(upgrade.dataset.upgrade); return; }
     const hire = e.target.closest('[data-hire]');
-    if (hire) { hireStaff(hire.dataset.hire); renderTeamPanel(); return; }
+    if (hire) { hireStaff(hire.dataset.hire); return; }
     const fire = e.target.closest('[data-fire]');
     if (fire) {
       const staff = runtime.staff.find((s) => s.id === fire.dataset.fire);
       if (staff) fireStaff(staff);
       else {
         state.staff = state.staff.filter((s) => s.id !== fire.dataset.fire);
-        renderTeamPanel(); updateHUD(true); writeSave();
+        renderManageBody(); updateHUD(true); writeSave();
       }
     }
-  });
-  $('#panelUpgrades').addEventListener('click', (e) => {
-    const card = e.target.closest('[data-upgrade]');
-    if (card) buyUpgrade(card.dataset.upgrade);
   });
   window.addEventListener('pointerdown', () => sfx.ensure(), { once: true });
 }
@@ -4800,7 +5160,9 @@ function initGame() {
     updateGame, endDay,
     pickInteractive, getGroundPoint, interactables, placeCamera,
     get tables() { return state.furniture.filter((f) => f.type === 'table'); },
-    get stoves() { return state.furniture.filter((f) => f.type === 'stove'); },
+    get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
+    get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
+    toggleRecipe, openManage, closeManage, reconcileMenu, enabledDishes,
     get orders() { return runtime.orders; },
     get customers() { return runtime.customers; },
     get staff() { return runtime.staff; }
