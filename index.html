@@ -133,6 +133,28 @@ body.playing #objective{opacity:1;transform:none}
 #buildBanner .bb-key{font-size:9px;color:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.18);padding:3px 6px;border-radius:6px}
 #buildBanner button{width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.22);display:grid;place-items:center;font-size:12px}
 
+/* ============ RANDOM EVENTS ============ */
+#eventCard{position:fixed;z-index:16;top:134px;left:50%;width:min(360px,92vw);
+  transform:translateX(-50%) translateY(-8px);padding:9px 12px 10px;border-radius:14px;
+  background:linear-gradient(160deg,rgba(38,30,22,.95),rgba(22,17,13,.95));
+  border:1px solid rgba(245,185,66,.26);box-shadow:0 14px 34px rgba(0,0,0,.38);
+  backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
+#eventCard.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#eventCard[data-tone="good"]{border-color:rgba(116,214,141,.36)}
+#eventCard[data-tone="bad"]{border-color:rgba(255,107,94,.38)}
+.ev-head{display:flex;align-items:center;gap:7px}
+.ev-icon{font-size:15px}
+.ev-name{font-size:10.5px;font-weight:900;letter-spacing:.25px;color:var(--gold-2);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#eventCard[data-tone="good"] .ev-name{color:#b6efc1}
+#eventCard[data-tone="bad"] .ev-name{color:#ffb3ab}
+.ev-time{font-size:9px;font-weight:900;color:var(--cream);background:rgba(255,247,234,.08);
+  border:1px solid rgba(255,247,234,.12);padding:2px 6px;border-radius:6px;min-width:34px;text-align:center}
+.ev-desc{font-size:9px;line-height:1.4;color:var(--muted);margin-top:3px}
+.ev-bar{height:3px;border-radius:3px;background:rgba(255,247,234,.1);margin-top:6px;overflow:hidden}
+.ev-bar i{display:block;height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,var(--terracotta),var(--gold));transition:width .25s linear}
+#eventCard[data-tone="good"] .ev-bar i{background:linear-gradient(90deg,#74d68d,#b6efc1)}
+#eventCard[data-tone="bad"] .ev-bar i{background:linear-gradient(90deg,#ff6b5e,#f5b942)}
+
 /* ============ BUILD CATEGORIES ============ */
 .build-cats{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .cat-chip{height:32px;padding:0 12px;border-radius:9px;display:flex;align-items:center;gap:6px;
@@ -429,6 +451,9 @@ body.playing #objective{opacity:1;transform:none}
   .day-note{font-size:8.5px}
   #buildBanner{top:72px;max-width:94vw}
   #buildBanner .bb-key{display:none}
+  #eventCard{top:110px;width:calc(100vw - 16px);max-width:360px;padding:8px 11px 9px}
+  .ev-name{font-size:10px}
+  .ev-desc{font-size:8.5px}
   #closingChip,#pauseChip{top:72px;font-size:9px;padding:6px 12px}
   .help-controls{display:none}
   .manage-tabs{flex-wrap:wrap}
@@ -512,6 +537,11 @@ body.playing #objective{opacity:1;transform:none}
 </div>
 <div id="closingChip">🌙 Fechando — finalize os últimos pedidos</div>
 <div id="pauseChip">❚❚ Jogo pausado</div>
+<div id="eventCard" data-tone="gold">
+  <div class="ev-head"><span class="ev-icon" id="evIcon">🎲</span><span class="ev-name" id="evName">Evento</span><span class="ev-time" id="evTime">30s</span></div>
+  <div class="ev-desc" id="evDesc"></div>
+  <div class="ev-bar"><i id="evFill"></i></div>
+</div>
 <div id="buildBanner">
   <span class="bb-ico" id="bbIcon">🏗️</span>
   <span class="bb-txt">Posicionando <b id="bbName">Mesa</b></span>
@@ -561,6 +591,7 @@ body.playing #objective{opacity:1;transform:none}
       <div class="help-item"><span class="hi-ico">🧹</span><div><b>Limpe</b><p>Mesas com pratos sujos ficam bloqueadas. Clique nelas para limpar ou deixe um garçom cuidar.</p></div></div>
       <div class="help-item"><span class="hi-ico">👥</span><div><b>Contrate</b><p>Garçons servem e limpam. Cozinheiros preparam pedidos sozinhos. Salários são pagos no fim do dia.</p></div></div>
       <div class="help-item"><span class="hi-ico">⚡</span><div><b>Melhore</b><p>Velocidade, preço e marketing ficam em Gerenciar → Melhorias, sem poluir a tela do salão.</p></div></div>
+      <div class="help-item"><span class="hi-ico">🎲</span><div><b>Imprevistos</b><p>Eventos aleatórios podem acelerar o salão, trazer promoções ou atrapalhar a cozinha. Acompanhe o aviso no topo.</p></div></div>
     </div>
     <div class="help-controls">
       <span><kbd>WASD</kbd> / <kbd>Setas</kbd> câmera</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Q</kbd><kbd>E</kbd> / botão direito girar</span><span><kbd>P</kbd> pausa</span><span><kbd>1</kbd><kbd>2</kbd> velocidade</span><span>📱 pinça com dois dedos para zoom</span>
@@ -747,6 +778,8 @@ const state = {
   closing: false,
   summaryOpen: false,
   spawnTimer: 2.4,
+  event: null,
+  eventTimer: 28,
   saveTimer: 0,
   elapsed: 0
 };
@@ -2332,7 +2365,7 @@ function isSlotOccupied(type, x, z) {
   return false;
 }
 function validationKey(type, x, z) {
-  return type + ':' + x.toFixed(2) + ':' + z.toFixed(2) + ':' + state.furniture.length + ':' + state.money;
+  return type + ':' + x.toFixed(2) + ':' + z.toFixed(2) + ':' + state.furniture.length + ':' + state.money + ':' + buildCost(type);
 }
 function checkPlacement(type, x, z) {
   const item = BUILD_ITEMS[type];
@@ -2340,7 +2373,8 @@ function checkPlacement(type, x, z) {
   const slot = getBuildSlots(type).some((s) => Math.abs(s.x - x) < 0.01 && Math.abs(s.z - z) < 0.01);
   if (!slot) return { ok: false, reason: 'Posição fora da grade.' };
   if (isSlotOccupied(type, x, z)) return { ok: false, reason: 'Este espaço já está ocupado.' };
-  if (state.money < item.cost) return { ok: false, reason: 'Dinheiro insuficiente.' };
+  const cost = buildCost(type);
+  if (state.money < cost) return { ok: false, reason: 'Dinheiro insuficiente.' };
   const key = validationKey(type, x, z);
   if (validationCache.has(key)) return validationCache.get(key);
   const candidate = { type, x, z };
@@ -2394,13 +2428,14 @@ function makeFurnitureObject(def) {
 function addFurniture(type, x, z, opts = {}) {
   const item = BUILD_ITEMS[type];
   if (!item) return null;
+  const cost = buildCost(type);
   if (!opts.free) {
-    if (state.money < item.cost) { sfx.error(); toast('Dinheiro insuficiente para comprar ' + item.name + '.', 'bad', '💸'); return null; }
+    if (state.money < cost) { sfx.error(); toast('Dinheiro insuficiente para comprar ' + item.name + '.', 'bad', '💸'); return null; }
     const check = checkPlacement(type, x, z);
     if (!check.ok) { sfx.error(); toast(check.reason, 'bad', '🚫'); return null; }
-    state.money -= item.cost;
-    state.stats.spent += item.cost;
-    state.dayStats.spent += item.cost;
+    state.money -= cost;
+    state.stats.spent += cost;
+    state.dayStats.spent += cost;
   }
   const f = makeFurnitureObject({ type, x, z });
   state.furniture.push(f);
@@ -3148,6 +3183,7 @@ function cookDuration(order, actor) {
   let t = dish.time * UPGRADES.speed.effect(state.upgrades.speed);
   if (actor && actor.role === 'cook') t *= 0.82;
   if (actor && actor.kind === 'player') t *= 0.94;
+  if (isEventActive('blackout')) t *= 1.4;
   return Math.max(1.2, t);
 }
 function priceFor(dishId) {
@@ -3457,14 +3493,15 @@ class Customer extends Actor {
     if (this.paid) return;
     this.paid = true;
     const base = priceFor(this.dishId);
-    const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012);
+    const critic = isEventActive('critic');
+    const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1);
     const total = Math.max(1, Math.round(base + tip));
     addMoney(total, this.root.position.x, this.root.position.z, '+$' + total);
     state.stats.served++;
     state.dayStats.served++;
-    state.reputation = clamp(state.reputation + 0.022 + 0.038 * this.satisfaction, 0.5, 5);
+    state.reputation = clamp(state.reputation + 0.022 + 0.038 * this.satisfaction + (critic ? 0.03 : 0), 0.5, 5);
     sfx.cash();
-    floatAtActor(this, pick(['⭐', '★ Reputação!', 'Obrigado!']), 'star');
+    floatAtActor(this, critic ? '🎩 Crítico encantado!' : pick(['⭐', '★ Reputação!', 'Obrigado!']), 'star');
     this.dishId = null;
   }
   walkOut() {
@@ -3923,13 +3960,146 @@ class Player extends Actor {
 }
 
 /* ============================================================
+   RANDOM EVENTS
+   ============================================================ */
+const RANDOM_EVENTS = [
+  {
+    id: 'rush', name: 'Hora do rush', icon: '🔥', tone: 'gold', duration: 32, weight: 3,
+    desc: 'Clientes chegam quase duas vezes mais rápido. Cozinha em ritmo de festa!'
+  },
+  {
+    id: 'critic', name: 'Crítico gastronômico', icon: '🎩', tone: 'gold', duration: 36, weight: 2,
+    desc: 'Gorjetas +60% e cada cliente atendido rende reputação extra.'
+  },
+  {
+    id: 'supplier', name: 'Promoção do fornecedor', icon: '🚚', tone: 'good', duration: 45, weight: 2,
+    desc: 'Máquinas, mesas e decoração custam 25% menos durante a promoção.'
+  },
+  {
+    id: 'blackout', name: 'Queda de energia', icon: '💡', tone: 'bad', duration: 26, weight: 2,
+    desc: 'As máquinas preparam pratos 40% mais devagar. Segure a clientela!'
+  },
+  {
+    id: 'word', name: 'Boca a boca', icon: '🗣️', tone: 'good', instant: true, weight: 2,
+    desc: 'A fama cresce de repente e novos clientes aparecem.'
+  },
+  {
+    id: 'tip', name: 'Gorjeta inesperada', icon: '💵', tone: 'gold', instant: true, weight: 2,
+    desc: 'Um cliente generoso deixou uma gorjeta caprichada no balcão.'
+  }
+];
+
+const eventCardEl = $('#eventCard');
+const evIconEl = $('#evIcon');
+const evNameEl = $('#evName');
+const evTimeEl = $('#evTime');
+const evDescEl = $('#evDesc');
+const evFillEl = $('#evFill');
+const eventCardCache = { show: null, icon: '', name: '', desc: '', tone: '', time: -1, fill: -1 };
+
+function isEventActive(id) {
+  return !!(state.event && state.event.id === id && state.event.timeLeft > 0);
+}
+function buildCost(type) {
+  const item = BUILD_ITEMS[type];
+  if (!item) return 0;
+  return isEventActive('supplier') ? Math.round(item.cost * 0.75) : item.cost;
+}
+function updateEventCard() {
+  if (!eventCardEl) return;
+  const ev = state.event;
+  const show = !!ev;
+  if (eventCardCache.show !== show) {
+    eventCardEl.classList.toggle('show', show);
+    eventCardCache.show = show;
+  }
+  if (!ev) return;
+  if (eventCardCache.icon !== ev.icon) { evIconEl.textContent = ev.icon; eventCardCache.icon = ev.icon; }
+  if (eventCardCache.name !== ev.name) { evNameEl.textContent = ev.name; eventCardCache.name = ev.name; }
+  if (eventCardCache.desc !== ev.desc) { evDescEl.textContent = ev.desc; eventCardCache.desc = ev.desc; }
+  if (eventCardCache.tone !== ev.tone) { eventCardEl.dataset.tone = ev.tone || ''; eventCardCache.tone = ev.tone; }
+  const time = Math.max(0, Math.ceil(ev.timeLeft));
+  if (eventCardCache.time !== time) { evTimeEl.textContent = time + 's'; eventCardCache.time = time; }
+  const fill = Math.round(clamp(ev.timeLeft / Math.max(1, ev.duration), 0, 1) * 100);
+  if (eventCardCache.fill !== fill) { evFillEl.style.width = fill + '%'; eventCardCache.fill = fill; }
+}
+function pickRandomEvent() {
+  const total = RANDOM_EVENTS.reduce((sum, ev) => sum + ev.weight, 0);
+  let roll = Math.random() * total;
+  for (const ev of RANDOM_EVENTS) {
+    roll -= ev.weight;
+    if (roll <= 0) return ev;
+  }
+  return RANDOM_EVENTS[0];
+}
+function applyInstantEvent(def) {
+  if (def.id === 'word') {
+    state.reputation = clamp(state.reputation + 0.16, 0.5, 5);
+    let spawned = 0;
+    for (let i = 0; i < 2; i++) if (trySpawnCustomer()) spawned++;
+    sfx.ding();
+    const arrivals = spawned ? ' e ' + spawned + ' cliente' + (spawned === 1 ? '' : 's') + ' chegaram' : '';
+    toast('Boca a boca! Reputação +0,16' + arrivals + '.', 'good', def.icon);
+  } else if (def.id === 'tip') {
+    const bonus = Math.round(rand(45, 95));
+    addMoney(bonus, null, null);
+    sfx.cash();
+    toast('Gorjeta inesperada: +' + fmtMoney(bonus) + ' no caixa!', 'gold', def.icon);
+  }
+}
+function triggerRandomEvent() {
+  if (!state.started || state.closing || state.summaryOpen || state.spawnStopped) return;
+  const def = pickRandomEvent();
+  if (def.instant) {
+    applyInstantEvent(def);
+    state.eventTimer = rand(48, 88);
+    return;
+  }
+  state.event = { ...def, timeLeft: def.duration };
+  if (def.tone === 'bad') sfx.error(); else sfx.ding();
+  toast(def.name + ' — ' + def.desc, def.tone, def.icon);
+  if (def.id === 'supplier') renderManageBody();
+  updateEventCard();
+}
+function resetEventState(nextTimer = rand(50, 90)) {
+  state.event = null;
+  state.eventTimer = nextTimer;
+  updateEventCard();
+}
+function clearActiveEvent() {
+  const wasSupplier = isEventActive('supplier');
+  state.event = null;
+  state.eventTimer = rand(50, 90);
+  updateEventCard();
+  if (wasSupplier) renderManageBody();
+  if (state.started) toast('O evento terminou. O ritmo normal voltou.', 'gold', '🎲');
+}
+function updateRandomEvents(dt) {
+  if (state.closing || state.summaryOpen) {
+    if (state.event) resetEventState(rand(20, 32));
+    return;
+  }
+  if (state.event) {
+    state.event.timeLeft -= dt;
+    if (state.event.timeLeft <= 0) clearActiveEvent();
+    return;
+  }
+  state.eventTimer -= dt;
+  if (state.eventTimer > 0) return;
+  if (state.spawnStopped) { state.eventTimer = 8; return; }
+  triggerRandomEvent();
+}
+
+/* ============================================================
    SPAWNING / DAY CYCLE / GAME LOOP
    ============================================================ */
 function nextSpawnDelay() {
   const repFactor = clamp((state.reputation - 1.5) * 0.8, 0, 4);
   const marketing = UPGRADES.marketing.effect(state.upgrades.marketing);
   const base = clamp(9.4 - repFactor, 3.8, 10.5);
-  return clamp((base / marketing) * rand(0.78, 1.22), 3.2, 16);
+  let delay = clamp((base / marketing) * rand(0.78, 1.22), 3.2, 16);
+  if (isEventActive('rush')) delay = Math.max(1.8, delay * 0.55);
+  return delay;
 }
 function trySpawnCustomer() {
   if (!state.started || state.closing || state.spawnStopped) return false;
@@ -3944,6 +4114,7 @@ function trySpawnCustomer() {
 
 function updateGame(dt) {
   if (!state.running || state.summaryOpen) return;
+  updateRandomEvents(dt);
   if (!state.closing) {
     state.dayTime += dt / state.dayLength;
     if (state.dayTime >= 0.84 && !state.spawnStopped) {
@@ -3989,6 +4160,7 @@ function endDay() {
   state.summaryOpen = true;
   state.running = false;
   state.closing = true;
+  resetEventState(rand(20, 32));
   const salaries = payroll();
   state.dayStats.salaries = salaries;
   let note = salaries > 0 ? 'A equipe recebeu seus salários. Amanhã é um novo dia!' : 'Sem folha de pagamento hoje. Um novo dia começa amanhã!';
@@ -4035,6 +4207,7 @@ function nextDay() {
   state.closing = false;
   state.spawnStopped = false;
   state.spawnTimer = 1.5;
+  resetEventState(rand(18, 30));
   state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
   state.running = true;
   state.speed = 1;
@@ -4286,6 +4459,7 @@ function startGame(continueSave) {
   state.closing = false;
   state.spawnStopped = false;
   state.spawnTimer = 1.2;
+  resetEventState(rand(24, 38));
   state.saveTimer = 0;
   state.dayStartRep = state.reputation;
   state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
@@ -4391,10 +4565,11 @@ function updateHUD(force = false) {
   }
   // Keep the build banner in sync when money changes.
   if (state.buildMode && state.buildType) {
-    const poor = state.money < BUILD_ITEMS[state.buildType].cost;
+    const poor = state.money < buildCost(state.buildType);
     $('#bbName').textContent = BUILD_ITEMS[state.buildType].name;
     $('#buildBanner').classList.toggle('poor', poor);
   }
+  updateEventCard();
 }
 
 function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selected, extra, data }) {
@@ -4422,7 +4597,9 @@ function renderBuildContent() {
   const items = Object.values(BUILD_ITEMS).filter((item) => item.cat === cat.id);
   const html = items.map((item) => {
     const count = counts[item.id] || 0;
-    const poor = state.money < item.cost;
+    const cost = buildCost(item.id);
+    const poor = state.money < cost;
+    const promo = isEventActive('supplier') && cost !== item.cost;
     const sub = isStationType(item.id)
       ? `${count} instalada${count === 1 ? '' : 's'}`
       : `${count} no restaurante`;
@@ -4430,9 +4607,9 @@ function renderBuildContent() {
       icon: item.icon, name: item.name,
       sub,
       desc: item.desc,
-      price: fmtMoney(item.cost),
+      price: fmtMoney(cost),
       button: poor ? 'Sem caixa' : (isStationType(item.id) ? 'Instalar' : 'Construir'),
-      tag: item.tag, disabled: poor,
+      tag: promo ? 'PROMO -25%' : item.tag, disabled: poor,
       data: `data-build="${item.id}"`
     });
   }).join('');
@@ -4848,8 +5025,8 @@ function handleClick(x, y) {
 function updateCamera(dt) {
   if (state.started) {
     let dx = 0, dz = 0;
-    if (keys['KeyW'] || keys['ArrowUp']) dz += 1;
-    if (keys['KeyS'] || keys['ArrowDown']) dz -= 1;
+    if (keys['KeyW'] || keys['ArrowUp']) dz -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) dz += 1;
     if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
     if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
     if (dx || dz) {
@@ -4930,8 +5107,8 @@ function setupInput() {
         const fx = -Math.sin(camRig.yaw), fz = -Math.cos(camRig.yaw);
         const rx = Math.cos(camRig.yaw), rz = -Math.sin(camRig.yaw);
         const scale = 0.018 * (camRig.dist / 29);
-        camRig.goal.x -= (rx * dx + fx * dy) * scale;
-        camRig.goal.z -= (rz * dx + fz * dy) * scale;
+        camRig.goal.x -= (rx * dx - fx * dy) * scale;
+        camRig.goal.z -= (rz * dx - fz * dy) * scale;
         camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
         camRig.goal.z = clamp(camRig.goal.z, -4, 14);
       }
@@ -5147,6 +5324,7 @@ function initGame() {
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
     toggleRecipe, openManage, closeManage, reconcileMenu, enabledDishes,
+    triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
     get orders() { return runtime.orders; },
     get customers() { return runtime.customers; },
     get staff() { return runtime.staff; }
