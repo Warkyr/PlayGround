@@ -153,28 +153,37 @@ function drawHouse(g, p, th, time, o) {
     }
     g.globalAlpha = 1;
   }
-  // door
-  const dx = x + W / 2 - 7;
-  rect(g, th.wood2, dx - 2, y + H - 22, 18, 20);
-  outlineRect(g, dx - 2, y + H - 22, 18, 20);
-  rect(g, '#4a2e1a', dx, y + H - 20, 14, 18);
-  rect(g, '#8a5c34', dx + 1, y + H - 19, 12, 17);
-  g.fillStyle = '#e7c77b'; g.fillRect(dx + 10, y + H - 11, 2, 2);
+  // Door. Enterable houses use a wide double door that matches their two-tile
+  // portal, so the player is always framed by the doorway when stepping in.
+  const doorW = p.enterable ? 30 : 18;
+  const doorH = p.enterable ? 22 : 20;
+  const dx = x + W / 2 - doorW / 2;
+  const doorTop = y + H - doorH - 2;
+  rect(g, th.wood2, dx - 2, doorTop, doorW + 4, doorH + 2);
+  outlineRect(g, dx - 2, doorTop, doorW + 4, doorH + 2);
+  rect(g, '#4a2e1a', dx, doorTop + 2, doorW, doorH);
+  rect(g, '#8a5c34', dx + 1, doorTop + 3, doorW - 2, doorH - 1);
+  // Two leaves and a center seam read as a proper double door.
+  g.fillStyle = '#5a3a22';
+  g.fillRect(dx + Math.floor(doorW / 2), doorTop + 3, 1, doorH - 1);
+  g.fillStyle = '#e7c77b';
+  g.fillRect(dx + Math.floor(doorW / 2) - 5, doorTop + doorH - 8, 2, 2);
+  g.fillRect(dx + Math.floor(doorW / 2) + 4, doorTop + doorH - 8, 2, 2);
   // A lit doorstep tells the player this building can be entered.
   if (p.enterable) {
-    g.fillStyle = th.stone2; g.fillRect(dx - 3, y + H - 4, 20, 3);
-    g.fillStyle = th.stone; g.fillRect(dx - 2, y + H - 3, 18, 1);
+    g.fillStyle = th.stone2; g.fillRect(dx - 3, y + H - 4, doorW + 6, 3);
+    g.fillStyle = th.stone; g.fillRect(dx - 2, y + H - 3, doorW + 4, 1);
     g.save();
     g.globalCompositeOperation = 'lighter';
-    const glow = g.createRadialGradient(dx + 7, y + H - 10, 1, dx + 7, y + H - 10, 26);
+    const glow = g.createRadialGradient(x + W / 2, y + H - 10, 1, x + W / 2, y + H - 10, 26);
     glow.addColorStop(0, 'rgba(255,205,120,.26)');
     glow.addColorStop(1, 'rgba(255,180,90,0)');
-    g.fillStyle = glow; g.fillRect(dx - 20, y + H - 36, 54, 44);
+    g.fillStyle = glow; g.fillRect(x + W / 2 - 27, y + H - 36, 54, 44);
     g.restore();
     // small hanging lantern beside the frame
-    g.fillStyle = '#3a2a1e'; g.fillRect(dx + 17, y + H - 27, 2, 5);
-    g.fillStyle = '#ffd27a'; g.fillRect(dx + 15, y + H - 23, 6, 5);
-    g.fillStyle = '#c9a44c'; g.fillRect(dx + 16, y + H - 24, 4, 1);
+    g.fillStyle = '#3a2a1e'; g.fillRect(dx + doorW + 5, y + H - 27, 2, 5);
+    g.fillStyle = '#ffd27a'; g.fillRect(dx + doorW + 3, y + H - 23, 6, 5);
+    g.fillStyle = '#c9a44c'; g.fillRect(dx + doorW + 4, y + H - 24, 4, 1);
   }
   // windows
   const glow = th.dark ? '#ffcf7a' : '#a8d0d8';
@@ -191,7 +200,7 @@ function drawHouse(g, p, th, time, o) {
   });
   // flowers by door
   g.fillStyle = th.flower;
-  g.fillRect(dx - 6, y + H - 5, 2, 2); g.fillRect(dx + 20, y + H - 6, 2, 2);
+  g.fillRect(dx - 6, y + H - 5, 2, 2); g.fillRect(dx + doorW + 4, y + H - 6, 2, 2);
 }
 
 function drawTree(g, p, th, time, snowy) {

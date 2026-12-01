@@ -33,7 +33,12 @@ export const HUMANS = {
   resistance: { skin:'#c68a62', skin2:'#a06a48', hair:'#4a3020', hairStyle:'short', top:'#4a5a3a', top2:'#36442a', trim:'#8a7a4a', pants:'#3a3a30', boots:'#24241c', cape:'#2a3324', weapon:'sword', accent:'#a8c47a' },
 };
 
-const SPRITE_W = 20, SPRITE_H = 28;
+// Base poses are authored on a 20x28 grid, then painted at 2x and finished
+// with a one-pixel detail pass. This doubles the on-screen pixel density
+// without changing the character's footprint in the world.
+const ART_W = 20, ART_H = 28;
+const SPRITE_SCALE = 2;
+const SPRITE_W = ART_W * SPRITE_SCALE, SPRITE_H = ART_H * SPRITE_SCALE;
 const cache = new Map();
 const silhouetteCache = new Map();
 
@@ -860,6 +865,146 @@ function flipCanvas(src) {
   return c;
 }
 
+// Finer facial features, hair strands, cloth folds and metal glints. Runs in
+// the 40x56 physical grid after the base art has been painted at 2x.
+function addSpriteDetail(g, d, facing, frame, pose) {
+  if (!d) return;
+  const f = ((frame | 0) % 4 + 4) % 4;
+  const bob = !pose && f === 2 ? 2 : 0;
+  const Y = (y) => y - bob;
+  const P = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+
+  const topHi = lighten(d.top, 0.34);
+  const topSh = darken(d.top, 0.38);
+  const trimHi = lighten(d.trim, 0.4);
+  const trimSh = darken(d.trim, 0.36);
+  const skinHi = lighten(d.skin, 0.22);
+  const skinSh = darken(d.skin2, 0.22);
+  const hairHi = lighten(d.hair || '#4a3020', 0.34);
+  const hairSh = darken(d.hair || '#4a3020', 0.36);
+  const bootHi = lighten(d.boots, 0.34);
+  const capeHi = d.cape ? lighten(d.cape, 0.3) : null;
+  const capeSh = d.cape ? darken(d.cape2 || d.cape, 0.32) : null;
+  const eye = d.eye || '#241610';
+
+  const lean = pose === 'windup' ? -2 : pose === 'strike' ? 2 : 0;
+
+  if (pose) {
+    // Battle poses: torso rim and a bright seam on the weapon arm.
+    P(topHi, 13 + lean, 22, 1, 12);
+    P(topSh, 25 + lean, 24, 1, 10);
+    P(hairHi, 16 + lean, Y(6), 3, 1);
+    P(lighten(eye, 0.5), 24 + lean, 13, 1, 1);
+    P(darken(eye, 0.4), 25 + lean, 14, 1, 1);
+    if (d.cape) {
+      P(capeHi, 10 + lean, 24, 1, 10);
+      P(capeSh, 22 + lean, 26, 1, 9);
+    }
+    return;
+  }
+
+  if (facing === 'up') {
+    // Back view: hair strands and cape folds are the only readable detail.
+    P(hairHi, 14, Y(6), 4, 1);
+    P(hairHi, 21, Y(5), 3, 1);
+    P(hairSh, 24, Y(8), 2, 1);
+    P(hairSh, 12, Y(9), 1, 5);
+    if (d.cape) {
+      P(capeHi, 12, Y(24), 1, 14);
+      P(capeSh, 20, Y(26), 1, 12);
+      P(capeSh, 27, Y(25), 1, 13);
+      P(d.trim, 12, Y(39), 16, 1);
+    }
+    // Collar and belt stitching.
+    P(trimHi, 18, Y(22), 4, 1);
+    P(trimSh, 20, Y(38), 1, 2);
+    P(bootHi, 11, Y(52), 3, 1);
+    P(bootHi, 22, Y(52), 3, 1);
+    return;
+  }
+
+  if (facing === 'right') {
+    // Profile face: brow, eye, nose tip and jaw shadow.
+    P(hairHi, 15, Y(6), 4, 1);
+    P(hairHi, 21, Y(5), 3, 1);
+    P(hairSh, 13, Y(9), 1, 5);
+    P(hairSh, 23, Y(8), 2, 1);
+    P(lighten(eye, 0.5), 24, Y(13), 1, 1);
+    P(darken(eye, 0.4), 25, Y(14), 1, 1);
+    P(skinSh, 24, Y(15), 2, 1);
+    P(skinHi, 29, Y(14), 1, 2);
+    P(skinSh, 30, Y(16), 1, 1);
+    // A single warm pixel on the cheek keeps the profile alive without
+    // turning into a blemish at large scales.
+    P(mixHex(d.skin, '#c25a52', 0.1), 21, Y(16), 1, 1);
+    P(skinHi, 22, Y(19), 2, 1);
+    // Torso seams and belt buckle.
+    P(topHi, 13, Y(24), 1, 12);
+    P(topSh, 23, Y(27), 1, 9);
+    P(trimHi, 19, Y(36), 2, 2);
+    P(trimSh, 21, Y(37), 1, 1);
+    if (d.cape) {
+      P(capeHi, 10, Y(22), 1, 12);
+      P(capeSh, 20, Y(25), 1, 10);
+    }
+    if (d.beard) {
+      P(lighten(d.beard, 0.25), 24, Y(20), 2, 1);
+      P(darken(d.beard, 0.3), 22, Y(22), 2, 1);
+    }
+    P(bootHi, 13, Y(52), 3, 1);
+    P(bootHi, 24, Y(52), 3, 1);
+    return;
+  }
+
+  // Front view: eyes, brows, nose, mouth, hair and torso folds.
+  P(hairHi, 14, Y(6), 4, 1);
+  P(hairHi, 21, Y(5), 3, 1);
+  P(hairSh, 24, Y(8), 2, 1);
+  P(hairSh, 11, Y(9), 1, 5);
+  P(hairSh, 27, Y(9), 1, 5);
+  // brows
+  P(hairSh, 14, Y(10), 4, 1);
+  P(hairSh, 23, Y(10), 4, 1);
+  // eye highlight + pupil
+  P(lighten(eye, 0.5), 16, Y(13), 1, 1);
+  P(lighten(eye, 0.5), 24, Y(13), 1, 1);
+  P(darken(eye, 0.4), 17, Y(14), 1, 1);
+  P(darken(eye, 0.4), 25, Y(14), 1, 1);
+  P(skinSh, 16, Y(15), 2, 1);
+  P(skinSh, 24, Y(15), 2, 1);
+  // nose + cheek warmth
+  P(skinHi, 20, Y(15), 1, 2);
+  P(skinSh, 21, Y(17), 1, 1);
+  P(mixHex(d.skin, '#c25a52', 0.14), 14, Y(16), 2, 1);
+  P(mixHex(d.skin, '#c25a52', 0.14), 25, Y(16), 2, 1);
+  // mouth
+  P(darken(d.skin2, 0.35), 20, Y(18), 4, 1);
+  P(skinHi, 21, Y(19), 2, 1);
+  // torso seams, chest emblem and belt buckle
+  P(topHi, 12, Y(24), 1, 12);
+  P(topSh, 25, Y(27), 1, 9);
+  P(trimHi, 19, Y(25), 1, 1);
+  P(trimSh, 20, Y(26), 1, 1);
+  P(trimHi, 19, Y(36), 2, 2);
+  P(trimSh, 21, Y(37), 1, 1);
+  if (d.cape) {
+    P(capeHi, 10, Y(23), 1, 14);
+    P(capeSh, 22, Y(25), 1, 12);
+    P(capeSh, 29, Y(24), 1, 13);
+  }
+  if (d.skirt) {
+    P(lighten(d.skirt, 0.2), 13, Y(45), 2, 1);
+    P(darken(d.skirt, 0.24), 24, Y(46), 2, 1);
+  }
+  if (d.beard) {
+    P(lighten(d.beard, 0.25), 17, Y(20), 4, 1);
+    P(darken(d.beard, 0.3), 20, Y(22), 4, 1);
+    P(lighten(d.beard, 0.25), 21, Y(23), 2, 1);
+  }
+  P(bootHi, 11, Y(52), 3, 1);
+  P(bootHi, 22, Y(52), 3, 1);
+}
+
 export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false) {
   const def = HUMANS[id];
   if (!def) return getCharSprite('villager1', facing, frame, pose, blink);
@@ -868,10 +1013,19 @@ export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.imageSmoothingEnabled = false;
   const paint = (ctx, face) => {
+    ctx.save();
+    ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
     if (pose && face === 'right') drawRightPose(ctx, def, pose);
     else if (pose) drawHuman(ctx, def, face, 0);
     else drawHuman(ctx, def, face, frame);
-    if (blink) drawBlink(ctx, def, face);
+    ctx.restore();
+    addSpriteDetail(ctx, def, face, frame, pose);
+    if (blink) {
+      ctx.save();
+      ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
+      drawBlink(ctx, def, face);
+      ctx.restore();
+    }
   };
   if (facing === 'left') {
     const { c: rc, g: rg } = makeCanvas(SPRITE_W, SPRITE_H);
@@ -904,7 +1058,7 @@ export function drawCharacter(g, id, x, y, facing = 'down', frame = 0, scale = 3
   const spr = opts.flash
     ? getSilhouette(id, facing, frame, opts.pose, opts.blink)
     : getCharSprite(id, facing, frame, opts.pose, opts.blink);
-  const w = SPRITE_W * scale, h = SPRITE_H * scale;
+  const w = ART_W * scale, h = ART_H * scale;
   const dx = Math.round(x - w / 2), dy = Math.round(y - h);
   const transformed = opts.scaleX != null || opts.scaleY != null || opts.rot;
   if (transformed) {

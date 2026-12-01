@@ -573,7 +573,7 @@ export function drawBattleFrame(state, now) {
     }
     // Victory hop: each member jumps on its own beat, squashing as it lands.
     if (state.victoryT > 0 && m.celebrate != null) {
-      const t = 1.5 - state.victoryT;
+      const t = 1.0 - state.victoryT;
       const hop = Math.max(0, Math.sin(t * 7 + m.celebrate * 7));
       dy -= hop * 16;
       sy += hop * 0.07;
@@ -696,8 +696,8 @@ export function drawBattleFrame(state, now) {
 
   // Victory banner: slides up and settles, then fades with the celebration.
   if (state.victoryT > 0) {
-    const t = 1.5 - state.victoryT;
-    const inT = clamp(t / 0.28, 0, 1);
+    const t = 1.0 - state.victoryT;
+    const inT = clamp(t / 0.24, 0, 1);
     const outT = clamp((state.victoryT - 0.2) / 0.35, 0, 1);
     const a = Math.min(inT, outT);
     const ease = 1 - Math.pow(1 - inT, 3);
