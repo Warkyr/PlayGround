@@ -137,7 +137,9 @@ class UI {
         face.className = 'pc-face';
         const cv = document.createElement('canvas');
         cv.width = 60; cv.height = 60;
-        cv.getContext('2d').drawImage(getPortrait(m.sprite, 72), 0, 0, 60, 60);
+        const cg = cv.getContext('2d');
+        cg.imageSmoothingEnabled = false;
+        cg.drawImage(getPortrait(m.sprite, 60), 0, 0);
         face.appendChild(cv);
         const mid = document.createElement('div');
         mid.className = 'pc-mid';
@@ -179,11 +181,11 @@ class UI {
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
     if (id === null) {
-      const p = getPortrait('narrator', 72);
+      const p = getPortrait('narrator', 84);
       g.drawImage(p, 0, 0);
       return;
     }
-    const p = getPortrait(id, 72);
+    const p = getPortrait(id, 84);
     g.drawImage(p, 0, 0);
   }
 

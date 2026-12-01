@@ -152,7 +152,7 @@ function renderCast(state) {
     </div>`).join('');
   state.allies.forEach((m) => {
     const cv = cast.querySelector(`[data-castface="${m.id}"]`);
-    if (cv) cv.getContext('2d').drawImage(getPortrait(m.sprite, 96), 0, 0, 48, 48);
+    if (cv) { const cg = cv.getContext('2d'); cg.imageSmoothingEnabled = false; cg.drawImage(getPortrait(m.sprite, 48), 0, 0); }
   });
 }
 
@@ -175,7 +175,7 @@ export function syncHUD(state) {
     </div>`).join('');
   state.allies.forEach((m) => {
     const cv = party.querySelector(`[data-face="${m.id}"]`);
-    if (cv) cv.getContext('2d').drawImage(getPortrait(m.sprite, 72), 0, 0, 48, 48);
+    if (cv) { const cg = cv.getContext('2d'); cg.imageSmoothingEnabled = false; cg.drawImage(getPortrait(m.sprite, 48), 0, 0); }
   });
   // turn order
   const order = state.order || [];
@@ -196,7 +196,7 @@ export function syncHUD(state) {
     if (!cv) return;
     const g = cv.getContext('2d');
     if (a.isEnemy) g.drawImage(getEnemyThumb(a.id, 32), 0, 0);
-    else g.drawImage(getPortrait(a.sprite, 72), 0, 0, 32, 32);
+    else { g.imageSmoothingEnabled = false; g.drawImage(getPortrait(a.sprite, 32), 0, 0); }
   });
   // boss bar
   const boss = state.enemies.find((e) => e.boss && e.hp > 0);
