@@ -87,7 +87,10 @@ function computeZoom(map) {
 }
 
 function playerPixel() {
-  const t = player.moving ? (1 - Math.pow(1 - player.t, 3)) : 1;
+  // Uniform grid-to-grid motion prevents the character from seeming to leap
+  // or rubber-band toward the destination. Ease curves belong in UI motion,
+  // not in collision-oriented tile movement.
+  const t = player.moving ? clamp(player.t, 0, 1) : 1;
   const x = lerp(player.fromX, player.x, t);
   const y = lerp(player.fromY, player.y, t);
   return { x: x * 16 + 8, y: y * 16 + 16 };
@@ -376,8 +379,8 @@ function updateExplore(dt) {
   if (player.bump > 0) player.bump = Math.max(0, player.bump - dt);
   if (player.moving) {
     player.t += dt / (player.stepDuration || STEP_TIME);
-    // Continuous walk clock: keeps the 4-frame cycle flowing across tiles
-    // instead of restarting it on every step.
+    // Quantized walk clock remains continuous across tiles. Keeping the phase
+    // tied to elapsed movement avoids snap/restart frames at tile boundaries.
     player.walkPhase += dt;
     dustTimer += dt;
     if (dustTimer > 0.12) {
@@ -703,6 +706,7 @@ function drawWorld() {
     ? WALK_FRAMES[((walkIndex % WALK_FRAMES.length) + WALK_FRAMES.length) % WALK_FRAMES.length]
     : 0;
   const playerBlink = !player.moving && isBlinking(time, 2.3);
+  // Keep the sprite footprint fixed while walking; only the idle pose may breathe.
   const breathe = player.moving ? 1 : 1 + Math.sin(time * 2.1) * 0.012;
   drawables.push({
     y: pp2.y,
