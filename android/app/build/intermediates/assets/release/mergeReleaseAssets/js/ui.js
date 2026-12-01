@@ -161,6 +161,22 @@ class UI {
     if (t) t.textContent = muted ? 'Som: Desligado' : 'Som: Ligado';
   }
 
+  getTouchMode() {
+    try {
+      const mode = localStorage.getItem('lamina-touch-mode');
+      return mode === 'dpad' ? 'dpad' : 'analog';
+    } catch { return 'analog'; }
+  }
+
+  setTouchMode(mode) {
+    const safeMode = mode === 'dpad' ? 'dpad' : 'analog';
+    try { localStorage.setItem('lamina-touch-mode', safeMode); } catch {}
+    this.touch?.classList.toggle('dpad-mode', safeMode === 'dpad');
+    this.touch?.classList.toggle('analog-mode', safeMode === 'analog');
+    const label = $('#title-controls');
+    if (label) label.textContent = safeMode === 'dpad' ? 'Controles: D-pad' : 'Controles: Analógico';
+  }
+
   // ---------------- HUD ----------------
   showHUD(show) { this.hud.classList.toggle('hidden', !show); }
 
@@ -494,6 +510,7 @@ class UI {
             <button class="title-btn" data-act="new">Novo Jogo<span class="t-sub">Começar a jornada de Kael</span></button>
             <button class="title-btn" data-act="chronicles">Crônicas<span class="t-sub">O mundo de Valdoria</span></button>
             <button class="title-btn" data-act="credits">Créditos<span class="t-sub">Quem ergueu esta lenda</span></button>
+            <button class="title-btn" data-act="controls" id="title-controls">Controles: Analógico</button>
             <button class="title-btn" data-act="sound" id="title-sound">Som: Ligado</button>
           </div>
           ${opts.completed ? '<div class="title-badge">✦ LENDA CONCLUÍDA ✦</div>' : ''}
@@ -501,6 +518,7 @@ class UI {
         <div class="title-foot">Um RPG de turnos · <span>✦</span> · Jogue com teclado, mouse ou toque</div>`;
       this.openScreen(wrap, { dim: false, className: 'title-layer' });
       this.updateMuteIcon(audio.muted);
+      this.setTouchMode(this.getTouchMode());
       this.showHUD(false);
       this.setTouchVisible(false);
 
@@ -543,6 +561,12 @@ class UI {
           Input.push(handler);
         });
 
+        if (action === 'controls') {
+          const next = this.getTouchMode() === 'dpad' ? 'analog' : 'dpad';
+          this.setTouchMode(next);
+          audio.sfx('confirm');
+          action = null;
+        }
         if (action === 'sound') {
           audio.unlock();
           const m = audio.toggleMuted();
