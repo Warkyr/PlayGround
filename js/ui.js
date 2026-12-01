@@ -67,7 +67,6 @@ class UI {
     this.fadeEl = $('#fade');
     this.touch = $('#touch-controls');
     this.hudParty = $('#hud-party');
-    this.hudChapter = $('#hud-chapter');
     this.hudQuest = $('#hud-quest');
     this.hudGold = $('#hud-gold');
 
@@ -122,7 +121,6 @@ class UI {
   }
 
   updateHUD(game) {
-    this.hudChapter.textContent = game.chapterLabel || 'Capítulo I';
     this.hudQuest.textContent = game.quest || '—';
     this.hudGold.textContent = game.gold;
     const key = game.party.map((m) => m.id + m.level).join(',');
@@ -573,6 +571,7 @@ class UI {
         <h3>Lâmina do Amanhecer</h3>
         <p>Uma história de traição, cinzas e recomeço.</p>
         <div class="credits-grid">
+          <div class="cred"><b>Criação original</b><span>Wark</span></div>
           <div class="cred"><b>Direção & Roteiro</b><span>Estúdio Aurora</span></div>
           <div class="cred"><b>Design de Jogo</b><span>Estúdio Aurora</span></div>
           <div class="cred"><b>Arte & Pixel Art</b><span>Gerada proceduralmente em canvas</span></div>

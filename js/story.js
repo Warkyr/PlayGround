@@ -61,7 +61,6 @@ const SCRIPTS = {
     if (g.flags.introDone) return;
     set(g, 'introDone');
     ctx.chapter(0);
-    await ui.chapterCard(CHAPTERS[0]);
     await lines([
       ['Narrador', 'Brumalva cheira a trigo e fumaça doce. É o Festival da Colheita, e pela primeira vez em três anos Kael tem motivos para sorrir.'],
       ['Kael', 'Se eu demorar mais, Lyra vai jogar minha torta no rio.'],
@@ -327,7 +326,6 @@ const SCRIPTS = {
     if (g.flags.traitorSeen) return;
     set(g, 'traitorSeen');
     ctx.chapter(1);
-    await ui.chapterCard(CHAPTERS[1]);
     await lines([
       ['Narrador', 'O Santuário está em silêncio. Sobre o altar, o pedestal da Brasa Eterna — vazio.'],
       ['Dorian', 'Você demorou.'],
@@ -359,7 +357,6 @@ const SCRIPTS = {
     if (g.flags.wokePrison) return;
     set(g, 'wokePrison');
     ctx.chapter(2);
-    await ui.chapterCard(CHAPTERS[2]);
     await lines([
       ['Narrador', 'Três anos. O abismo não tem dias, só o eco de uma gota caindo.'],
       ['Kael', '...'],
@@ -456,7 +453,6 @@ const SCRIPTS = {
       ['Garrick', 'A lenda diz que a primeira luz do amanhecer escolhe um portador. Se Dorian teme alguma coisa, é isso.'],
     ]);
     ctx.chapter(3);
-    await ui.chapterCard(CHAPTERS[3]);
     ctx.quest('Atravesse o Pico do Amanhecer.');
     await ctx.goto('mountain', 13, 18, 'up', { fade: 650 });
   },
@@ -543,7 +539,6 @@ const SCRIPTS = {
     ctx.levelTo('mira', 8);
     ctx.healAll(1);
     ctx.chapter(4);
-    await ui.chapterCard(CHAPTERS[4]);
     ctx.quest('Desça até Brumalva. A cidade está sob o jugo de Dorian.');
     await lines([
       ['Mira', 'Então é isso. O lenhador virou a lâmina.'],
@@ -701,7 +696,6 @@ const SCRIPTS = {
     if (g.flags.castleArrived) return;
     set(g, 'castleArrived');
     ctx.chapter(5);
-    await ui.chapterCard(CHAPTERS[5]);
     await lines([
       ['Narrador', 'O Castelo de Valdoria arde sem fumaça. As tochas queimam verde, e o ar cheira a ferro e mel.'],
       ['Lyra', 'Ele está no trono. Eu sinto a Brasa puxando.'],
