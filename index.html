@@ -4160,13 +4160,16 @@ function pickInteractive(x, y) {
   const hits = raycaster.intersectObjects(interactables, true);
   let first = null;
   let actor = null;
+  let actorRank = Infinity;
+  const rank = { customer: 0, staff: 1, player: 2 };
   for (const hit of hits) {
     let o = hit.object;
     while (o && !o.userData.interactive) o = o.parent;
     if (!o || !o.userData.interactive) continue;
     const info = o.userData.interactive;
     if (!first) first = info;
-    if (!actor && (info.kind === 'customer' || info.kind === 'staff' || info.kind === 'player')) actor = info;
+    const r = rank[info.kind];
+    if (r != null && r < actorRank) { actor = info; actorRank = r; }
   }
   return actor || first;
 }
