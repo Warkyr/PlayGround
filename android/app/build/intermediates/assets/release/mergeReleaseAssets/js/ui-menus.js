@@ -7,6 +7,11 @@ import {
   getMap, getQuestTarget,
 } from './data.js';
 import { drawMinimap } from './minimap.js';
+import { drawWorldMap, WORLD_RATIO } from './worldmap.js';
+
+// Keeps the chart fitted while the window (or a phone) changes orientation
+// with the pause menu open. One observer at a time.
+let worldFitObserver = null;
 
 const bar = (cls, pct) => `<div class="bar ${cls}"><i style="width:${clamp(pct, 0, 1) * 100}%"></i></div>`;
 
@@ -86,23 +91,32 @@ function mapHTML(game) {
   const hint = !target
     ? 'Sem destino marcado. Explore a área para encontrar o próximo passo.'
     : targetHere
-      ? `Objetivo neste mapa: ${target.label}.`
-      : `Objetivo em ${destination?.name || target.map}: ${target.label}. Siga para a próxima área.`;
+      ? `Objetivo nesta área: ${target.label}.`
+      : `Siga para ${destination?.name || target.map}. O marcador dourado no mapa-múndi aponta o caminho.`;
   return `
-    <div class="quest-banner">
-      <span class="qb-kicker">Missão principal · ${map.name}</span>
-      <b>${game.quest}</b>
-    </div>
-    <div class="minimap-wrap">
-      <canvas id="pause-minimap" aria-label="Minimapa de ${map.name}"></canvas>
-    </div>
-    <div class="minimap-legend">
-      <span><i class="mm-you"></i>Você</span>
-      <span><i class="mm-goal"></i>Objetivo</span>
-      <span><i class="mm-exit"></i>Saída</span>
-      <span><i class="mm-npc"></i>Pessoa</span>
-    </div>
-    <p class="minimap-hint">${hint}</p>`;
+    <div class="worldmap-layout">
+      <div class="worldmap-wrap">
+        <canvas id="world-map" aria-label="Mapa-múndi de Valdoria"></canvas>
+      </div>
+      <aside class="worldmap-side">
+        <div class="quest-banner">
+          <span class="qb-kicker">Missão principal</span>
+          <b>${game.quest}</b>
+        </div>
+        <div class="areamap">
+          <span class="areamap-label">Área atual</span>
+          <canvas id="pause-minimap" aria-label="Minimapa de ${map.name}"></canvas>
+          <span class="areamap-name">${map.name}</span>
+        </div>
+        <div class="minimap-legend world-legend">
+          <span><i class="mm-you"></i>Você</span>
+          <span><i class="mm-goal"></i>Objetivo</span>
+          <span><i class="mm-route"></i>Rota</span>
+          <span><i class="mm-exit"></i>Saída</span>
+        </div>
+        <p class="minimap-hint">${hint}</p>
+      </aside>
+    </div>`;
 }
 
 export async function pauseMenu(game, actions = {}) {
@@ -119,7 +133,7 @@ export async function pauseMenu(game, actions = {}) {
     <div class="pause-layout">
       <nav class="pause-nav">
         <button class="pnav-btn" data-tab="status"><span class="ico">◈</span>Status</button>
-        <button class="pnav-btn" data-tab="map"><span class="ico">◉</span>Mapa</button>
+        <button class="pnav-btn" data-tab="map"><span class="ico">◉</span>Mundo</button>
         <button class="pnav-btn" data-tab="items"><span class="ico">✦</span>Itens</button>
         <button class="pnav-btn" data-tab="journal"><span class="ico">✧</span>Diário</button>
         <button class="pnav-btn" data-tab="save"><span class="ico">⚿</span>Salvar</button>
@@ -210,6 +224,7 @@ export async function pauseMenu(game, actions = {}) {
   };
 
   const renderContent = () => {
+    if (worldFitObserver) { worldFitObserver.disconnect(); worldFitObserver = null; }
     contentActions = [];
     const tab = tabs[tabIndex];
     contentEl.classList.toggle('map-tab', tab === 'map');
@@ -219,22 +234,33 @@ export async function pauseMenu(game, actions = {}) {
     } else if (tab === 'map') {
       contentEl.innerHTML = mapHTML(game);
       const map = getMap(game.mapId);
-      const canvas = contentEl.querySelector('#pause-minimap');
+      const target = getQuestTarget(game.quest);
       const livePlayer = typeof actions.player === 'function' ? actions.player() : actions.player;
-      drawMinimap(canvas, map, {
+      drawMinimap(contentEl.querySelector('#pause-minimap'), map, {
         game,
         player: livePlayer,
-        target: getQuestTarget(game.quest),
+        target,
       });
-      // Fit the minimap into the panel that is actually available. The
-      // remaining space holds the quest banner, legend and hint.
-      const ratio = map.w / map.h;
-      const availH = Math.max(90, contentEl.clientHeight - 96);
-      const maxH = Math.min(260, availH);
-      const maxW = Math.max(120, contentEl.clientWidth - 20);
-      const w = Math.min(maxW, maxH * ratio);
-      canvas.style.width = `${Math.round(w)}px`;
-      canvas.style.height = `${Math.round(w / ratio)}px`;
+      const world = contentEl.querySelector('#world-map');
+      drawWorldMap(world, { game, target });
+      // Fit the chart into the space left by the side panel, preserving the
+      // 800x360 ratio. Reading the wrap after innerHTML forces layout, so
+      // clientWidth/Height are already final.
+      const wrap = contentEl.querySelector('.worldmap-wrap');
+      if (wrap && world) {
+        const fit = () => {
+          const availW = Math.max(160, wrap.clientWidth - 12);
+          const availH = Math.max(120, wrap.clientHeight - 12);
+          const w = Math.min(availW, availH * WORLD_RATIO);
+          world.style.width = `${Math.floor(w)}px`;
+          world.style.height = `${Math.floor(w / WORLD_RATIO)}px`;
+        };
+        fit();
+        if (typeof ResizeObserver !== 'undefined') {
+          worldFitObserver = new ResizeObserver(fit);
+          worldFitObserver.observe(wrap);
+        }
+      }
     } else if (tab === 'items') {
       contentEl.innerHTML = itemsHTML(game);
       const rows = [...contentEl.querySelectorAll('.item-row.clickable')];
@@ -315,6 +341,7 @@ export async function pauseMenu(game, actions = {}) {
   };
 
   const finish = (result) => {
+    if (worldFitObserver) { worldFitObserver.disconnect(); worldFitObserver = null; }
     Input.pop(handler);
     ui.closeScreen();
     audio.sfx('cancel');

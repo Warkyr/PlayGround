@@ -7,7 +7,7 @@
 import { THEMES } from './art/tiles.js';
 import { propSize } from './art/props.js';
 
-const TS = 8; // logical pixels per tile
+const DEFAULT_TS = 8; // logical pixels per tile
 
 const tileColor = (ch, th) => {
   switch (ch) {
@@ -47,6 +47,8 @@ const propTint = (p, th) => {
 export function drawMinimap(canvas, map, opts = {}) {
   if (!canvas || !map) return;
   const { game, player, target } = opts;
+  const TS = opts.tile || DEFAULT_TS;
+  const s = TS / DEFAULT_TS; // marker scale for the HUD-size map
   const th = THEMES[map.theme] || THEMES.village;
   canvas.width = map.w * TS;
   canvas.height = map.h * TS;
@@ -115,7 +117,7 @@ export function drawMinimap(canvas, map, opts = {}) {
     if (n.when && game && !n.when(game)) continue;
     g.fillStyle = '#a8c8e8';
     g.beginPath();
-    g.arc(n.x * TS + TS / 2, n.y * TS + TS / 2, 2.2, 0, Math.PI * 2);
+    g.arc(n.x * TS + TS / 2, n.y * TS + TS / 2, Math.max(1.7, 2.2 * s), 0, Math.PI * 2);
     g.fill();
   }
 
@@ -148,7 +150,7 @@ export function drawMinimap(canvas, map, opts = {}) {
     const dir = player.dir || 'down';
     const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
     const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
-    const r = 4.2;
+    const r = 4.2 * s;
     g.fillStyle = '#fff2c8';
     g.strokeStyle = '#1a1208';
     g.lineWidth = 1.5;

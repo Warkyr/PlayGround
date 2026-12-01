@@ -25,6 +25,36 @@ const TRACKS = {
     lead: [0, 2, 4, null, 7, 4, 2, null, 0, 4, 7, 9, 7, 4, 2, null],
     leadType: 'square', drums: 'light', gain: 0.75,
   },
+  home: {
+    bpm: 76, prog: [['F', 'maj'], ['D', 'min'], ['B', 'maj'], ['C', 'maj']],
+    arp: [0, 1, 2, 3, 2, 1, 2, 1], arpOct: 12, pad: true, arpType: 'sine',
+    lead: [4, null, 7, null, 5, null, 4, null, 2, null, 4, null, 0, null, 2, null],
+    leadType: 'triangle', drums: false, gain: 0.62,
+  },
+  smithy: {
+    bpm: 104, prog: [['G', 'maj'], ['C', 'maj'], ['E', 'min'], ['D', 'maj']],
+    arp: [0, 2, 1, 3, 2, 1, 3, 2], arpOct: 12, pad: true,
+    lead: [7, null, 7, 4, null, 2, 4, null, 7, null, 9, 7, null, 4, 2, null],
+    leadType: 'square', drums: 'light', gain: 0.68,
+  },
+  shop: {
+    bpm: 112, prog: [['C', 'maj'], ['A', 'min'], ['F', 'maj'], ['G', 'maj']],
+    arp: [0, 1, 2, 3, 3, 2, 1, 0], arpOct: 12, pad: true,
+    lead: [4, 7, 9, null, 7, 4, 2, null, 4, 7, 12, null, 9, 7, 4, null],
+    leadType: 'triangle', drums: 'light', gain: 0.6,
+  },
+  forest: {
+    bpm: 90, prog: [['D', 'min'], ['F', 'maj'], ['B', 'maj'], ['A', 'min']],
+    arp: [0, 2, 1, 3, 1, 2, 3, 2], arpOct: 24, pad: true, arpType: 'sine',
+    lead: [0, null, 2, 4, null, 7, null, 4, 2, null, 0, null, -1, null, null, null],
+    leadType: 'triangle', drums: false, gain: 0.66,
+  },
+  temple: {
+    bpm: 72, prog: [['C', 'maj'], ['G', 'maj'], ['A', 'min'], ['F', 'maj']],
+    arp: [0, 1, 2, 3, 2, 1, 0, 2], arpOct: 12, pad: true, arpType: 'sine',
+    lead: [7, null, 9, null, 12, null, 9, 7, null, 4, null, 7, 9, null, 7, null],
+    leadType: 'triangle', drums: false, gain: 0.72,
+  },
   snow: {
     bpm: 84, prog: [['A', 'min'], ['E', 'min'], ['F', 'maj'], ['C', 'maj']],
     arp: [0, 1, 2, 1, 3, 2, 1, 2], arpOct: 24, pad: true, arpType: 'sine',
