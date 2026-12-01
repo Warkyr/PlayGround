@@ -3,7 +3,7 @@ import { Input, clamp } from './util.js';
 import { audio } from './audio.js';
 import { ui } from './ui.js';
 import {
-  ITEMS, SKILLS, STATUS_INFO, WEAPONS, weaponBonusText, equipWeapon,
+  CHAPTERS, ITEMS, SKILLS, STATUS_INFO, WEAPONS, weaponBonusText, equipWeapon,
   getMap, getQuestTarget,
 } from './data.js';
 import { drawMinimap } from './minimap.js';
@@ -122,9 +122,14 @@ function mapHTML(game) {
 export async function pauseMenu(game, actions = {}) {
   const content = document.createElement('div');
   content.className = 'screen pause-screen';
+  const chapter = CHAPTERS[game.chapter] || CHAPTERS[0];
+  const chapterTitle = `Capítulo ${chapter.n} · ${chapter.title}`;
   content.innerHTML = `
     <div class="screen-head">
-      <div class="screen-title">Diário de Jornada</div>
+      <div class="screen-head-main">
+        <div class="screen-title">Diário de Jornada</div>
+        <div class="screen-chapter">${chapterTitle}</div>
+      </div>
       <div style="display:flex;align-items:center;gap:12px">
         <span style="font-size:16px;color:var(--muted)">${game.playTimeLabel || ''}</span>
         <button class="screen-close">Fechar</button>
