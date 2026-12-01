@@ -10,9 +10,10 @@ import {
 } from './art.js';
 import {
   CHAPTERS, ITEMS, ENCOUNTERS, makeMember, levelUpMember, getMap, MAPS,
-  normalizeWeapon,
+  normalizeWeapon, getQuestTarget,
 } from './data.js';
 import { pauseMenu, shopMenu, weaponShopMenu } from './ui-menus.js';
+import { drawMinimap } from './minimap.js';
 import { startBattle, getActiveBattle } from './battle.js';
 import { drawBattleFrame } from './battle-ui.js';
 import { runScript, hasScript, TITLE_EXIT } from './story.js';
@@ -23,6 +24,16 @@ const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 const canvas = document.getElementById('game');
 const g = canvas.getContext('2d');
+const hudMinimap = document.getElementById('hud-minimap-canvas');
+const hudMinimapName = document.getElementById('hud-minimap-name');
+// Short labels keep the corner map name on one line.
+const HUD_MAP_NAMES = {
+  village: 'Brumalva', village_night: 'Brumalva',
+  house_kael: 'Casa de Kael', house_elder: 'Casa da Anciã',
+  smithy: 'Ferraria', shop: 'Empório', forest: 'Bosque',
+  shrine: 'S. da Brasa', prison: 'Forte Abissal',
+  mountain: 'Pico', temple: 'S. da Aurora', castle: 'Castelo',
+};
 
 let dpr = 1;
 let VW = 0;
@@ -92,7 +103,7 @@ function chestPresent(c) { return !c.when || c.when(game); }
 // ------------------------------------------------------------------ state
 function newGame() {
   game = {
-    flags: {}, triggers: {}, chests: {}, seen: {},
+    flags: {}, triggers: {}, chests: {}, seen: {}, visited: {},
     party: [makeMember('kael', 1)],
     gold: 45,
     inventory: { potion: 3, ether: 1 },
@@ -125,6 +136,7 @@ function loadGame(save) {
     triggers: save.triggers || {},
     chests: save.chests || {},
     seen: save.seen || {},
+    visited: save.visited || {},
     inventory: save.inventory || {},
     weapons: save.weapons || {},
     journal: save.journal || [],
@@ -163,6 +175,7 @@ function saveGame(silent = true) {
     triggers: game.triggers,
     chests: game.chests,
     seen: game.seen,
+    visited: game.visited || {},
     party: game.party,
     gold: game.gold,
     inventory: game.inventory,
@@ -190,6 +203,19 @@ function readSave() {
 }
 
 // ------------------------------------------------------------------ map
+// The HUD minimap is redrawn on map changes and on the slow HUD tick. It uses
+// a smaller tile than the pause menu so the whole room fits in the corner.
+function updateHudMinimap() {
+  if (!hudMinimap || !currentMap || !game) return;
+  drawMinimap(hudMinimap, currentMap, {
+    game,
+    player: player ? { x: player.x, y: player.y, dir: player.dir } : null,
+    target: getQuestTarget(game.quest),
+    tile: 6,
+  });
+  if (hudMinimapName) hudMinimapName.textContent = HUD_MAP_NAMES[currentMap.id] || currentMap.name;
+}
+
 function setMap(id, x, y, dir = 'up') {
   const map = getMap(id) || MAPS.village;
   currentMap = map;
@@ -203,6 +229,9 @@ function setMap(id, x, y, dir = 'up') {
   encounterSteps = 0;
   game.mapId = map.id;
   game.mapName = map.name;
+  if (!game.visited) game.visited = {};
+  game.visited[map.id] = true;
+  updateHudMinimap();
   audio.playMusic(map.bgm || 'field');
 }
 
@@ -772,6 +801,7 @@ function loop(now) {
       hudTimer = 0;
       game.playTimeLabel = formatTime(game.playTime);
       ui.updateHUD(game);
+      updateHudMinimap();
     }
   }
   requestAnimationFrame(loop);

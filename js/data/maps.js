@@ -128,7 +128,7 @@ const kaelHomeRows = interiorRows(24, 14);
 setRect(kaelHomeRows, 11, 8, 2, 5, 'c');
 
 export const HOUSE_KAEL = {
-  id: 'house_kael', name: 'Casa de Kael', theme: 'interior', bgm: 'village', ambient: 'dust',
+  id: 'house_kael', name: 'Casa de Kael', theme: 'interior', bgm: 'home', ambient: 'dust',
   w: 24, h: 14, ground: strings(kaelHomeRows), spawn: { x: 11, y: 12, dir: 'up' },
   props: [
     { t: 'bed', x: 2, y: 2 },
@@ -151,7 +151,7 @@ const elderHomeRows = interiorRows(24, 14);
 setRect(elderHomeRows, 11, 8, 2, 5, 'c');
 
 export const HOUSE_ELDER = {
-  id: 'house_elder', name: 'Casa da Anciã', theme: 'interior', bgm: 'village', ambient: 'dust',
+  id: 'house_elder', name: 'Casa da Anciã', theme: 'interior', bgm: 'home', ambient: 'dust',
   w: 24, h: 14, ground: strings(elderHomeRows), spawn: { x: 11, y: 12, dir: 'up' },
   props: [
     { t: 'bed', x: 2, y: 2 },
@@ -174,7 +174,7 @@ const smithyRows = interiorRows(24, 14);
 setRect(smithyRows, 11, 8, 2, 5, 'c');
 
 export const SMITHY = {
-  id: 'smithy', name: 'Ferraria de Haldor', theme: 'interior', bgm: 'village', ambient: 'embers',
+  id: 'smithy', name: 'Ferraria de Haldor', theme: 'interior', bgm: 'smithy', ambient: 'embers',
   w: 24, h: 14, ground: strings(smithyRows), spawn: { x: 11, y: 12, dir: 'up' },
   props: [
     { t: 'forge', x: 3, y: 2 },
@@ -197,7 +197,7 @@ const shopRows = interiorRows(24, 14);
 setRect(shopRows, 11, 8, 2, 5, 'c');
 
 export const SHOP = {
-  id: 'shop', name: 'Empório de Tolan', theme: 'interior', bgm: 'village', ambient: 'dust',
+  id: 'shop', name: 'Empório de Tolan', theme: 'interior', bgm: 'shop', ambient: 'dust',
   w: 24, h: 14, ground: strings(shopRows), spawn: { x: 11, y: 12, dir: 'up' },
   props: [
     { t: 'shelf', x: 3, y: 1 }, { t: 'shelf', x: 7, y: 1 },
@@ -231,7 +231,7 @@ setRect(forestRows, 18, 4, 4, 3, '"');
 setRect(forestRows, 9, 15, 3, 2, 'p');
 
 export const FOREST = {
-  id: 'forest', name: 'Bosque dos Sussurros', theme: 'forest', bgm: 'field', ambient: 'fireflies',
+  id: 'forest', name: 'Bosque dos Sussurros', theme: 'forest', bgm: 'forest', ambient: 'fireflies',
   w: 26, h: 18, ground: strings(forestRows), spawn: { x: 12, y: 16, dir: 'up' },
   props: [
     { t: 'rock', x: 5, y: 8 }, { t: 'rock', x: 19, y: 8 }, { t: 'rock', x: 16, y: 15 },
@@ -352,7 +352,7 @@ setRect(templeRows, 7, 2, 6, 1, 'c');
 setRect(templeRows, 8, 11, 4, 2, '=');
 
 export const TEMPLE = {
-  id: 'temple', name: 'Santuário da Aurora', theme: 'temple', bgm: 'shrine', ambient: 'dust',
+  id: 'temple', name: 'Santuário da Aurora', theme: 'temple', bgm: 'temple', ambient: 'dust',
   w: 20, h: 14, ground: strings(templeRows), spawn: { x: 9, y: 12, dir: 'up' },
   props: [
     { t: 'altar', x: 8, y: 2 }, { t: 'pillar', x: 4, y: 4 }, { t: 'pillar', x: 15, y: 4 },
