@@ -593,13 +593,14 @@ function drawHuman(g, d, facing, frame) {
   px(g, d.skin2, 6, 9 - bob, 8, 2);
   px(g, d.skin, 4, 6 - bob, 1, 2);
   px(g, d.skin, 15, 6 - bob, 1, 2);
-  // eyes, brows and mouth
-  px(g, d.eye || '#241610', 8, 6 - bob, 1, 2);
-  px(g, d.eye || '#241610', 12, 6 - bob, 1, 2);
+  // eyes, brows and mouth. Two-pixel eyes with a single hard specular read
+  // clearly at gameplay zoom without turning into cartoon saucers.
+  px(g, d.eye || '#241610', 8, 6 - bob, 2, 2);
+  px(g, d.eye || '#241610', 12, 6 - bob, 2, 2);
   px(g, '#fff', 8, 6 - bob, 1, 1);
   px(g, '#fff', 12, 6 - bob, 1, 1);
-  px(g, hairSh, 8, 5 - bob, 1, 1);
-  px(g, hairSh, 12, 5 - bob, 1, 1);
+  px(g, hairSh, 7, 5 - bob, 3, 1);
+  px(g, hairSh, 12, 5 - bob, 3, 1);
   px(g, d.skin2, 10, 7 - bob, 1, 2);
   px(g, darken(d.skin2, 0.22), 10, 9 - bob, 2, 1);
   drawHair(g, d, 'down', 3 - bob);
@@ -929,8 +930,8 @@ function addSpriteDetail(g, d, facing, frame, pose) {
     P(hairHi, 21, Y(5), 3, 1);
     P(hairSh, 13, Y(9), 1, 5);
     P(hairSh, 23, Y(8), 2, 1);
-    P(lighten(eye, 0.5), 24, Y(13), 1, 1);
-    P(darken(eye, 0.4), 25, Y(14), 1, 1);
+    P(lighten(eye, 0.55), 24, Y(13), 1, 1);
+    P(darken(eye, 0.45), 25, Y(14), 1, 1);
     P(skinSh, 24, Y(15), 2, 1);
     P(skinHi, 29, Y(14), 1, 2);
     P(skinSh, 30, Y(16), 1, 1);
@@ -938,9 +939,13 @@ function addSpriteDetail(g, d, facing, frame, pose) {
     // turning into a blemish at large scales.
     P(mixHex(d.skin, '#c25a52', 0.1), 21, Y(16), 1, 1);
     P(skinHi, 22, Y(19), 2, 1);
+    // jaw corner and the ear catching a sliver of light
+    P(skinSh, 22, Y(20), 1, 1);
+    P(skinHi, 20, Y(13), 1, 1);
     // Torso seams and belt buckle.
     P(topHi, 13, Y(24), 1, 12);
     P(topSh, 23, Y(27), 1, 9);
+    P(topSh, 14, Y(31), 4, 1);
     P(trimHi, 19, Y(36), 2, 2);
     P(trimSh, 21, Y(37), 1, 1);
     if (d.cape) {
@@ -953,6 +958,8 @@ function addSpriteDetail(g, d, facing, frame, pose) {
     }
     P(bootHi, 13, Y(52), 3, 1);
     P(bootHi, 24, Y(52), 3, 1);
+    P(darken(d.boots, 0.5), 13, Y(54), 3, 1);
+    P(darken(d.boots, 0.5), 24, Y(54), 3, 1);
     return;
   }
 
@@ -962,27 +969,40 @@ function addSpriteDetail(g, d, facing, frame, pose) {
   P(hairSh, 24, Y(8), 2, 1);
   P(hairSh, 11, Y(9), 1, 5);
   P(hairSh, 27, Y(9), 1, 5);
-  // brows
+  // brows: a soft arch with a heavier inner end
   P(hairSh, 14, Y(10), 4, 1);
   P(hairSh, 23, Y(10), 4, 1);
-  // eye highlight + pupil
-  P(lighten(eye, 0.5), 16, Y(13), 1, 1);
-  P(lighten(eye, 0.5), 24, Y(13), 1, 1);
-  P(darken(eye, 0.4), 17, Y(14), 1, 1);
-  P(darken(eye, 0.4), 25, Y(14), 1, 1);
-  P(skinSh, 16, Y(15), 2, 1);
-  P(skinSh, 24, Y(15), 2, 1);
-  // nose + cheek warmth
-  P(skinHi, 20, Y(15), 1, 2);
-  P(skinSh, 21, Y(17), 1, 1);
-  P(mixHex(d.skin, '#c25a52', 0.14), 14, Y(16), 2, 1);
-  P(mixHex(d.skin, '#c25a52', 0.14), 25, Y(16), 2, 1);
+  P(darken(hairSh, 0.2), 17, Y(11), 1, 1);
+  P(darken(hairSh, 0.2), 23, Y(11), 1, 1);
+  // eyes: dark 2px iris with one hard specular, then a shaded lower lid
+  P(lighten(eye, 0.55), 16, Y(13), 1, 1);
+  P(lighten(eye, 0.55), 24, Y(13), 1, 1);
+  P(darken(eye, 0.45), 18, Y(14), 1, 1);
+  P(darken(eye, 0.45), 26, Y(14), 1, 1);
+  P(skinSh, 16, Y(15), 4, 1);
+  P(skinSh, 24, Y(15), 4, 1);
+  // nose bridge, tip and nostrils
+  P(skinHi, 20, Y(14), 1, 3);
+  P(skinSh, 21, Y(16), 1, 2);
+  P(skinSh, 19, Y(18), 1, 1);
+  P(skinSh, 22, Y(18), 1, 1);
+  // cheek warmth + the light catching the cheekbones
+  P(mixHex(d.skin, '#c25a52', 0.14), 13, Y(16), 2, 1);
+  P(mixHex(d.skin, '#c25a52', 0.14), 26, Y(16), 2, 1);
+  P(skinHi, 13, Y(14), 1, 2);
+  P(skinHi, 27, Y(14), 1, 2);
   // mouth
-  P(darken(d.skin2, 0.35), 20, Y(18), 4, 1);
-  P(skinHi, 21, Y(19), 2, 1);
+  P(darken(d.skin2, 0.35), 19, Y(19), 4, 1);
+  P(skinHi, 20, Y(20), 2, 1);
+  // rounded jaw: two shaded corners and a lit chin
+  P(skinSh, 12, Y(20), 1, 1);
+  P(skinSh, 27, Y(20), 1, 1);
+  P(skinHi, 19, Y(21), 2, 1);
   // torso seams, chest emblem and belt buckle
   P(topHi, 12, Y(24), 1, 12);
   P(topSh, 25, Y(27), 1, 9);
+  P(topSh, 13, Y(30), 5, 1);
+  P(topHi, 14, Y(29), 4, 1);
   P(trimHi, 19, Y(25), 1, 1);
   P(trimSh, 20, Y(26), 1, 1);
   P(trimHi, 19, Y(36), 2, 2);
@@ -1001,8 +1021,11 @@ function addSpriteDetail(g, d, facing, frame, pose) {
     P(darken(d.beard, 0.3), 20, Y(22), 4, 1);
     P(lighten(d.beard, 0.25), 21, Y(23), 2, 1);
   }
+  // boots: lit toe cap and a darker sole
   P(bootHi, 11, Y(52), 3, 1);
   P(bootHi, 22, Y(52), 3, 1);
+  P(darken(d.boots, 0.5), 11, Y(54), 3, 1);
+  P(darken(d.boots, 0.5), 22, Y(54), 3, 1);
 }
 
 export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false) {

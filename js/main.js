@@ -694,10 +694,13 @@ function drawWorld() {
 
   const pp2 = playerPixel();
   // 4-frame cycle mapped to [contact L, passing, contact R, passing].
-  // A 92ms cadence stays smooth on slower devices and still matches the step.
+  // The clock advances continuously, but the pose is intentionally quantized:
+  // interpolating discrete poses would blur the pixel sprite and alter its scale.
+  // A 76ms cadence gives cleaner transitions while remaining tied to the walk clock.
   const WALK_FRAMES = [1, 2, 3, 2];
+  const walkIndex = Math.floor(player.walkPhase / 0.076);
   const walkingFrame = player.moving
-    ? WALK_FRAMES[Math.floor(player.walkPhase / 0.092) % WALK_FRAMES.length]
+    ? WALK_FRAMES[((walkIndex % WALK_FRAMES.length) + WALK_FRAMES.length) % WALK_FRAMES.length]
     : 0;
   const playerBlink = !player.moving && isBlinking(time, 2.3);
   const breathe = player.moving ? 1 : 1 + Math.sin(time * 2.1) * 0.012;
