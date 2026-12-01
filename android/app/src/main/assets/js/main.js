@@ -275,19 +275,38 @@ function solidAt(tx, ty) {
 }
 
 function tryMove(dir) {
-  const [dx, dy] = DIRV[dir];
-  const nx = player.x + dx;
-  const ny = player.y + dy;
-  if (solidAt(nx, ny)) {
+  let dx = 0;
+  let dy = 0;
+  if (typeof dir === 'string') [dx, dy] = DIRV[dir] || [0, 0];
+  else if (Array.isArray(dir)) [dx, dy] = dir;
+
+  if (dx && dy) {
+    const canX = !solidAt(player.x + dx, player.y);
+    const canY = !solidAt(player.x, player.y + dy);
+    const canDiagonal = !solidAt(player.x + dx, player.y + dy);
+    if (canDiagonal && canX && canY) {
+      // Move both grid axes together when the diagonal and both corner tiles
+      // are clear; otherwise slide along the unobstructed axis.
+    } else if (canX && !canY) {
+      dy = 0;
+    } else if (canY && !canX) {
+      dx = 0;
+    } else {
+      player.bump = 0.12;
+      return;
+    }
+  } else if (solidAt(player.x + dx, player.y + dy)) {
     player.bump = 0.12;
     return;
   }
+
   player.fromX = player.x;
   player.fromY = player.y;
-  player.x = nx;
-  player.y = ny;
+  player.x += dx;
+  player.y += dy;
   player.moving = true;
   player.t = 0;
+  player.stepDuration = STEP_TIME * Math.hypot(dx, dy);
   stepSound++;
   if (stepSound % 2 === 0) audio.sfx('step');
 }
@@ -345,7 +364,7 @@ function updateExplore(dt) {
   if (mode !== 'explore' || isBusy() || !player) return;
   if (player.bump > 0) player.bump = Math.max(0, player.bump - dt);
   if (player.moving) {
-    player.t += dt / STEP_TIME;
+    player.t += dt / (player.stepDuration || STEP_TIME);
     // Continuous walk clock: keeps the 4-frame cycle flowing across tiles
     // instead of restarting it on every step.
     player.walkPhase += dt;
@@ -372,14 +391,16 @@ function updateExplore(dt) {
     }
     return;
   }
-  let dir = null;
-  if (Input.isDown('up')) dir = 'up';
-  else if (Input.isDown('down')) dir = 'down';
-  else if (Input.isDown('left')) dir = 'left';
-  else if (Input.isDown('right')) dir = 'right';
-  if (dir) {
-    player.dir = dir;
-    tryMove(dir);
+  const horizontal = Input.isDown('left') ? -1 : Input.isDown('right') ? 1 : 0;
+  const vertical = Input.isDown('up') ? -1 : Input.isDown('down') ? 1 : 0;
+
+  if (horizontal || vertical) {
+    // Resolve both joystick axes in the same grid step so diagonals are real
+    // diagonal movement rather than alternating horizontal/vertical steps.
+    player.dir = horizontal
+      ? (horizontal < 0 ? 'left' : 'right')
+      : (vertical < 0 ? 'up' : 'down');
+    tryMove([horizontal, vertical]);
   } else {
     player.walkPhase = 0;
   }
