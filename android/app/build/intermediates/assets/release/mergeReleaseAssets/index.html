@@ -21,19 +21,17 @@
   <div id="ui">
     <div id="hud" class="hidden" aria-live="polite">
       <div class="hud-top">
-        <div class="hud-chapter">
-          <span class="hud-kicker" id="hud-chapter">Capítulo I</span>
-          <span class="hud-quest" id="hud-quest">—</span>
-        </div>
         <div class="hud-right">
           <div class="hud-gold" title="Ouro"><span class="coin">◈</span><span id="hud-gold">0</span></div>
           <button id="hud-mute" class="icon-btn" title="Som" aria-label="Alternar som">♪</button>
           <button id="hud-menu" class="icon-btn" title="Menu (Esc)" aria-label="Abrir menu">☰</button>
         </div>
       </div>
-      <div id="hud-minimap" aria-hidden="true">
-        <canvas id="hud-minimap-canvas" width="120" height="80"></canvas>
-        <span id="hud-minimap-name">Brumalva</span>
+      <div class="hud-left">
+        <div id="hud-minimap" aria-hidden="true">
+          <canvas id="hud-minimap-canvas" width="120" height="80"></canvas>
+          <span id="hud-minimap-name">Brumalva</span>
+        </div>
       </div>
       <div id="hud-party"></div>
     </div>

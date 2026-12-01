@@ -74,13 +74,38 @@ function itemsHTML(game) {
 }
 
 function journalHTML(game) {
-  const list = game.journal || [];
-  if (!list.length) return '<div class="key-note">Nenhum objetivo registrado ainda.</div>';
-  return `<div class="journal-list">${list.map((j) => `
-    <div class="journal-item ${j.active ? 'active' : ''}">
-      <span class="j-ch">${j.chapter || ''}${j.active ? ' · EM ANDAMENTO' : ' · CONCLUÍDO'}</span>
-      ${j.text}
-    </div>`).join('')}</div>`;
+  const missions = Array.isArray(game.journal)
+    ? game.journal.filter((mission) => mission && typeof mission.text === 'string').map((mission) => ({ ...mission, active: false }))
+    : [];
+  const currentText = game.quest || '';
+  let currentIndex = -1;
+  for (let i = missions.length - 1; i >= 0; i--) {
+    if (missions[i].text === currentText) { currentIndex = i; break; }
+  }
+  if (currentText && currentIndex < 0) {
+    missions.push({ chapter: CHAPTERS[game.chapter]?.n || 'I', text: currentText, active: true });
+    currentIndex = missions.length - 1;
+  }
+  if (currentIndex >= 0) missions[currentIndex].active = true;
+
+  const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+  const renderMission = (mission) => `
+    <div class="journal-item ${mission.active ? 'active' : ''}">
+      <span class="j-ch">${escapeHTML(mission.chapter)}${mission.active ? ' · EM ANDAMENTO' : ' · CONCLUÍDO'}</span>
+      ${escapeHTML(mission.text)}
+    </div>`;
+  const active = missions.filter((mission) => mission.active);
+  const completed = missions.filter((mission) => !mission.active);
+  return `<section class="journal-section">
+      <h4>Em andamento</h4>
+      <div class="journal-list">${active.length ? active.map(renderMission).join('') : '<div class="key-note">Nenhuma missão em andamento.</div>'}</div>
+    </section>
+    <section class="journal-section">
+      <h4>Concluídas</h4>
+      <div class="journal-list">${completed.length ? completed.map(renderMission).join('') : '<div class="key-note">Nenhuma missão concluída ainda.</div>'}</div>
+    </section>`;
 }
 
 function mapHTML(game) {
