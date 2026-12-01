@@ -280,6 +280,16 @@ function tryMove(dir) {
   if (typeof dir === 'string') [dx, dy] = DIRV[dir] || [0, 0];
   else if (Array.isArray(dir)) [dx, dy] = dir;
 
+  // Face the dominant axis of the input (and of any wall slide below) so the
+  // sprite keeps looking where it is actually walking.
+  const face = (vx, vy) => {
+    if (!vx && !vy) return;
+    player.dir = Math.abs(vx) >= Math.abs(vy)
+      ? (vx < 0 ? 'left' : 'right')
+      : (vy < 0 ? 'up' : 'down');
+  };
+  face(dx, dy);
+
   if (dx && dy) {
     const canX = !solidAt(player.x + dx, player.y);
     const canY = !solidAt(player.x, player.y + dy);
@@ -295,6 +305,7 @@ function tryMove(dir) {
       player.bump = 0.12;
       return;
     }
+    face(dx, dy);
   } else if (solidAt(player.x + dx, player.y + dy)) {
     player.bump = 0.12;
     return;
@@ -397,9 +408,6 @@ function updateExplore(dt) {
   if (horizontal || vertical) {
     // Resolve both joystick axes in the same grid step so diagonals are real
     // diagonal movement rather than alternating horizontal/vertical steps.
-    player.dir = horizontal
-      ? (horizontal < 0 ? 'left' : 'right')
-      : (vertical < 0 ? 'up' : 'down');
     tryMove([horizontal, vertical]);
   } else {
     player.walkPhase = 0;

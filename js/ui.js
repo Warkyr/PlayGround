@@ -81,53 +81,99 @@ class UI {
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
     });
 
+    // Analog stick: read the thumb angle as one of eight sectors instead of
+    // independent X/Y thresholds. A dead zone, a lower release zone and a few
+    // degrees of stickiness around sector borders stop the character from
+    // flickering between directions when the thumb rests on a diagonal.
     const stick = $('#analog-stick');
+    const zone = $('#analog-zone') || stick;
     const knob = stick.querySelector('.analog-stick-knob');
+    const SECTOR = Math.PI / 4;
+    const STICK_DEAD = 0.22;
+    const STICK_RELEASE = 0.14;
+    const STICK_STICKY = 0.12;
+    const SECTOR_DIRS = [
+      ['right'], ['right', 'down'], ['down'], ['left', 'down'],
+      ['left'], ['left', 'up'], ['up'], ['right', 'up'],
+    ];
     let stickPointer = null;
     let stickDirections = new Set();
+    let stickSector = null;
+
+    const paintStick = (x, y, active) => {
+      knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+      stick.classList.toggle('active', active);
+    };
+
+    const readStick = (x, y, maxTravel) => {
+      const strength = maxTravel ? Math.hypot(x, y) / maxTravel : 0;
+      const next = new Set();
+      if (strength >= (stickDirections.size ? STICK_RELEASE : STICK_DEAD)) {
+        const angle = Math.atan2(y, x);
+        let sector = Math.round(angle / SECTOR);
+        sector = ((sector % 8) + 8) % 8;
+        if (stickSector !== null) {
+          const center = stickSector * SECTOR;
+          const delta = Math.atan2(Math.sin(angle - center), Math.cos(angle - center));
+          if (Math.abs(delta) < SECTOR / 2 + STICK_STICKY) sector = stickSector;
+        }
+        stickSector = sector;
+        for (const dir of SECTOR_DIRS[sector]) next.add(dir);
+      } else {
+        stickSector = null;
+      }
+      for (const dir of stickDirections) if (!next.has(dir)) Input.touchUp(dir);
+      for (const dir of next) if (!stickDirections.has(dir)) Input.touchDown(dir);
+      stickDirections = next;
+    };
+
     const updateStick = (e) => {
       const rect = stick.getBoundingClientRect();
-      const maxTravel = Math.max(12, (rect.width - knob.offsetWidth) / 2);
+      const maxTravel = Math.max(16, (rect.width - knob.offsetWidth) / 2);
       let x = e.clientX - (rect.left + rect.width / 2);
       let y = e.clientY - (rect.top + rect.height / 2);
       const distance = Math.hypot(x, y);
       if (distance > maxTravel) { x = x / distance * maxTravel; y = y / distance * maxTravel; }
-      knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
-
-      const next = new Set();
-      if (Math.abs(x) / maxTravel > 0.3) next.add(x < 0 ? 'left' : 'right');
-      if (Math.abs(y) / maxTravel > 0.3) next.add(y < 0 ? 'up' : 'down');
-      stickDirections.forEach((dir) => { if (!next.has(dir)) Input.touchUp(dir); });
-      next.forEach((dir) => { if (!stickDirections.has(dir)) Input.touchDown(dir); });
-      stickDirections = next;
+      paintStick(x, y, true);
+      readStick(x, y, maxTravel);
     };
+
     const releaseStick = (e) => {
       if (stickPointer === null || (e && e.pointerId !== stickPointer)) return;
       stickPointer = null;
-      stickDirections.forEach((dir) => Input.touchUp(dir));
-      stickDirections.clear();
-      knob.style.transform = 'translate(-50%, -50%)';
-      stick.classList.remove('active');
+      for (const dir of stickDirections) Input.touchUp(dir);
+      stickDirections = new Set();
+      stickSector = null;
+      paintStick(0, 0, false);
     };
-    stick.addEventListener('pointerdown', (e) => {
+    // Hiding the controls (battle, title) must also drop held directions;
+    // otherwise the character keeps walking after the stick disappears.
+    this.releaseTouchStick = () => {
+      stickPointer = null;
+      for (const dir of stickDirections) Input.touchUp(dir);
+      stickDirections = new Set();
+      stickSector = null;
+      paintStick(0, 0, false);
+    };
+
+    zone.addEventListener('pointerdown', (e) => {
       if (stickPointer !== null || (e.button !== undefined && e.button !== 0)) return;
       e.preventDefault();
       audio.unlock();
       stickPointer = e.pointerId;
-      stick.classList.add('active');
       try { stick.setPointerCapture(e.pointerId); } catch {}
       updateStick(e);
     });
-    stick.addEventListener('pointermove', (e) => {
+    zone.addEventListener('pointermove', (e) => {
       if (e.pointerId !== stickPointer) return;
       e.preventDefault();
       updateStick(e);
     });
-    stick.addEventListener('pointerup', releaseStick);
-    stick.addEventListener('pointercancel', releaseStick);
-    stick.addEventListener('lostpointercapture', releaseStick);
-    stick.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('blur', () => releaseStick());
+    zone.addEventListener('pointerup', releaseStick);
+    zone.addEventListener('pointercancel', releaseStick);
+    zone.addEventListener('lostpointercapture', releaseStick);
+    zone.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => this.releaseTouchStick());
 
     $('#touch-a').addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); Input.dispatch('confirm'); });
     $('#touch-b').addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); Input.dispatch('cancel'); });
@@ -170,6 +216,7 @@ class UI {
 
   setTouchMode(mode) {
     const safeMode = mode === 'dpad' ? 'dpad' : 'analog';
+    this.releaseTouchStick?.();
     try { localStorage.setItem('lamina-touch-mode', safeMode); } catch {}
     this.touch?.classList.toggle('dpad-mode', safeMode === 'dpad');
     this.touch?.classList.toggle('analog-mode', safeMode === 'analog');
@@ -181,6 +228,7 @@ class UI {
   showHUD(show) { this.hud.classList.toggle('hidden', !show); }
 
   setTouchVisible(show) {
+    if (!show) this.releaseTouchStick?.();
     this.touch.classList.toggle('hidden', !show);
   }
 

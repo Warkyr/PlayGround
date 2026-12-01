@@ -268,17 +268,17 @@ async function performSkill(state, actor, sid, chosen = null, auto = false) {
   state.phase = 'action';
   state.current = actor;
   // Melee skills dash toward the target; casters only lean forward.
-  actor.anim = { t: 0, dur: 0.36, dx: isMagic ? 14 : (actor.isEnemy ? -70 : 70), kind: isMagic ? 'cast' : 'attack', color: effectColor(sk.fx) };
+  actor.anim = { t: 0, dur: 0.26, dx: isMagic ? 14 : (actor.isEnemy ? -70 : 70), kind: isMagic ? 'cast' : 'attack', color: effectColor(sk.fx) };
   audio.sfx(sk.sfx || 'hit');
   logMsg(state, `${actor.name} usa <b>${sk.name}</b>!`);
   syncHUD(state);
-  await wait(isMagic ? 220 : 300);
+  await wait(isMagic ? 130 : 180);
 
   const targets = resolveTargets(state, actor, sk, chosen);
   fxFor(state, sk.fx, targets.length ? targets : [actor], actor, sk.kind);
 
   if (sk.kind === 'phys' || sk.kind === 'mag') {
-    if (isMagic) await wait(240); // let the bolt reach the target
+    if (isMagic) await wait(140); // let the bolt reach the target
     for (const target of targets) {
       const { amount, crit, element } = computeDamage(state, actor, target, sk);
       damageTarget(state, actor, target, amount, { crit, element });
@@ -290,7 +290,7 @@ async function performSkill(state, actor, sid, chosen = null, auto = false) {
         logMsg(state, `${target.name} sofre ${info?.name || sk.status.id}.`);
       }
     }
-    if (sk.kind === 'mag') await wait(140);
+    if (sk.kind === 'mag') await wait(80);
   } else if (sk.kind === 'heal' || sk.kind === 'healAll') {
     const power = (sk.heal || 0) + (actor.mag || 0) * (sk.healMag || 0);
     for (const target of targets) {
@@ -320,23 +320,23 @@ async function performSkill(state, actor, sid, chosen = null, auto = false) {
   }
 
   syncHUD(state);
-  await wait(340);
+  await wait(180);
 }
 
 async function basicAttack(state, actor, target) {
   const sk = { name: 'Ataque', kind: 'phys', power: 1, element: 'none', fx: 'slash', sfx: 'hit' };
   state.phase = 'action';
   state.current = actor;
-  actor.anim = { t: 0, dur: 0.34, dx: actor.isEnemy ? -70 : 70, kind: 'attack' };
+  actor.anim = { t: 0, dur: 0.24, dx: actor.isEnemy ? -70 : 70, kind: 'attack' };
   audio.sfx('hit');
   logMsg(state, `${actor.name} ataca!`);
   syncHUD(state);
-  await wait(260);
+  await wait(150);
   fxFor(state, 'slash', [target], actor, 'phys');
   const { amount, crit, element } = computeDamage(state, actor, target, sk);
   damageTarget(state, actor, target, amount, { crit, element });
   syncHUD(state);
-  await wait(340);
+  await wait(190);
 }
 
 async function pickPlayerTarget(state, actor, sk) {
@@ -421,7 +421,7 @@ async function useBattleItem(state, actor, id) {
   if (game.inventory[id] <= 0) delete game.inventory[id];
   audio.sfx(it.heal ? 'heal' : it.damage ? 'fire' : 'buff');
   syncHUD(state);
-  await wait(320);
+  await wait(190);
   return true;
 }
 
@@ -466,7 +466,7 @@ async function allyTurn(state, actor) {
       const p = battleActorPos(actor);
       state.fx.ring(p.x, p.y, { r0: 8, r1: 50, color: '#8ac8ff' });
       syncHUD(state);
-      await wait(260);
+      await wait(140);
       return;
     }
     if (cmd === 'flee') {
@@ -479,11 +479,11 @@ async function allyTurn(state, actor) {
       if (ok) {
         state.fleeResult = true;
         logMsg(state, 'O grupo escapa.');
-        await wait(400);
+        await wait(220);
         return 'flee';
       }
       logMsg(state, 'A fuga falhou!');
-      await wait(300);
+      await wait(160);
       return;
     }
   }
@@ -583,7 +583,7 @@ async function runBattleLoop(state) {
     state.current = actor;
     state.phase = actor.isEnemy ? 'enemy' : 'command';
     syncHUD(state);
-    await wait(actor.isEnemy ? 260 : 90);
+    await wait(actor.isEnemy ? 130 : 45);
     const skipped = tickStart(state, actor);
     syncHUD(state);
     if (!skipped) {
@@ -596,7 +596,7 @@ async function runBattleLoop(state) {
     endTurnStatus(actor);
     syncHUD(state);
     state.turnIndex++;
-    await wait(120);
+    await wait(60);
     if (allDead(state.enemies)) return 'victory';
     if (allDead(state.allies)) return 'defeat';
     if (state.fleeResult) return 'flee';
@@ -647,7 +647,7 @@ async function victory(state) {
   }
   // A short celebration plays before the results modal: the party hops, gold
   // motes rise and the last enemy bursts in a bright flash.
-  state.victoryT = 1.5;
+  state.victoryT = 1.0;
   for (const e of state.enemies) {
     const p = battleActorPos(e);
     state.fx.impact(p.x, p.y, { color: '#ffe6a0' });
@@ -659,7 +659,7 @@ async function victory(state) {
   state.fx.flashScreen('#ffe6a0', 0.28, 0.45);
   audio.playMusic('victory', { restart: true });
   audio.sfx('victory');
-  await wait(950);
+  await wait(520);
   const lvHtml = levelUps.length
     ? `<div class="levelup-list">${levelUps.map(({ member, gains }) => {
         const g = gains[0];
@@ -713,7 +713,7 @@ export async function startBattle(game, ids, opts = {}) {
     log: [], logMsgs: [],
     fx: null, hoverTarget: null,
     fleeResult: false,
-    hitstop: 0, zoom: 0, hurtT: 0, introT: 0.6,
+    hitstop: 0, zoom: 0, hurtT: 0, introT: 0.4,
   };
   activeBattle = state;
   state.enemies = ids.map((id, i) => makeEnemy(id, i, state.enemyScale));
@@ -721,7 +721,7 @@ export async function startBattle(game, ids, opts = {}) {
   audio.playMusic(opts.boss ? 'boss' : 'battle', { restart: true });
   logMsg(state, opts.intro || 'O inimigo bloqueia o caminho!');
   syncHUD(state);
-  await wait(450);
+  await wait(240);
 
   let outcome = 'ok';
   while (true) {
@@ -743,7 +743,7 @@ export async function startBattle(game, ids, opts = {}) {
       audio.playMusic(opts.boss ? 'boss' : 'battle', { restart: true });
       logMsg(state, 'A aurora responde. Levante-se.');
       syncHUD(state);
-      await wait(500);
+      await wait(260);
       continue;
     }
     teardownBattleUI();
