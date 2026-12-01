@@ -1,6 +1,9 @@
 
 screenshots/
 
+data/
+*.tmp
+
 *.log
 
 *.pid
