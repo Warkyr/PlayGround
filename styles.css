@@ -568,61 +568,43 @@ button{font-family:inherit;color:inherit;}
 #touch-controls{position:absolute;inset:0;pointer-events:none;z-index:35;}
 #touch-controls.dpad-mode .analog-zone{display:none !important;}
 #touch-controls.analog-mode .dpad{display:none !important;}
-.dpad{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:156px;height:156px;pointer-events:auto;opacity:.82;touch-action:none;transition:opacity .18s ease;filter:drop-shadow(0 8px 18px rgba(0,0,0,.38));}
-.dpad.active{opacity:1;}
-.dpad::before{content:"";position:absolute;inset:6px;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle at 50% 38%,rgba(255,230,163,.09),transparent 46%),radial-gradient(circle,rgba(44,31,21,.64) 0 54%,rgba(10,15,26,.84) 100%);
-  border:1px solid rgba(231,199,123,.2);box-shadow:inset 0 2px 12px rgba(0,0,0,.55),inset 0 -2px 7px rgba(231,199,123,.05);}
-.dpad::after{content:"";position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle at 38% 30%,rgba(231,199,123,.34),rgba(22,17,27,.96) 74%);
-  border:1px solid rgba(231,199,123,.36);box-shadow:inset 0 1px 3px rgba(255,230,163,.16),0 3px 8px rgba(0,0,0,.48);}
+.dpad{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:150px;height:150px;pointer-events:auto;opacity:.72;}
 .dpad-btn{
-  position:absolute;width:52px;height:52px;display:grid;place-items:center;
-  border:1px solid rgba(231,199,123,.42);color:#f0e2b8;font-size:16px;line-height:1;text-shadow:0 0 6px rgba(231,199,123,.35);
-  background:linear-gradient(160deg,rgba(64,47,28,.94),rgba(18,15,24,.96));cursor:pointer;
-  touch-action:none;-webkit-tap-highlight-color:transparent;
-  box-shadow:inset 0 1px 0 rgba(255,230,163,.18),inset 0 -3px 5px rgba(0,0,0,.44),0 3px 7px rgba(0,0,0,.34);
-  transition:background .08s,transform .08s,box-shadow .08s,color .08s;
+  position:absolute;width:50px;height:50px;display:grid;place-items:center;
+  background:rgba(40,28,19,.7);border:1px solid rgba(231,199,123,.4);color:#e3d5af;
+  font-size:18px;cursor:pointer;backdrop-filter:blur(2px);touch-action:none;
 }
-.dpad-btn.up{left:52px;top:0;border-radius:14px 14px 5px 5px;}
-.dpad-btn.left{left:0;top:52px;border-radius:14px 5px 5px 14px;}
-.dpad-btn.right{left:104px;top:52px;border-radius:5px 14px 14px 5px;}
-.dpad-btn.down{left:52px;top:104px;border-radius:5px 5px 14px 14px;}
-.dpad-btn.pressed{
-  background:linear-gradient(160deg,rgba(255,230,163,.88),rgba(154,113,47,.94));color:#fff8e2;
-  transform:scale(.94);box-shadow:0 0 14px rgba(231,199,123,.5),inset 0 1px 0 rgba(255,255,255,.45);
+.dpad-btn:active{background:rgba(231,199,123,.28);}
+.dpad-btn.up{left:50px;top:0;}
+.dpad-btn.left{left:0;top:50px;}
+.dpad-btn.right{left:100px;top:50px;}
+.dpad-btn.down{left:50px;top:100px;}
+.analog-zone{position:absolute;left:max(0px,calc(env(safe-area-inset-left) - 20px));bottom:max(2px,calc(env(safe-area-inset-bottom) - 20px));width:176px;height:176px;pointer-events:auto;touch-action:none;}
+.analog-stick{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:132px;height:132px;pointer-events:none;touch-action:none;opacity:.74;user-select:none;-webkit-user-select:none;transition:opacity .16s;}
+.analog-stick-base{
+  position:absolute;inset:0;border:2px solid rgba(231,199,123,.42);border-radius:50%;
+  /* Solid fallback first: older WebViews ignore the ticked gradient layers. */
+  background:radial-gradient(circle,rgba(40,28,19,.58),rgba(12,18,32,.78));
+  background:
+    repeating-conic-gradient(from 22.5deg,rgba(231,199,123,.13) 0 1.6deg,transparent 1.6deg 45deg),
+    radial-gradient(circle,rgba(231,199,123,.09) 0 16%,transparent 17%),
+    radial-gradient(circle,rgba(40,28,19,.58),rgba(12,18,32,.78));
+  box-shadow:inset 0 0 20px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.38);
+  backdrop-filter:blur(2px);transition:border-color .15s,box-shadow .15s;
 }
-.analog-zone{position:absolute;left:max(0px,calc(env(safe-area-inset-left) - 20px));bottom:max(2px,calc(env(safe-area-inset-bottom) - 20px));width:184px;height:184px;pointer-events:auto;touch-action:none;}
-.analog-stick{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:140px;height:140px;pointer-events:none;touch-action:none;opacity:.78;user-select:none;-webkit-user-select:none;transition:opacity .18s ease,filter .18s ease;}
-.analog-stick.active{opacity:1;}
-.analog-stick-base{position:absolute;inset:0;border:2px solid rgba(231,199,123,.42);border-radius:50%;
-  background:
-    radial-gradient(circle at 50% 38%,rgba(255,230,163,.08),transparent 48%),
-    radial-gradient(circle,rgba(44,31,21,.64) 0 56%,rgba(10,15,26,.86) 100%);
-  box-shadow:inset 0 2px 12px rgba(0,0,0,.56),inset 0 -2px 7px rgba(231,199,123,.06),0 8px 24px rgba(0,0,0,.42);
-  backdrop-filter:blur(3px);transition:border-color .15s,box-shadow .15s;}
-/* Eight faint spokes around the rim make the 8-way sectors readable. */
-.analog-stick-base::before{content:"";position:absolute;inset:6px;border-radius:50%;
-  background:repeating-conic-gradient(from -1.5deg,rgba(231,199,123,.38) 0deg 3deg,transparent 3deg 45deg);
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));
-  mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));
-  opacity:.62;pointer-events:none;}
-/* Centre crosshair, kept subtle so it never competes with the knob. */
-.analog-stick-base::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
-  background:
-    linear-gradient(rgba(231,199,123,.18),rgba(231,199,123,.18)) center/1px 66% no-repeat,
-    linear-gradient(rgba(231,199,123,.18),rgba(231,199,123,.18)) center/66% 1px no-repeat;}
-.analog-stick-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;transform:translate(-50%,-50%);
-  border:2px solid rgba(255,230,163,.72);border-radius:50%;
-  background:
-    radial-gradient(circle at 36% 28%,rgba(255,245,214,.92) 0 7%,transparent 8%),
-    radial-gradient(circle at 38% 30%,rgba(231,199,123,.72),rgba(86,62,30,.95) 44%,rgba(18,15,24,.99) 100%);
-  box-shadow:0 4px 13px rgba(0,0,0,.54),inset 0 -4px 8px rgba(0,0,0,.5),inset 0 2px 4px rgba(255,230,163,.24);
-  transition:filter .12s,box-shadow .12s;}
-.analog-stick-knob::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;transform:translate(-50%,-50%);border-radius:50%;
-  background:rgba(255,230,163,.5);box-shadow:0 0 7px rgba(255,230,163,.45);}
-.analog-stick.active .analog-stick-base{border-color:rgba(255,230,163,.74);box-shadow:inset 0 2px 12px rgba(0,0,0,.56),0 0 0 4px rgba(231,199,123,.08),0 8px 28px rgba(0,0,0,.46);}
-.analog-stick.active .analog-stick-knob{filter:brightness(1.24);box-shadow:0 0 18px rgba(231,199,123,.52),0 4px 13px rgba(0,0,0,.55),inset 0 -4px 8px rgba(0,0,0,.44),inset 0 2px 4px rgba(255,230,163,.3);}
+.analog-stick-base::before,.analog-stick-base::after{content:"";position:absolute;background:rgba(231,199,123,.16);pointer-events:none;}
+.analog-stick-base::before{left:50%;top:12%;bottom:12%;width:1px;}
+.analog-stick-base::after{top:50%;left:12%;right:12%;height:1px;}
+.analog-stick-knob{
+  position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);
+  border:2px solid rgba(231,199,123,.7);border-radius:50%;
+  background:radial-gradient(circle at 38% 30%,rgba(231,199,123,.58),rgba(40,28,19,.88) 72%);
+  box-shadow:0 3px 10px rgba(0,0,0,.5);
+  transition:transform .18s cubic-bezier(.2,.9,.3,1),filter .12s,box-shadow .12s;
+}
+.analog-stick.active{opacity:.98;}
+.analog-stick.active .analog-stick-base{border-color:rgba(231,199,123,.72);box-shadow:inset 0 0 18px rgba(0,0,0,.32),0 0 0 3px rgba(231,199,123,.09),0 6px 24px rgba(0,0,0,.45);}
+.analog-stick.active .analog-stick-knob{filter:brightness(1.28);box-shadow:0 0 16px rgba(231,199,123,.55),0 3px 10px rgba(0,0,0,.5);transition:filter .12s,box-shadow .12s;}
 .touch-actions{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));display:flex;gap:12px;align-items:flex-end;pointer-events:auto;opacity:.82;}
 .touch-btn{width:62px;height:62px;border-radius:50%;font-family:var(--pixel);font-size:12px;cursor:pointer;
   background:radial-gradient(circle at 40% 30%,rgba(60,45,20,.85),rgba(12,18,32,.9));
@@ -643,9 +625,9 @@ button{font-family:inherit;color:inherit;}
   .hud-gold{font-size:17px;padding:6px 9px;}
   .icon-btn{width:32px;height:32px;font-size:16px;}
   #hud-party{width:184px;bottom:190px;}
-  .analog-zone{width:164px;height:164px;left:max(0px,calc(env(safe-area-inset-left) - 16px));bottom:max(2px,calc(env(safe-area-inset-bottom) - 16px));}
-  .analog-stick{width:124px;height:124px;}
-  .analog-stick-knob{width:48px;height:48px;}
+  .analog-zone{width:152px;height:152px;left:max(0px,calc(env(safe-area-inset-left) - 16px));bottom:max(2px,calc(env(safe-area-inset-bottom) - 16px));}
+  .analog-stick{width:112px;height:112px;}
+  .analog-stick-knob{width:42px;height:42px;}
   .party-card{padding:5px 7px 5px 5px;grid-template-columns:26px 1fr;gap:6px;}
   .party-card .pc-face{width:26px;height:26px;}
   .pc-hpnum{display:none;}
@@ -778,7 +760,6 @@ button{font-family:inherit;color:inherit;}
 @media (max-height:520px){
   #hud-party{display:none;}
   .dpad{transform:scale(.8);transform-origin:bottom left;}
-  .analog-zone{transform:scale(.88);transform-origin:bottom left;}
   .touch-actions{transform:scale(.85);transform-origin:bottom right;}
   #dialogue{bottom:8px;}
   .dlg-frame{min-height:92px;}
