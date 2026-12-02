@@ -1,0 +1,572 @@
+import * as THREE from 'three';
+import { envGroup } from './scene.js';
+import { MAT, makeMat, addBox, addCyl, addSphere, addMesh, HALO_MAT, mergeStaticByMaterial } from './mesh.js';
+import { menuBoardTex, artTexA, artTexB, floorTex, kitchenTex, signTex, canvasTexture } from './textures.js';
+import { rand, TABLE_SEATS } from './config.js';
+
+function buildFloor() {
+  const floor = addMesh(envGroup, new THREE.PlaneGeometry(24, 22), new THREE.MeshStandardMaterial({
+    map: floorTex, roughness: 0.78, metalness: 0.02
+  }), 0, 0, 1, 0, { rotX: -Math.PI / 2, cast: false });
+  floor.receiveShadow = true;
+
+  const kitchenFloor = addMesh(envGroup, new THREE.PlaneGeometry(24, 4.6), new THREE.MeshStandardMaterial({
+    map: kitchenTex, roughness: 0.72, metalness: 0.05
+  }), 0, 0.012, -7.7, 0, { rotX: -Math.PI / 2, cast: false });
+  kitchenFloor.receiveShadow = true;
+
+  // Threshold strip between kitchen and dining
+  addBox(envGroup, 24, 0.07, 0.22, MAT.metalDark, 0, 0.035, -5.2, 0, { cast: false });
+
+  // Baseboards
+  addBox(envGroup, 24, 0.18, 0.12, MAT.trim, 0, 0.09, -9.77, 0, { cast: false });
+  addBox(envGroup, 0.12, 0.18, 22, MAT.trim, -11.77, 0.09, 1, 0, { cast: false });
+  addBox(envGroup, 0.12, 0.18, 22, MAT.trim, 11.77, 0.09, 1, 0, { cast: false });
+}
+
+function buildWalls() {
+  // Back wall (full height) with wainscoting
+  addBox(envGroup, 24.4, 3.35, 0.4, MAT.wall, 0, 1.675, -9.95, 0, { cast: false });
+  addBox(envGroup, 24.2, 1.08, 0.1, MAT.woodDark, 0, 0.54, -9.72, 0, { cast: false });
+  for (let i = 0; i < 10; i++) {
+    addBox(envGroup, 1.75, 0.72, 0.04, MAT.trim, -10.6 + i * 2.35, 0.56, -9.66, 0, { cast: false });
+  }
+  addBox(envGroup, 24.2, 0.1, 0.16, MAT.trim, 0, 1.12, -9.7, 0, { cast: false });
+  addBox(envGroup, 24.2, 0.12, 0.14, MAT.trim, 0, 3.2, -9.7, 0, { cast: false });
+
+  // Left wall with windows
+  addBox(envGroup, 0.4, 3.35, 22.4, MAT.wallWarm, -11.95, 1.675, 1, 0, { cast: false });
+  addBox(envGroup, 0.1, 1.08, 22.2, MAT.woodDark, -11.72, 0.54, 1, 0, { cast: false });
+  addBox(envGroup, 0.16, 0.1, 22.2, MAT.trim, -11.7, 1.12, 1, 0, { cast: false });
+  addBox(envGroup, 0.14, 0.12, 22.2, MAT.trim, -11.7, 3.2, 1, 0, { cast: false });
+
+  [-2.2, 5.6].forEach((z) => {
+    const win = new THREE.Group();
+    win.position.set(-11.72, 1.95, z);
+    envGroup.add(win);
+    addBox(win, 0.05, 1.5, 2.5, MAT.window, 0, 0, 0, 0, { cast: false });
+    addBox(win, 0.1, 1.66, 0.14, MAT.trim, 0.04, 0, -1.32);
+    addBox(win, 0.1, 1.66, 0.14, MAT.trim, 0.04, 0, 1.32);
+    addBox(win, 0.1, 0.14, 2.78, MAT.trim, 0.04, 0.79, 0);
+    addBox(win, 0.1, 0.14, 2.78, MAT.trim, 0.04, -0.79, 0);
+    addBox(win, 0.08, 1.5, 0.08, MAT.trim, 0.05, 0, 0);
+    addBox(win, 0.08, 0.08, 2.5, MAT.trim, 0.05, 0, 0);
+    addBox(win, 0.16, 0.12, 2.9, MAT.woodDark, 0.14, -0.9, 0);
+    // Curtains
+    addBox(win, 0.12, 1.9, 0.38, MAT.fabric, 0.16, 0.05, -1.6, 0, { cast: false });
+    addBox(win, 0.12, 1.9, 0.38, MAT.fabric, 0.16, 0.05, 1.6, 0, { cast: false });
+  });
+
+  // Right side: low half-wall so the isometric view stays open
+  addBox(envGroup, 0.34, 1.15, 22.4, MAT.wallWarm, 11.92, 0.575, 1, 0, { cast: false });
+  addBox(envGroup, 0.52, 0.12, 22.6, MAT.woodDark, 11.9, 1.18, 1, 0, { cast: false });
+  for (let i = 0; i < 8; i++) {
+    addBox(envGroup, 0.4, 0.12, 0.5, MAT.woodDark, 11.88, 0.9, -8.4 + i * 2.7, 0, { cast: false });
+  }
+
+  // Front low wall + entrance opening
+  addBox(envGroup, 9.8, 0.72, 0.34, MAT.wallWarm, -7, 0.36, 11.95, 0, { cast: false });
+  addBox(envGroup, 9.8, 0.72, 0.34, MAT.wallWarm, 7, 0.36, 11.95, 0, { cast: false });
+  addBox(envGroup, 9.95, 0.12, 0.5, MAT.woodDark, -7, 0.77, 11.94, 0, { cast: false });
+  addBox(envGroup, 9.95, 0.12, 0.5, MAT.woodDark, 7, 0.77, 11.94, 0, { cast: false });
+
+  // Door frame
+  addBox(envGroup, 0.24, 2.9, 0.34, MAT.woodDark, -2.05, 1.45, 11.9);
+  addBox(envGroup, 0.24, 2.9, 0.34, MAT.woodDark, 2.05, 1.45, 11.9);
+  addBox(envGroup, 4.34, 0.28, 0.42, MAT.woodDark, 0, 2.86, 11.9);
+  addBox(envGroup, 4.34, 0.18, 0.5, MAT.trim, 0, 3.06, 11.9);
+  // Open glass doors
+  const doorL = new THREE.Group(); doorL.position.set(-2.0, 0, 11.85); doorL.rotation.y = -1.42; envGroup.add(doorL);
+  addBox(doorL, 1.9, 2.65, 0.07, MAT.wood, 0.95, 1.36, 0);
+  addBox(doorL, 1.52, 2.2, 0.04, MAT.glass, 0.95, 1.4, 0.06, 0, { cast: false });
+  addBox(doorL, 0.05, 0.5, 0.12, MAT.brass, 1.72, 1.15, 0.1);
+  const doorR = new THREE.Group(); doorR.position.set(2.0, 0, 11.85); doorR.rotation.y = 1.42; envGroup.add(doorR);
+  addBox(doorR, 1.9, 2.65, 0.07, MAT.wood, -0.95, 1.36, 0);
+  addBox(doorR, 1.52, 2.2, 0.04, MAT.glass, -0.95, 1.4, 0.06, 0, { cast: false });
+  addBox(doorR, 0.05, 0.5, 0.12, MAT.brass, -1.72, 1.15, 0.1);
+
+  // Doormat
+  const matTex = canvasTexture(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#6e4b32'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,240,210,.35)'; ctx.lineWidth = 4; ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.fillStyle = 'rgba(255,240,210,.55)'; ctx.font = 'bold 25px Georgia'; ctx.textAlign = 'center';
+    ctx.fillText('BEM-VINDO', w / 2, h / 2 + 9);
+  });
+  addMesh(envGroup, new THREE.PlaneGeometry(2.8, 1.4), new THREE.MeshStandardMaterial({ map: matTex, roughness: 1 }), 0, 0.018, 10.9, 0, { rotX: -Math.PI / 2, cast: false });
+
+  // Illuminated house sign between the two side windows.
+  const sign = new THREE.Group();
+  sign.position.set(-11.66, 2.42, 1.7);
+  sign.rotation.y = Math.PI / 2;
+  envGroup.add(sign);
+  addBox(sign, 5.45, 1.5, 0.12, MAT.woodDark, 0, 0, -0.03, 0, { cast: false });
+  addBox(sign, 5.15, 1.2, 0.06, MAT.brass, 0, 0, 0.03, 0, { cast: false });
+  const signMat = new THREE.MeshStandardMaterial({
+    map: signTex,
+    emissive: '#ffbf72',
+    emissiveMap: signTex,
+    emissiveIntensity: 0.72,
+    roughness: 0.62,
+    metalness: 0.05,
+    envMapIntensity: 0.3
+  });
+  addMesh(sign, new THREE.PlaneGeometry(4.95, 1.02), signMat, 0, 0, 0.07, 0, { cast: false });
+
+  // Warm sconces break up the long wall and echo the pendant lights.
+  addSconce(envGroup, -11.58, 2.55, -4.7, Math.PI / 2);
+  addSconce(envGroup, -11.58, 2.55, 7.9, Math.PI / 2);
+
+  // Herbs and lanterns along the open half-wall.
+  for (const z of [-7.2, -2.4, 2.4, 7.2]) addPlantMesh(envGroup, 11.72, z, 0.42, 1.24);
+  for (const z of [-9.2, 9.2]) {
+    const lantern = new THREE.Group();
+    lantern.position.set(11.74, 1.24, z);
+    envGroup.add(lantern);
+    addBox(lantern, 0.28, 0.05, 0.28, MAT.brass, 0, 0.02, 0, 0, { cast: false });
+    addBox(lantern, 0.24, 0.34, 0.24, MAT.glass, 0, 0.22, 0, 0, { cast: false });
+    addBox(lantern, 0.3, 0.05, 0.3, MAT.brass, 0, 0.41, 0, 0, { cast: false });
+    addSphere(lantern, 0.075, MAT.glowWarm, 0, 0.2, 0, 7, { cast: false });
+    addBox(lantern, 0.05, 0.08, 0.05, MAT.brass, 0, 0.47, 0, 0, { cast: false });
+  }
+
+  // Potted plants flanking the entrance
+  [[-3.3, 11.2], [3.3, 11.2]].forEach(([x, z]) => addPlantMesh(envGroup, x, z, 1.15));
+}
+
+function addSconce(parent, x, y, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  parent.add(g);
+  addBox(g, 0.18, 0.3, 0.1, MAT.brass, 0, -0.04, 0.02, 0, { cast: false });
+  const arm = addCyl(g, 0.026, 0.026, 0.4, 6, MAT.brass, 0, 0.1, 0.18, { cast: false });
+  arm.rotation.x = Math.PI / 2;
+  const shade = addCyl(g, 0.12, 0.17, 0.19, 10, makeMat('#f0c78a', {
+    emissive: '#ffb45e', emissiveIntensity: 0.9, roughness: 0.55, side: THREE.DoubleSide
+  }), 0, 0.19, 0.34, { cast: false });
+  shade.receiveShadow = false;
+  const halo = new THREE.Sprite(HALO_MAT);
+  halo.position.set(0, 0.21, 0.36);
+  halo.scale.set(0.72, 0.72, 1);
+  g.add(halo);
+  return g;
+}
+
+/* ============================================================
+   PLANTS / PENDANTS / COUNTER / KITCHEN DRESSING
+   ============================================================ */
+function addPlantMesh(parent, x, z, scale = 1, y = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+  parent.add(g);
+  addCyl(g, 0.34, 0.26, 0.48, 10, MAT.terracotta, 0, 0.24, 0);
+  addCyl(g, 0.31, 0.31, 0.04, 10, MAT.soil, 0, 0.48, 0);
+  const leaves = [
+    [0, 0.9, 0, 0.34], [0.28, 0.78, 0.1, 0.27], [-0.26, 0.8, 0.14, 0.26],
+    [0.08, 0.72, -0.28, 0.25], [-0.1, 1.12, 0.05, 0.23], [0.22, 1.05, -0.18, 0.2]
+  ];
+  leaves.forEach(([lx, ly, lz, r], i) => {
+    const leaf = addSphere(g, r, i % 3 === 0 ? MAT.leaf3 : (i % 2 ? MAT.leaf2 : MAT.leaf1), lx, ly, lz, 7);
+    leaf.scale.set(1.15, 0.82, 1.15);
+  });
+  addCyl(g, 0.025, 0.025, 0.55, 5, MAT.leaf3, 0, 0.74, 0);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function addPendant(parent, x, z, color = '#ffd9a0', lit = true) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  parent.add(g);
+  addCyl(g, 0.018, 0.018, 0.95, 5, MAT.metalDark, 0, 2.9, 0);
+  addCyl(g, 0.06, 0.06, 0.08, 8, MAT.brass, 0, 3.36, 0);
+  const shade = addCyl(g, 0.12, 0.44, 0.42, 14, makeMat('#c9854f', { roughness: 0.65, side: THREE.DoubleSide }), 0, 2.36, 0);
+  shade.castShadow = false;
+  addCyl(g, 0.43, 0.43, 0.035, 14, MAT.brass, 0, 2.15, 0);
+  const bulb = addSphere(g, 0.13, lit ? MAT.glowWarm : makeMat('#d8cfc0'), 0, 2.17, 0, 8, { cast: false });
+  bulb.receiveShadow = false;
+  const halo = new THREE.Sprite(HALO_MAT);
+  halo.position.set(0, 2.17, 0); halo.scale.set(1.4, 1.4, 1);
+  g.add(halo);
+  return g;
+}
+
+function buildCounter() {
+  const g = new THREE.Group();
+  envGroup.add(g);
+  const z = -5.75;
+  addBox(g, 10.6, 0.94, 1.2, MAT.woodDark, 0, 0.47, z);
+  addBox(g, 10.9, 0.12, 1.45, MAT.marble, 0, 0.99, z);
+  addBox(g, 10.6, 0.06, 1.28, MAT.wood, 0, 0.06, z, 0, { cast: false });
+  for (let i = 0; i < 18; i++) {
+    addBox(g, 0.32, 0.78, 0.05, MAT.trim, -4.9 + i * 0.58, 0.47, z + 0.63, 0, { cast: false });
+  }
+  addBox(g, 10.7, 0.07, 0.08, MAT.brass, 0, 0.18, z + 0.68, 0, { cast: false });
+  addCyl(g, 0.035, 0.035, 10.6, 6, MAT.brass, 0, 0.14, z + 0.78, { cast: false }).rotation.z = Math.PI / 2;
+  // Back prep shelf on the kitchen side
+  addBox(g, 10.4, 0.07, 0.55, MAT.steelTop, 0, 1.35, z - 0.55);
+  addBox(g, 10.4, 0.5, 0.05, MAT.steelTop, 0, 1.6, z - 0.82);
+  // Cash register
+  const reg = new THREE.Group(); reg.position.set(3.3, 1.05, z); g.add(reg);
+  addBox(reg, 0.72, 0.34, 0.5, MAT.black, 0, 0.17, 0);
+  addBox(reg, 0.58, 0.22, 0.36, makeMat('#3b4b46', { roughness: 0.5 }), 0, 0.45, -0.02);
+  addBox(reg, 0.4, 0.13, 0.02, makeMat('#9ad7b0', { emissive: '#4e8f68', emissiveIntensity: 0.35 }), 0, 0.5, 0.17);
+  addBox(reg, 0.72, 0.06, 0.5, MAT.brass, 0, 0.36, 0);
+  for (let i = 0; i < 4; i++) addBox(reg, 0.1, 0.035, 0.08, MAT.cream, -0.24 + i * 0.16, 0.4, 0.22);
+  // Bell
+  const bell = new THREE.Group(); bell.position.set(1.55, 1.07, z + 0.1); g.add(bell);
+  addCyl(bell, 0.15, 0.18, 0.11, 12, MAT.brass, 0, 0.05, 0);
+  addSphere(bell, 0.11, MAT.brass, 0, 0.15, 0, 10);
+  addCyl(bell, 0.02, 0.02, 0.09, 5, MAT.brass, 0, 0.25, 0);
+  // Stack of plates and a little flower vase
+  for (let i = 0; i < 4; i++) addCyl(g, 0.27, 0.27, 0.035, 16, MAT.plate, -1.9, 1.08 + i * 0.04, z + 0.05);
+  addCyl(g, 0.09, 0.07, 0.24, 8, MAT.terracotta, -3.3, 1.16, z + 0.05);
+  addCyl(g, 0.012, 0.012, 0.4, 5, MAT.leaf3, -3.3, 1.45, z + 0.05);
+  addSphere(g, 0.09, makeMat('#e8a5a0'), -3.3, 1.66, z + 0.05, 7);
+  // Menu board above the counter on the back wall
+  const boardMat = new THREE.MeshStandardMaterial({ map: menuBoardTex, roughness: 0.8 });
+  addBox(g, 3.5, 2.65, 0.1, MAT.woodDark, -5.5, 2.15, -9.66);
+  addMesh(g, new THREE.PlaneGeometry(3.25, 2.42), boardMat, -5.5, 2.15, -9.59, 0, { cast: false });
+  // Wall clock
+  const clock = new THREE.Group(); clock.position.set(7.9, 2.35, -9.68); g.add(clock);
+  addCyl(clock, 0.52, 0.52, 0.09, 20, MAT.woodDark, 0, 0, 0).rotation.x = Math.PI / 2;
+  addCyl(clock, 0.44, 0.44, 0.1, 20, MAT.cream, 0, 0, 0.03).rotation.x = Math.PI / 2;
+  addBox(clock, 0.035, 0.3, 0.03, MAT.black, 0, 0.12, 0.1);
+  addBox(clock, 0.22, 0.035, 0.03, MAT.black, 0.09, 0, 0.1);
+  addCyl(clock, 0.04, 0.04, 0.05, 8, MAT.brass, 0, 0, 0.12).rotation.x = Math.PI / 2;
+  // Framed art on the back wall
+  const artMatA = new THREE.MeshStandardMaterial({ map: artTexA, roughness: 0.85 });
+  const artMatB = new THREE.MeshStandardMaterial({ map: artTexB, roughness: 0.85 });
+  addBox(g, 1.6, 1.95, 0.08, MAT.woodDark, 9.4, 2.2, -9.7);
+  addMesh(g, new THREE.PlaneGeometry(1.4, 1.75), artMatA, 9.4, 2.2, -9.64, 0, { cast: false });
+  addBox(g, 1.9, 1.5, 0.08, MAT.woodDark, -9.8, 2.25, -9.7);
+  addMesh(g, new THREE.PlaneGeometry(1.7, 1.3), artMatB, -9.8, 2.25, -9.64, 0, { cast: false });
+  return g;
+}
+
+function buildKitchenDressing() {
+  const g = new THREE.Group();
+  envGroup.add(g);
+  // Fridge
+  const fridge = new THREE.Group(); fridge.position.set(-10.85, 0, -8.55); g.add(fridge);
+  addBox(fridge, 1.5, 2.1, 1.15, MAT.metal, 0, 1.05, 0);
+  addBox(fridge, 1.54, 0.06, 1.19, MAT.metalDark, 0, 1.22, 0);
+  addBox(fridge, 0.06, 0.42, 0.06, MAT.metalDark, 0.6, 1.6, 0.61);
+  addBox(fridge, 0.06, 0.55, 0.06, MAT.metalDark, 0.6, 0.72, 0.61);
+  addBox(fridge, 0.24, 0.16, 0.02, MAT.cream, -0.3, 1.62, 0.585, 0, { cast: false });
+  // Stainless prep table on the right
+  const prep = new THREE.Group(); prep.position.set(10.55, 0, -8.5); g.add(prep);
+  addBox(prep, 1.5, 0.08, 1.25, MAT.steelTop, 0, 0.92, 0);
+  addBox(prep, 1.4, 0.78, 1.15, MAT.metalDark, 0, 0.46, 0);
+  for (const sx of [-0.6, 0.6]) for (const sz of [-0.48, 0.48]) addCyl(prep, 0.045, 0.045, 0.78, 6, MAT.metalDark, sx, 0.39, sz);
+  addBox(prep, 0.62, 0.06, 0.44, MAT.woodLight, 0.05, 0.99, 0.08);
+  addCyl(prep, 0.16, 0.12, 0.09, 10, MAT.metal, -0.35, 1.0, -0.22);
+  // Hanging pots and pans on the back wall
+  for (let i = 0; i < 4; i++) {
+    const px = -6.8 + i * 1.15;
+    addCyl(g, 0.025, 0.025, 0.6, 5, MAT.metalDark, px, 2.75, -9.72);
+    const pan = addCyl(g, 0.26, 0.26, 0.06, 12, MAT.metalDark, px, 2.25, -9.62);
+    pan.rotation.x = Math.PI / 2;
+    addCyl(g, 0.02, 0.02, 0.48, 5, MAT.metalDark, px, 2.25, -9.4).rotation.z = Math.PI / 2;
+  }
+  // Shelf with jars
+  addBox(g, 5.2, 0.08, 0.62, MAT.wood, -3.8, 2.05, -9.7);
+  addBox(g, 5.2, 0.08, 0.62, MAT.wood, -3.8, 2.68, -9.7);
+  for (let i = 0; i < 9; i++) {
+    const h = 0.24 + (i % 3) * 0.08;
+    addCyl(g, 0.1, 0.1, h, 8, i % 2 ? MAT.cream : makeMat('#b7c9a8'), -6 + i * 0.55, 2.1 + h / 2, -9.55);
+    addCyl(g, 0.11, 0.11, 0.04, 8, MAT.woodDark, -6 + i * 0.55, 2.11 + h, -9.55);
+  }
+  for (let i = 0; i < 5; i++) addCyl(g, 0.13, 0.13, 0.3, 8, MAT.terracotta, -5.8 + i * 0.8, 2.85, -9.55);
+  // Pendant lamps over dining and counter
+  addPendant(envGroup, -6.4, 4.3);
+  addPendant(envGroup, 6.4, 4.3);
+  addPendant(envGroup, 0, 8.8);
+  addPendant(envGroup, 0, -5.75, '#ffe0b3');
+  // Cozy rug under the entrance
+  const rugTex = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#9e5f4c'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,235,205,.35)'; ctx.lineWidth = 7;
+    ctx.strokeRect(15, 15, w - 30, h - 30);
+    ctx.strokeStyle = 'rgba(255,235,205,.18)'; ctx.lineWidth = 3;
+    ctx.strokeRect(30, 30, w - 60, h - 60);
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,220,180,.16)' : 'rgba(40,20,15,.10)';
+      ctx.beginPath(); ctx.arc(w / 2, h / 2, 20 + i * 9, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+  const rug = addMesh(envGroup, new THREE.PlaneGeometry(7, 4.5), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 }), 0, 0.02, 9.4, 0, { rotX: -Math.PI / 2, cast: false });
+  rug.receiveShadow = true;
+  // A couple of bar stools by the counter's customer side
+  for (const x of [-3.8, -1.2, 1.4, 4.0]) {
+    const stool = new THREE.Group(); stool.position.set(x, 0, -4.6); envGroup.add(stool);
+    addCyl(stool, 0.3, 0.3, 0.08, 12, MAT.wood, 0, 0.7, 0);
+    addCyl(stool, 0.28, 0.28, 0.05, 12, MAT.seat, 0, 0.75, 0);
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * Math.PI * 2;
+      addCyl(stool, 0.03, 0.03, 0.7, 5, MAT.metalDark, Math.cos(a) * 0.2, 0.35, Math.sin(a) * 0.2);
+    }
+  }
+}
+
+/* ============================================================
+   FURNITURE MODELS
+   ============================================================ */
+function makeChairMesh() {
+  const g = new THREE.Group();
+  addBox(g, 0.58, 0.09, 0.58, MAT.wood, 0, 0.47, 0);
+  addBox(g, 0.5, 0.08, 0.5, MAT.seat, 0, 0.53, 0);
+  addBox(g, 0.58, 0.62, 0.08, MAT.wood, 0, 0.8, -0.26);
+  addBox(g, 0.44, 0.42, 0.05, MAT.seat, 0, 0.8, -0.21);
+  for (const sx of [-0.23, 0.23]) for (const sz of [-0.23, 0.23]) {
+    addBox(g, 0.07, 0.45, 0.07, MAT.woodDark, sx, 0.225, sz);
+  }
+  return g;
+}
+
+function makeTableMesh() {
+  const g = new THREE.Group();
+  addBox(g, 1.78, 0.11, 1.78, MAT.wood, 0, 0.78, 0);
+  addBox(g, 1.88, 0.045, 1.88, MAT.woodDark, 0, 0.71, 0);
+  for (const sx of [-0.68, 0.68]) for (const sz of [-0.68, 0.68]) {
+    addBox(g, 0.1, 0.72, 0.1, MAT.woodDark, sx, 0.36, sz);
+  }
+  addBox(g, 0.34, 0.02, 1.55, MAT.cream, 0, 0.84, 0, 0, { cast: false });
+  addCyl(g, 0.07, 0.09, 0.2, 8, MAT.terracotta, 0, 0.9, 0);
+  addCyl(g, 0.012, 0.012, 0.35, 5, MAT.leaf3, 0, 1.08, 0);
+  addSphere(g, 0.07, makeMat('#e9b3a5'), 0, 1.27, 0, 6);
+  addCyl(g, 0.035, 0.035, 0.16, 8, MAT.cream, 0.42, 0.9, 0.42);
+  addSphere(g, 0.035, MAT.glowWarm, 0.42, 1.0, 0.42, 6, { cast: false });
+  const seats = TABLE_SEATS.map((s) => ({ ...s }));
+  seats.forEach((s) => {
+    const chair = makeChairMesh();
+    chair.position.set(s.x, 0, s.z);
+    chair.rotation.y = s.rot;
+    g.add(chair);
+  });
+  g.userData.seats = seats;
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeStoveMesh() {
+  const g = new THREE.Group();
+  addBox(g, 1.9, 0.9, 1.25, MAT.metalDark, 0, 0.45, 0);
+  addBox(g, 1.98, 0.09, 1.33, MAT.black, 0, 0.94, 0);
+  addBox(g, 1.92, 0.06, 1.27, MAT.steelTop, 0, 1.0, 0);
+  addBox(g, 1.9, 0.55, 0.08, MAT.metal, 0, 1.36, -0.59);
+  addBox(g, 1.98, 0.1, 0.7, MAT.metal, 0, 2.2, -0.5);
+  addCyl(g, 0.28, 0.34, 0.55, 6, MAT.metal, 0, 2.52, -0.5);
+  // Oven door
+  addBox(g, 1.55, 0.5, 0.05, makeMat('#333a38', { roughness: 0.4, metalness: 0.35 }), 0, 0.52, 0.63);
+  addBox(g, 1.25, 0.32, 0.02, MAT.black, 0, 0.52, 0.66, 0, { cast: false });
+  addBox(g, 1.2, 0.05, 0.06, MAT.steelTop, 0, 0.8, 0.67);
+  // Knobs
+  for (let i = 0; i < 5; i++) {
+    addCyl(g, 0.055, 0.055, 0.05, 8, MAT.brass, -0.72 + i * 0.36, 0.86, 0.65).rotation.x = Math.PI / 2;
+  }
+  // Burners
+  for (const bx of [-0.55, 0.55]) for (const bz of [-0.3, 0.3]) {
+    addCyl(g, 0.22, 0.22, 0.025, 16, MAT.black, bx, 1.05, bz);
+    const ring = addMesh(g, new THREE.TorusGeometry(0.18, 0.02, 5, 16), MAT.brass, bx, 1.07, bz, 0, { rotX: Math.PI / 2, cast: false });
+    ring.receiveShadow = false;
+  }
+  // Pot with steam-ready lid
+  addCyl(g, 0.27, 0.24, 0.25, 12, MAT.metal, 0.55, 1.18, 0.3);
+  addCyl(g, 0.28, 0.28, 0.035, 12, MAT.metalDark, 0.55, 1.32, 0.3);
+  addCyl(g, 0.04, 0.04, 0.08, 6, MAT.black, 0.55, 1.37, 0.3);
+  // Hanging utensils
+  addBox(g, 0.03, 0.6, 0.03, MAT.metalDark, -0.86, 1.72, -0.64);
+  addBox(g, 0.03, 0.6, 0.03, MAT.metalDark, 0.86, 1.72, -0.64);
+  addBox(g, 1.75, 0.03, 0.03, MAT.metalDark, 0, 2.0, -0.64);
+  g.userData.readyAnchor = new THREE.Vector3(0, 1.1, 0.12);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+/* ---------------- MACHINE MODELS ---------------- */
+// Each machine has its own silhouette so the kitchen reads at a glance.
+function makeGrillMesh() {
+  const g = new THREE.Group();
+  const copper = makeMat('#b4714d', { roughness: 0.5, metalness: 0.35 });
+  addBox(g, 1.86, 0.84, 1.24, MAT.steelTop, 0, 0.42, 0);
+  addBox(g, 1.94, 0.12, 1.32, MAT.metalDark, 0, 0.9, 0);
+  addBox(g, 1.78, 0.07, 1.14, MAT.black, 0, 0.98, 0.04);
+  // Griddle bars and a pair of burgers already sizzling.
+  for (let i = 0; i < 4; i++) addBox(g, 1.68, 0.025, 0.045, MAT.steelTop, 0, 1.02, -0.38 + i * 0.26);
+  for (const bx of [-0.42, 0.28]) {
+    addCyl(g, 0.17, 0.17, 0.05, 12, makeMat('#6b4630'), bx, 1.06, 0.16);
+    addBox(g, 0.3, 0.015, 0.3, makeMat('#d9a45c'), bx, 1.05, 0.16);
+  }
+  addBox(g, 0.05, 0.02, 0.42, MAT.steelTop, 0.72, 1.05, -0.2);
+  addCyl(g, 0.05, 0.05, 0.02, 8, MAT.brass, 0.72, 1.05, -0.44);
+  // Back splash + extraction hood.
+  addBox(g, 1.9, 0.72, 0.08, MAT.metal, 0, 1.32, -0.58);
+  addBox(g, 1.98, 0.16, 0.86, copper, 0, 2.16, -0.4);
+  addBox(g, 2.02, 0.05, 0.92, MAT.metalDark, 0, 2.06, -0.4);
+  addCyl(g, 0.22, 0.28, 0.34, 8, copper, 0, 2.4, -0.5);
+  for (let i = 0; i < 4; i++) addCyl(g, 0.055, 0.055, 0.05, 8, MAT.brass, -0.57 + i * 0.38, 0.86, 0.64).rotation.x = Math.PI / 2;
+  g.userData.readyAnchor = new THREE.Vector3(0, 1.1, 0.3);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeOvenMesh() {
+  const g = new THREE.Group();
+  const brick = makeMat('#b5674a', { roughness: 0.96 });
+  const brickDark = makeMat('#8f4c36', { roughness: 0.98 });
+  addBox(g, 1.9, 0.72, 1.3, brickDark, 0, 0.36, 0);
+  addBox(g, 2.02, 0.1, 1.4, MAT.metalDark, 0, 0.76, 0);
+  const dome = addSphere(g, 0.86, brick, 0, 0.9, -0.04, 12);
+  dome.scale.set(1.05, 0.95, 0.9);
+  addBox(g, 1.0, 0.52, 0.14, MAT.black, 0, 0.5, 0.62);
+  addBox(g, 1.16, 0.09, 0.2, brick, 0, 0.28, 0.62);
+  addCyl(g, 0.17, 0.2, 0.9, 8, brickDark, 0.5, 1.74, -0.42);
+  addCyl(g, 0.22, 0.22, 0.1, 8, MAT.metalDark, 0.5, 2.2, -0.42);
+  for (let i = 0; i < 3; i++) {
+    const log = addCyl(g, 0.07, 0.07, 0.72, 6, MAT.woodDark, -0.86, 0.86 + i * 0.13, 0.42);
+    log.rotation.z = Math.PI / 2;
+  }
+  // Serving shelf at the oven mouth, where finished plates wait.
+  addBox(g, 0.56, 0.06, 0.3, MAT.woodDark, 0, 0.82, 0.88);
+  g.userData.readyAnchor = new THREE.Vector3(0, 0.88, 0.9);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makePrepMesh() {
+  const g = new THREE.Group();
+  addBox(g, 1.85, 0.9, 1.15, MAT.metalDark, 0, 0.45, 0);
+  addBox(g, 1.98, 0.12, 1.26, MAT.steelTop, 0, 0.96, 0);
+  addBox(g, 1.6, 0.06, 0.9, MAT.metal, 0, 0.3, 0);
+  addBox(g, 0.82, 0.06, 0.56, MAT.woodLight, -0.36, 1.05, 0.12);
+  addCyl(g, 0.26, 0.18, 0.18, 12, MAT.cream, 0.4, 1.09, -0.12);
+  for (let i = 0; i < 5; i++) {
+    addSphere(g, 0.07, i % 2 ? MAT.leaf2 : MAT.leaf1, 0.4 + rand(-0.12, 0.12), 1.18, -0.12 + rand(-0.12, 0.12), 5);
+  }
+  for (let i = 0; i < 2; i++) {
+    addSphere(g, 0.05, makeMat('#c4432f'), 0.3 + i * 0.18, 1.14, 0.12, 5).scale.set(1, 0.75, 1);
+  }
+  addBox(g, 0.05, 0.02, 0.28, MAT.metal, -0.52, 1.09, 0.12);
+  addBox(g, 0.1, 0.02, 0.06, MAT.woodDark, -0.52, 1.09, 0.28);
+  g.userData.readyAnchor = new THREE.Vector3(0, 1.04, 0.36);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeCoffeeMesh() {
+  const g = new THREE.Group();
+  const copper = makeMat('#a9663f', { roughness: 0.5, metalness: 0.3 });
+  addBox(g, 1.55, 0.86, 0.9, copper, 0, 0.43, 0);
+  addBox(g, 1.66, 0.09, 1.0, MAT.woodDark, 0, 0.9, 0);
+  addBox(g, 0.92, 0.6, 0.55, MAT.metal, -0.26, 1.24, -0.06);
+  addBox(g, 0.5, 0.38, 0.03, MAT.cream, -0.26, 1.26, 0.225);
+  addBox(g, 0.98, 0.1, 0.6, MAT.metalDark, -0.26, 1.57, -0.06);
+  addCyl(g, 0.07, 0.07, 0.14, 8, MAT.brass, -0.48, 0.99, 0.22);
+  addCyl(g, 0.07, 0.07, 0.14, 8, MAT.brass, -0.05, 0.99, 0.22);
+  addCyl(g, 0.08, 0.06, 0.1, 8, MAT.cream, 0.4, 0.98, 0.2);
+  addCyl(g, 0.08, 0.06, 0.1, 8, MAT.cream, 0.4, 0.98, -0.14);
+  addCyl(g, 0.18, 0.2, 0.4, 10, MAT.metalDark, 0.55, 1.1, -0.2);
+  addCyl(g, 0.1, 0.12, 0.18, 8, makeMat('#6b4a32'), 0.55, 1.38, -0.2);
+  addCyl(g, 0.03, 0.03, 0.34, 6, MAT.brass, 0.58, 1.34, 0.08).rotation.z = -0.25;
+  g.userData.readyAnchor = new THREE.Vector3(0, 1.0, 0.4);
+  g.userData.front = new THREE.Vector3(0, 0, 1.25);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeStationMesh(type) {
+  if (type === 'oven') return makeOvenMesh();
+  if (type === 'prep') return makePrepMesh();
+  if (type === 'coffee') return makeCoffeeMesh();
+  return makeGrillMesh();
+}
+
+function makeLampMesh() {
+  const g = new THREE.Group();
+  addCyl(g, 0.34, 0.42, 0.08, 12, MAT.metalDark, 0, 0.04, 0);
+  addCyl(g, 0.035, 0.035, 2.0, 8, MAT.brass, 0, 1.04, 0);
+  addCyl(g, 0.1, 0.1, 0.06, 10, MAT.brass, 0, 1.92, 0);
+  addCyl(g, 0.24, 0.5, 0.55, 14, makeMat('#d9b77d', { roughness: 0.85, side: THREE.DoubleSide }), 0, 2.2, 0);
+  addCyl(g, 0.5, 0.5, 0.035, 14, MAT.brass, 0, 1.94, 0);
+  addSphere(g, 0.12, MAT.glowWarm, 0, 2.02, 0, 8, { cast: false });
+  const halo = new THREE.Sprite(HALO_MAT);
+  halo.position.set(0, 2.05, 0); halo.scale.set(1.7, 1.7, 1);
+  g.add(halo);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+/* ============================================================
+   DISH MODELS
+   ============================================================ */
+function makePlateMesh(dirty = false) {
+  const g = new THREE.Group();
+  const plateMat = dirty ? makeMat('#d8cebd', { roughness: 0.7 }) : MAT.plate;
+  addCyl(g, 0.33, 0.29, 0.035, 18, plateMat, 0, 0.02, 0);
+  addCyl(g, 0.27, 0.27, 0.02, 18, dirty ? makeMat('#b9a98f') : makeMat('#fffaf0'), 0, 0.042, 0);
+  if (dirty) {
+    addSphere(g, 0.09, makeMat('#8d5a3a'), 0.07, 0.06, 0.05, 6).scale.set(1.2, 0.35, 1);
+    addBox(g, 0.12, 0.02, 0.05, makeMat('#6f7f45'), -0.08, 0.06, -0.04, 0.4, { cast: false });
+    addBox(g, 0.04, 0.02, 0.16, MAT.metal, 0.02, 0.06, 0.02, 0.8, { cast: false });
+  }
+  return g;
+}
+
+function makeDish(dishId) {
+  const g = new THREE.Group();
+  g.add(makePlateMesh(false));
+  if (dishId === 'burger') {
+    addCyl(g, 0.21, 0.22, 0.09, 12, makeMat('#d89a4b'), 0, 0.1, 0);
+    addCyl(g, 0.22, 0.22, 0.05, 12, makeMat('#5e3b24'), 0, 0.17, 0);
+    addBox(g, 0.34, 0.025, 0.3, makeMat('#f2c14e'), 0.01, 0.21, 0, 0.35, { cast: false });
+    addBox(g, 0.3, 0.05, 0.3, makeMat('#5d8a44'), 0, 0.24, 0, 0.15, { cast: false });
+    addCyl(g, 0.2, 0.23, 0.05, 12, makeMat('#c98038'), 0, 0.28, 0);
+    addSphere(g, 0.22, makeMat('#dda057'), 0, 0.33, 0, 12).scale.set(1, 0.45, 1);
+    for (let i = 0; i < 5; i++) addSphere(g, 0.012, MAT.cream, rand(-0.12, 0.12), 0.38, rand(-0.1, 0.1), 5, { cast: false });
+  } else if (dishId === 'pizza') {
+    addCyl(g, 0.29, 0.3, 0.05, 18, makeMat('#d7a65c'), 0, 0.09, 0);
+    addCyl(g, 0.25, 0.26, 0.02, 18, makeMat('#b9412f'), 0, 0.13, 0);
+    addCyl(g, 0.24, 0.24, 0.02, 18, makeMat('#e8c45d'), 0, 0.145, 0);
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2;
+      addCyl(g, 0.035, 0.035, 0.015, 8, makeMat('#a83228'), Math.cos(a) * 0.13, 0.165, Math.sin(a) * 0.13);
+    }
+    for (let i = 0; i < 4; i++) addSphere(g, 0.02, MAT.leaf2, rand(-0.16, 0.16), 0.17, rand(-0.16, 0.16), 5, { cast: false });
+  } else if (dishId === 'salad') {
+    addCyl(g, 0.3, 0.18, 0.16, 16, makeMat('#e6d9bf'), 0, 0.1, 0);
+    addCyl(g, 0.27, 0.27, 0.03, 16, makeMat('#6d8b47'), 0, 0.18, 0);
+    for (let i = 0; i < 9; i++) {
+      const leaf = addSphere(g, rand(0.05, 0.1), i % 3 ? MAT.leaf2 : MAT.leaf3, rand(-0.17, 0.17), rand(0.2, 0.29), rand(-0.17, 0.17), 6);
+      leaf.scale.set(1.4, 0.55, 1.1);
+    }
+    addSphere(g, 0.04, makeMat('#d64c3e'), 0.08, 0.28, 0.04, 6);
+    addSphere(g, 0.035, makeMat('#f0c75e'), -0.08, 0.28, -0.03, 6);
+  } else if (dishId === 'cake') {
+    addCyl(g, 0.22, 0.24, 0.18, 12, makeMat('#c9854f'), 0, 0.13, 0);
+    addCyl(g, 0.225, 0.225, 0.04, 12, makeMat('#f0b0a0'), 0, 0.23, 0);
+    addSphere(g, 0.055, makeMat('#b53b34'), 0, 0.28, 0, 7);
+    addBox(g, 0.02, 0.08, 0.02, MAT.leaf3, 0, 0.32, 0, 0, { cast: false });
+    addSphere(g, 0.03, MAT.leaf2, 0.03, 0.33, 0, 5, { cast: false });
+  } else {
+    addCyl(g, 0.2, 0.17, 0.2, 14, MAT.cream, 0, 0.15, 0);
+    addCyl(g, 0.18, 0.18, 0.02, 14, makeMat('#5a3521'), 0, 0.25, 0);
+    const handle = addMesh(g, new THREE.TorusGeometry(0.09, 0.025, 6, 12, Math.PI * 1.3), MAT.cream, 0.22, 0.17, 0, 0, { rotZ: -Math.PI / 2 });
+    handle.castShadow = false;
+    addCyl(g, 0.34, 0.34, 0.025, 16, MAT.plate, 0, 0.03, 0);
+    addCyl(g, 0.26, 0.3, 0.02, 16, MAT.plate, 0, 0.05, 0);
+  }
+  return g;
+}
+
+
+export {
+  addPlantMesh, addPendant, buildCounter, buildKitchenDressing, buildFloor, buildWalls,
+  makeChairMesh, makeTableMesh, makeStoveMesh, makeStationMesh, makeLampMesh,
+  makePlateMesh, makeDish
+};
