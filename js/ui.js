@@ -70,16 +70,80 @@ class UI {
     this.hudGold = $('#hud-gold');
 
     // touch controls
-    document.querySelectorAll('.dpad-btn').forEach((btn) => {
-      const dir = btn.dataset.dir;
-      const down = (e) => { e.preventDefault(); audio.unlock(); Input.touchDown(dir); };
-      const up = (e) => { e.preventDefault(); Input.touchUp(dir); };
-      btn.addEventListener('pointerdown', down);
-      btn.addEventListener('pointerup', up);
-      btn.addEventListener('pointercancel', up);
-      btn.addEventListener('pointerleave', up);
-      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    const SECTOR = Math.PI / 4;
+    const SECTOR_DIRS = [
+      ['right'], ['right', 'down'], ['down'], ['left', 'down'],
+      ['left'], ['left', 'up'], ['up'], ['right', 'up'],
+    ];
+
+    // The D-pad is one touch surface rather than four isolated buttons, so a
+    // thumb can slide from one arm to another without lifting. It also gives
+    // us real diagonals when the touch lands between two arms.
+    const dpad = $('#dpad');
+    let dpadPointer = null;
+    let dpadDirs = new Set();
+    let dpadSector = null;
+
+    const setDpadDirs = (next) => {
+      for (const dir of dpadDirs) if (!next.has(dir)) Input.touchUp(dir);
+      for (const dir of next) if (!dpadDirs.has(dir)) Input.touchDown(dir);
+      dpadDirs = next;
+      dpad?.classList.toggle('active', next.size > 0);
+      dpad?.querySelectorAll('.dpad-btn').forEach((btn) => {
+        btn.classList.toggle('pressed', next.has(btn.dataset.dir));
+      });
+    };
+
+    const readDpad = (e) => {
+      const rect = dpad.getBoundingClientRect();
+      const x = e.clientX - (rect.left + rect.width / 2);
+      const y = e.clientY - (rect.top + rect.height / 2);
+      const next = new Set();
+      const dead = Math.min(rect.width, rect.height) * 0.19;
+      if (Math.hypot(x, y) >= dead) {
+        const angle = Math.atan2(y, x);
+        let sector = Math.round(angle / SECTOR);
+        sector = ((sector % 8) + 8) % 8;
+        // A small sticky wedge keeps the thumb from flickering between a
+        // cardinal direction and its neighbouring diagonal.
+        if (dpadSector !== null) {
+          const center = dpadSector * SECTOR;
+          const delta = Math.atan2(Math.sin(angle - center), Math.cos(angle - center));
+          if (Math.abs(delta) < SECTOR / 2 + 0.1) sector = dpadSector;
+        }
+        if (sector !== dpadSector) { try { navigator.vibrate?.(6); } catch {} }
+        dpadSector = sector;
+        for (const dir of SECTOR_DIRS[sector]) next.add(dir);
+      } else {
+        dpadSector = null;
+      }
+      setDpadDirs(next);
+    };
+
+    const releaseDpad = (e) => {
+      if (dpadPointer === null || (e && e.pointerId !== dpadPointer)) return;
+      dpadPointer = null;
+      dpadSector = null;
+      setDpadDirs(new Set());
+    };
+
+    dpad?.addEventListener('pointerdown', (e) => {
+      if (dpadPointer !== null || (e.button !== undefined && e.button !== 0)) return;
+      e.preventDefault();
+      audio.unlock();
+      dpadPointer = e.pointerId;
+      try { dpad.setPointerCapture(e.pointerId); } catch {}
+      readDpad(e);
     });
+    dpad?.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== dpadPointer) return;
+      e.preventDefault();
+      readDpad(e);
+    });
+    dpad?.addEventListener('pointerup', releaseDpad);
+    dpad?.addEventListener('pointercancel', releaseDpad);
+    dpad?.addEventListener('lostpointercapture', releaseDpad);
+    dpad?.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // Analog stick: read the thumb angle as one of eight sectors instead of
     // independent X/Y thresholds. A dead zone, a lower release zone and a few
@@ -88,20 +152,15 @@ class UI {
     const stick = $('#analog-stick');
     const zone = $('#analog-zone') || stick;
     const knob = stick.querySelector('.analog-stick-knob');
-    const SECTOR = Math.PI / 4;
     const STICK_DEAD = 0.22;
     const STICK_RELEASE = 0.14;
     const STICK_STICKY = 0.12;
-    const SECTOR_DIRS = [
-      ['right'], ['right', 'down'], ['down'], ['left', 'down'],
-      ['left'], ['left', 'up'], ['up'], ['right', 'up'],
-    ];
     let stickPointer = null;
     let stickDirections = new Set();
     let stickSector = null;
 
     const paintStick = (x, y, active) => {
-      knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+      knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) scale(${active ? 1.04 : 1})`;
       stick.classList.toggle('active', active);
     };
 
@@ -117,6 +176,9 @@ class UI {
           const delta = Math.atan2(Math.sin(angle - center), Math.cos(angle - center));
           if (Math.abs(delta) < SECTOR / 2 + STICK_STICKY) sector = stickSector;
         }
+        // A tiny tick on each sector change makes the 8-way input legible
+        // without looking at the stick. Unsupported browsers simply ignore it.
+        if (sector !== stickSector) { try { navigator.vibrate?.(6); } catch {} }
         stickSector = sector;
         for (const dir of SECTOR_DIRS[sector]) next.add(dir);
       } else {
@@ -154,6 +216,9 @@ class UI {
       stickDirections = new Set();
       stickSector = null;
       paintStick(0, 0, false);
+      dpadPointer = null;
+      dpadSector = null;
+      setDpadDirs(new Set());
     };
 
     zone.addEventListener('pointerdown', (e) => {
