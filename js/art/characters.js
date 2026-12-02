@@ -33,14 +33,19 @@ export const HUMANS = {
   resistance: { skin:'#c68a62', skin2:'#a06a48', hair:'#4a3020', hairStyle:'short', top:'#4a5a3a', top2:'#36442a', trim:'#8a7a4a', pants:'#3a3a30', boots:'#24241c', cape:'#2a3324', weapon:'sword', accent:'#a8c47a' },
 };
 
-// Base poses are authored on a 20x28 grid, then painted at 2x and finished
-// with a one-pixel detail pass. This doubles the on-screen pixel density
-// without changing the character's footprint in the world.
+// Native SNES-era resolution: 20x28 art pixels are drawn 1:1 into the world.
+// Earlier the sheet was painted at 2x and downsampled, which softened the
+// silhouette and threw away most of the fine detail. Authoring at the final
+// size keeps every outline hard and every colour block deliberate.
 const ART_W = 20, ART_H = 28;
-const SPRITE_SCALE = 2;
-const SPRITE_W = ART_W * SPRITE_SCALE, SPRITE_H = ART_H * SPRITE_SCALE;
+const SPRITE_W = ART_W, SPRITE_H = ART_H;
 const cache = new Map();
 const silhouetteCache = new Map();
+
+// 16-bit RPG ink: a warm dark brown instead of neutral black. It keeps the
+// sprite readable on grass, stone and snow without the harsh dead outline.
+const INK = '#2a1a12';
+const INK_SOFT = '#3a2418';
 
 function px(g, c, x, y, w, h) { g.fillStyle = c; g.fillRect(x, y, w, h); }
 
@@ -53,308 +58,399 @@ function mixHex(a, b, t) {
   const bl = Math.round(ab + (bb - ab) * t);
   return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
 }
-const lighten = (c, t = 0.16) => mixHex(c, '#ffffff', t);
-const darken = (c, t = 0.2) => mixHex(c, '#000000', t);
+// Highlights and shadows carry warm light rather than neutral grey. This is
+// what makes a 16-bit palette feel rich instead of washed out.
+const lighten = (c, t = 0.16) => mixHex(c, '#ffe0a8', t);
+const darken = (c, t = 0.2) => mixHex(c, '#2a160e', t);
+
+// Nudge every character colour toward a warm, saturated fantasy palette.
+// Portrait and battle art reuse HUMANS, so the whole cast stays consistent.
+function warmify(hex) {
+  if (typeof hex !== 'string' || hex[0] !== '#') return hex;
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const avg = (r + g + b) / 3;
+  r = avg + (r - avg) * 1.06;
+  g = avg + (g - avg) * 1.03;
+  b = avg + (b - avg) * 0.98;
+  r = Math.max(0, Math.min(255, Math.round(r * 1.04 + 3)));
+  g = Math.max(0, Math.min(255, Math.round(g * 1.01 + 1)));
+  b = Math.max(0, Math.min(255, Math.round(b * 0.94)));
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+for (const def of Object.values(HUMANS)) {
+  for (const key of Object.keys(def)) {
+    if (typeof def[key] === 'string' && def[key][0] === '#') def[key] = warmify(def[key]);
+  }
+}
 function luminance(hex) {
   const n = parseInt(hex.slice(1), 16);
   return (((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) / 255;
 }
 
-// The hairline must stop above the eyes. The old renderer drew a hair block
-// (plus its outline) over y=6, which is exactly where the eyes live, so every
-// non-bald character showed only a chin strip. Each facing now has its own
-// hair shape that leaves the face readable.
-function drawHair(g, d, facing, topY = 3) {
+// Hair is authored over the rounded chibi skull. Each style is built from a
+// crown cap plus soft side/back masses, using bright top planes and dark
+// undersides so the head reads as a volume lit from the upper left.
+const CAP_ROWS = [
+  [0, 6, 13], [1, 5, 14], [2, 4, 15], [3, 5, 14],
+];
+const CAP_FILL = [
+  [0, 7, 12], [1, 6, 13], [2, 5, 14],
+];
+const LONG_BACK_ROWS = [
+  [0, 6, 13], [1, 5, 14], [2, 4, 15], [3, 4, 15], [4, 4, 15],
+  [5, 4, 15], [6, 4, 15], [7, 4, 15], [8, 5, 14], [9, 5, 14],
+  [10, 5, 14], [11, 6, 13], [12, 6, 13], [13, 7, 12], [14, 7, 12],
+  [15, 8, 11],
+];
+const SHORT_BACK_ROWS = [
+  [0, 6, 13], [1, 5, 14], [2, 4, 15], [3, 4, 15], [4, 4, 15],
+  [5, 5, 14], [6, 6, 13], [7, 7, 12],
+];
+const HOOD_BACK_ROWS = [
+  [0, 6, 13], [1, 5, 14], [2, 4, 15], [3, 4, 15], [4, 4, 15],
+  [5, 4, 15], [6, 4, 15], [7, 4, 15], [8, 5, 14], [9, 6, 13],
+  [10, 7, 12], [11, 8, 11],
+];
+
+function drawHair(g, d, facing, topY = 2) {
   const h = d.hair || '#4a3020';
   const h2 = d.hair2 || h;
-  const hi = lighten(h, 0.22);
-  const sh = darken(h2, 0.24);
-  const o = '#1a1218';
+  const hi = lighten(h, 0.3);
+  const sh = darken(h2, 0.3);
+  const o = INK;
   const style = d.hairStyle || 'short';
   const y = topY;
+  const cap = (rows, col, pad = 0) => plotRows(g, rows, y, col, pad);
+  const skinHi = lighten(d.skin, 0.12);
 
   // ---------------------------------------------------------------- back view
   if (facing === 'up') {
     if (style === 'bald') {
-      px(g, d.skin2, 6, y + 1, 8, 2);
-      px(g, lighten(d.skin, 0.16), 7, y + 1, 4, 1);
-      px(g, '#e8e8e8', 6, y + 5, 2, 2);
-      px(g, '#e8e8e8', 12, y + 5, 2, 2);
+      px(g, d.skin2, 6, y, 8, 2);
+      px(g, skinHi, 7, y, 4, 1);
+      px(g, d.skin2, 5, y + 2, 10, 1);
+      px(g, '#e8e8e8', 5, y + 5, 2, 2);
+      px(g, '#e8e8e8', 13, y + 5, 2, 2);
       return;
     }
     if (style === 'helmet') {
-      px(g, o, 5, y - 1, 10, 8);
-      px(g, d.trim, 6, y, 8, 6);
-      px(g, lighten(d.trim, 0.25), 7, y + 1, 5, 2);
-      px(g, '#dfe6ee', 7, y + 1, 5, 1);
-      px(g, '#8a94a2', 6, y + 5, 8, 1);
+      cap(SHORT_BACK_ROWS, o);
+      cap(SHORT_BACK_ROWS, d.trim, 1);
+      px(g, lighten(d.trim, 0.25), 7, y, 5, 1);
+      px(g, '#dfe6ee', 8, y + 1, 3, 1);
+      px(g, darken(d.trim, 0.3), 6, y + 6, 8, 1);
+      px(g, d.trim, 4, y + 3, 1, 4);
+      px(g, d.trim, 15, y + 3, 1, 4);
       if (d.plume) {
-        px(g, darken(d.plume, 0.2), 9, y - 6, 2, 6);
-        px(g, d.plume, 9, y - 5, 2, 5);
-        px(g, lighten(d.plume, 0.22), 9, y - 5, 1, 3);
-        px(g, d.plume, 8, y - 8, 3, 3);
+        px(g, darken(d.plume, 0.2), 9, y - 2, 3, 3);
+        px(g, d.plume, 9, y - 1, 3, 2);
+        px(g, lighten(d.plume, 0.25), 9, y - 1, 1, 1);
       }
       return;
     }
     if (style === 'hood') {
-      px(g, o, 4, y - 2, 12, 12);
-      px(g, d.cape || d.top2, 5, y - 1, 10, 9);
-      px(g, lighten(d.cape || d.top2, 0.14), 5, y - 1, 2, 7);
-      px(g, darken(d.cape || d.top2, 0.25), 12, y, 2, 7);
-      px(g, h2, 6, y + 1, 8, 6);
-      px(g, hi, 7, y + 1, 3, 1);
+      const hood = d.cape || d.top2;
+      cap(HOOD_BACK_ROWS, o);
+      cap(HOOD_BACK_ROWS, hood, 1);
+      px(g, lighten(hood, 0.24), 6, y, 2, 7);
+      px(g, darken(hood, 0.34), 12, y + 1, 2, 7);
+      px(g, darken(hood, 0.24), 10, y, 1, 8);
+      px(g, lighten(hood, 0.14), 9, y + 3, 1, 5);
+      px(g, darken(hood, 0.38), 8, y + 10, 4, 1);
+      px(g, d.trim, 9, y + 11, 2, 1);
       return;
     }
     if (style === 'bandana') {
-      px(g, o, 5, y - 1, 10, 7);
-      px(g, h, 6, y - 1, 8, 3);
+      cap(SHORT_BACK_ROWS, o);
+      cap(SHORT_BACK_ROWS, h, 1);
+      px(g, hi, 7, y, 3, 1);
       px(g, d.trim, 5, y + 2, 10, 2);
-      px(g, lighten(d.trim, 0.2), 6, y + 2, 5, 1);
-      px(g, darken(d.trim, 0.28), 5, y + 3, 10, 1);
-      px(g, d.trim, 14, y + 2, 3, 2);
-      px(g, darken(d.trim, 0.25), 15, y + 3, 2, 1);
+      px(g, lighten(d.trim, 0.22), 6, y + 2, 4, 1);
+      px(g, darken(d.trim, 0.3), 5, y + 3, 10, 1);
+      px(g, d.trim, 14, y + 4, 4, 3);
+      px(g, darken(d.trim, 0.28), 14, y + 5, 3, 1);
       return;
     }
     if (style === 'long') {
-      px(g, o, 4, y - 1, 12, 12);
-      px(g, h, 5, y, 10, 8);
-      px(g, hi, 6, y, 4, 1);
-      px(g, h, 5, y + 8, 3, 5);
-      px(g, h, 12, y + 8, 3, 5);
-      px(g, hi, 5, y + 8, 1, 4);
-      px(g, h2, 13, y + 5, 2, 6);
-      px(g, sh, 13, y + 8, 2, 3);
-      px(g, h, 6, y - 1, 7, 2);
-      px(g, hi, 6, y - 1, 2, 1);
+      cap(LONG_BACK_ROWS, o);
+      cap(LONG_BACK_ROWS, h, 1);
+      // left rim catches the light, right side rolls into shadow
+      for (let dy = 1; dy < LONG_BACK_ROWS.length; dy++) {
+        const [, x0, x1] = LONG_BACK_ROWS[dy];
+        px(g, hi, x0 + 1, y + dy, 1, 1);
+        if (x1 - x0 > 3) px(g, sh, x1 - 1, y + dy, 1, 1);
+      }
+      px(g, hi, 9, y, 3, 1);
+      // soft vertical locks, no hard horizontal bands
+      px(g, h2, 9, y + 3, 1, 9);
+      px(g, sh, 11, y + 4, 1, 9);
+      px(g, hi, 8, y + 2, 1, 5);
+      px(g, h2, 12, y + 8, 1, 5);
       return;
     }
     if (style === 'ponytail') {
-      px(g, o, 5, y - 1, 10, 7);
-      px(g, h, 6, y, 9, 6);
+      cap(SHORT_BACK_ROWS, o);
+      cap(SHORT_BACK_ROWS, h, 1);
       px(g, hi, 7, y, 3, 1);
-      px(g, h, 5, y + 2, 2, 5);
-      px(g, h2, 15, y + 1, 2, 6);
-      px(g, hi, 15, y + 1, 1, 3);
-      px(g, h2, 16, y + 5, 2, 4);
-      px(g, sh, 16, y + 7, 2, 2);
-      px(g, d.trim, 14, y + 2, 2, 1);
+      px(g, sh, 12, y + 2, 2, 5);
+      // tail falls behind the right shoulder
+      px(g, o, 14, y + 3, 5, 10);
+      px(g, h2, 15, y + 4, 3, 8);
+      px(g, hi, 15, y + 4, 1, 4);
+      px(g, sh, 17, y + 9, 1, 3);
+      px(g, d.trim, 14, y + 2, 4, 1);
       return;
     }
     if (style === 'spiky') {
-      px(g, o, 5, y - 2, 10, 8);
-      px(g, h, 5, y - 1, 10, 6);
-      px(g, h, 5, y - 3, 2, 3);
-      px(g, h, 9, y - 4, 2, 4);
-      px(g, h, 13, y - 3, 2, 3);
-      px(g, hi, 6, y - 1, 2, 1);
-      px(g, hi, 9, y - 3, 1, 2);
-      px(g, h2, 5, y + 5, 10, 1);
+      cap(CAP_ROWS, o);
+      cap(CAP_FILL, h);
+      px(g, o, 4, y - 2, 3, 3); px(g, h, 5, y - 1, 1, 2);
+      px(g, o, 8, y - 2, 4, 3); px(g, h, 9, y - 1, 2, 2);
+      px(g, o, 13, y - 2, 3, 3); px(g, h, 14, y - 1, 1, 2);
+      px(g, hi, 9, y, 2, 1);
+      px(g, sh, 5, y + 3, 10, 1);
       return;
     }
     // short
-    px(g, o, 5, y - 1, 10, 8);
-    px(g, h, 6, y, 9, 6);
-    px(g, hi, 7, y, 3, 1);
-    px(g, h2, 6, y + 5, 9, 1);
-    px(g, h, 5, y + 2, 2, 5);
-    px(g, h, 13, y + 2, 2, 5);
-    px(g, h2, 13, y + 4, 2, 3);
+    cap(SHORT_BACK_ROWS, o);
+    cap(SHORT_BACK_ROWS, h, 1);
+    px(g, hi, 7, y, 4, 1);
+    px(g, hi, 6, y + 1, 2, 3);
+    px(g, sh, 12, y + 2, 2, 5);
+    px(g, h2, 8, y + 3, 1, 3);
     return;
   }
 
   // ---------------------------------------------------------------- profile
   if (facing === 'right') {
     if (style === 'bald') {
-      px(g, d.skin2, 6, y + 1, 8, 2);
-      px(g, lighten(d.skin, 0.16), 7, y + 1, 4, 1);
-      px(g, '#e8e8e8', 6, y + 5, 2, 2);
+      px(g, d.skin2, 7, y, 6, 2);
+      px(g, skinHi, 8, y, 3, 1);
+      px(g, d.skin2, 6, y + 2, 7, 1);
+      px(g, '#e8e8e8', 6, y + 4, 2, 2);
       return;
     }
     if (style === 'helmet') {
-      px(g, o, 5, y - 1, 10, 4);
-      px(g, d.trim, 6, y, 8, 2);
-      px(g, lighten(d.trim, 0.25), 7, y + 1, 5, 1);
-      px(g, '#8a94a2', 6, y + 2, 8, 1);
-      px(g, d.trim, 13, y + 1, 1, 4);
-      px(g, d.trim, 5, y + 2, 2, 4);
-      px(g, darken(d.trim, 0.3), 5, y + 5, 2, 1);
+      cap([ [0, 9, 13], [1, 7, 13], [2, 5, 13], [3, 5, 13], [4, 6, 13] ], o);
+      cap([ [0, 10, 12], [1, 8, 12], [2, 6, 12], [3, 6, 12] ], d.trim);
+      px(g, lighten(d.trim, 0.25), 8, y, 4, 1);
+      px(g, '#dfe6ee', 9, y + 1, 2, 1);
+      px(g, darken(d.trim, 0.3), 7, y + 4, 6, 1);
+      px(g, d.trim, 5, y + 3, 2, 4);
+      px(g, darken(d.trim, 0.3), 5, y + 6, 2, 1);
+      px(g, o, 4, y + 4, 3, 5);
+      px(g, d.trim, 5, y + 4, 2, 4);
+      px(g, darken(d.trim, 0.3), 5, y + 7, 2, 1);
+      px(g, d.trim, 13, y + 3, 1, 3);
+      px(g, '#8a94a2', 13, y + 4, 1, 2);
       if (d.plume) {
-        px(g, darken(d.plume, 0.2), 8, y - 5, 2, 5);
-        px(g, d.plume, 8, y - 4, 2, 4);
-        px(g, lighten(d.plume, 0.22), 8, y - 4, 1, 2);
+        px(g, darken(d.plume, 0.2), 8, y - 2, 3, 3);
+        px(g, d.plume, 8, y - 1, 3, 2);
+        px(g, lighten(d.plume, 0.25), 8, y - 1, 1, 1);
       }
       return;
     }
     if (style === 'hood') {
       const hood = d.cape || d.top2;
-      // Frame, not a filled block: a full-rect outline would paint over the face.
-      px(g, o, 4, y - 2, 11, 4);
-      px(g, hood, 5, y - 1, 9, 3);
-      px(g, lighten(hood, 0.14), 5, y - 1, 2, 3);
-      px(g, darken(hood, 0.25), 12, y - 1, 2, 3);
-      px(g, o, 4, y + 2, 4, 10);
-      px(g, hood, 5, y + 2, 2, 9);
-      px(g, lighten(hood, 0.14), 5, y + 2, 1, 7);
-      px(g, o, 13, y - 1, 2, 7);
-      px(g, hood, 13, y - 1, 1, 6);
-      px(g, h2, 7, y + 1, 5, 1);
-      px(g, hi, 8, y + 1, 2, 1);
+      cap([ [0, 8, 13], [1, 6, 13], [2, 5, 13], [3, 5, 13], [4, 5, 13] ], o);
+      cap([ [0, 9, 12], [1, 7, 12], [2, 6, 12], [3, 6, 12] ], hood);
+      px(g, lighten(hood, 0.16), 7, y, 2, 3);
+      px(g, darken(hood, 0.28), 11, y, 2, 3);
+      // back frame and front rim leave the face open
+      px(g, o, 5, y + 4, 4, 9);
+      px(g, hood, 6, y + 4, 2, 8);
+      px(g, lighten(hood, 0.16), 6, y + 4, 1, 6);
+      px(g, o, 13, y + 4, 2, 4);
+      px(g, h2, 7, y + 4, 5, 1);
+      px(g, hi, 8, y + 4, 2, 1);
       return;
     }
     if (style === 'bandana') {
-      px(g, o, 5, y - 1, 10, 4);
-      px(g, h, 6, y - 1, 8, 2);
-      px(g, d.trim, 5, y + 1, 10, 2);
-      px(g, lighten(d.trim, 0.2), 6, y + 1, 4, 1);
-      px(g, darken(d.trim, 0.28), 5, y + 2, 10, 1);
-      px(g, d.trim, 4, y + 2, 3, 2);
-      px(g, darken(d.trim, 0.25), 3, y + 3, 2, 1);
+      cap([ [0, 9, 13], [1, 7, 13], [2, 5, 13], [3, 5, 13] ], o);
+      cap([ [0, 10, 12], [1, 8, 12], [2, 6, 12] ], h);
+      px(g, hi, 8, y, 3, 1);
+      px(g, d.trim, 5, y + 1, 9, 2);
+      px(g, lighten(d.trim, 0.22), 6, y + 1, 4, 1);
+      px(g, darken(d.trim, 0.3), 5, y + 2, 9, 1);
+      px(g, d.trim, 3, y + 2, 4, 2);
+      px(g, darken(d.trim, 0.28), 3, y + 4, 3, 1);
+      px(g, o, 4, y + 3, 3, 5);
+      px(g, h, 5, y + 3, 2, 4);
+      px(g, hi, 5, y + 3, 1, 2);
+      px(g, sh, 6, y + 5, 1, 2);
       return;
     }
     if (style === 'long') {
-      px(g, o, 4, y - 1, 11, 4);
-      px(g, h, 5, y, 9, 2);
-      px(g, hi, 6, y, 3, 1);
-      px(g, h, 6, y + 2, 6, 1);
-      px(g, o, 3, y + 1, 3, 11);
-      px(g, h, 4, y + 2, 2, 9);
-      px(g, hi, 4, y + 2, 1, 6);
-      px(g, h2, 13, y + 1, 2, 5);
-      px(g, sh, 13, y + 5, 2, 3);
+      cap([ [0, 9, 13], [1, 7, 13], [2, 5, 13], [3, 5, 13], [4, 5, 12] ], o);
+      cap([ [0, 10, 12], [1, 8, 12], [2, 6, 12], [3, 6, 12] ], h);
+      px(g, hi, 8, y, 3, 1);
+      // long mass behind the head, tapering toward the shoulder
+      for (let dy = 2; dy <= 12; dy++) {
+        const wide = dy < 9 ? 3 : 2;
+        px(g, o, 3, y + dy, wide + 1, 1);
+        px(g, dy < 6 ? h : h2, 4, y + dy, wide, 1);
+      }
+      px(g, hi, 4, y + 3, 1, 5);
+      px(g, sh, 6, y + 8, 1, 3);
+      px(g, h2, 12, y + 2, 1, 3);
       return;
     }
     if (style === 'ponytail') {
-      px(g, o, 5, y - 1, 10, 4);
-      px(g, h, 6, y, 8, 2);
-      px(g, hi, 7, y, 3, 1);
-      px(g, h, 6, y + 2, 6, 1);
-      px(g, o, 3, y + 1, 3, 9);
-      px(g, h2, 4, y + 2, 2, 6);
-      px(g, sh, 4, y + 6, 2, 3);
-      px(g, d.trim, 5, y + 1, 2, 1);
+      cap([ [0, 9, 13], [1, 7, 13], [2, 5, 13], [3, 5, 13] ], o);
+      cap([ [0, 10, 12], [1, 8, 12], [2, 6, 12] ], h);
+      px(g, hi, 8, y, 3, 1);
+      for (let dy = 2; dy <= 11; dy++) {
+        px(g, o, 2, y + dy, 5, 1);
+        px(g, h2, 3, y + dy, 3, 1);
+      }
+      px(g, hi, 3, y + 3, 1, 4);
+      px(g, sh, 5, y + 9, 1, 2);
+      px(g, d.trim, 4, y + 2, 3, 1);
       return;
     }
     if (style === 'spiky') {
-      px(g, o, 5, y - 2, 10, 5);
-      px(g, h, 5, y - 1, 9, 3);
-      px(g, h, 5, y - 3, 2, 3);
-      px(g, h, 9, y - 4, 2, 4);
-      px(g, h, 12, y - 3, 2, 3);
-      px(g, hi, 6, y - 1, 2, 1);
-      px(g, hi, 9, y - 3, 1, 2);
-      px(g, h2, 5, y + 2, 9, 1);
+      cap([ [0, 9, 13], [1, 7, 13], [2, 5, 13], [3, 5, 13] ], o);
+      cap([ [0, 10, 12], [1, 8, 12], [2, 6, 12] ], h);
+      px(g, o, 4, y + 3, 3, 5);
+      px(g, h, 5, y + 3, 2, 4);
+      px(g, hi, 5, y + 3, 1, 2);
+      px(g, o, 5, y - 2, 3, 3); px(g, h, 6, y - 1, 1, 2);
+      px(g, o, 9, y - 2, 4, 3); px(g, h, 10, y - 1, 2, 2);
+      px(g, o, 13, y - 2, 3, 3); px(g, h, 14, y - 1, 1, 2);
+      px(g, hi, 10, y, 2, 1);
+      px(g, sh, 6, y + 3, 7, 1);
       return;
     }
     // short
-    px(g, o, 5, y - 1, 10, 4);
-    px(g, h, 6, y, 8, 2);
-    px(g, hi, 7, y, 3, 1);
-    px(g, h, 6, y + 2, 6, 1);
-    px(g, h, 5, y + 2, 2, 3);
-    px(g, h2, 13, y + 1, 2, 2);
+    cap([ [0, 9, 13], [1, 7, 13], [2, 5, 13], [3, 5, 13], [4, 6, 12] ], o);
+    cap([ [0, 10, 12], [1, 8, 12], [2, 6, 12], [3, 6, 12] ], h);
+    px(g, o, 4, y + 3, 3, 5);
+    px(g, h, 5, y + 3, 2, 4);
+    px(g, hi, 5, y + 3, 1, 2);
+    px(g, sh, 6, y + 5, 1, 2);
+    px(g, hi, 8, y, 3, 1);
+    px(g, sh, 6, y + 3, 6, 1);
+    px(g, h2, 12, y + 2, 1, 2);
     return;
   }
 
   // ---------------------------------------------------------------- front view
   if (style === 'bald') {
-    px(g, d.skin2, 6, y + 1, 8, 2);
-    px(g, lighten(d.skin, 0.16), 7, y + 1, 4, 1);
-    px(g, '#e8e8e8', 6, y + 4, 2, 2);
-    px(g, '#e8e8e8', 12, y + 4, 2, 2);
+    px(g, d.skin2, 6, y, 8, 2);
+    px(g, skinHi, 7, y, 4, 1);
+    px(g, d.skin2, 5, y + 2, 10, 1);
+    px(g, '#e8e8e8', 5, y + 5, 1, 2);
+    px(g, '#e8e8e8', 14, y + 5, 1, 2);
     return;
   }
   if (style === 'helmet') {
-    px(g, o, 5, y - 1, 10, 4);
-    px(g, d.trim, 6, y, 8, 2);
-    px(g, lighten(d.trim, 0.25), 7, y + 1, 5, 1);
-    px(g, '#dfe6ee', 7, y + 1, 5, 1);
-    px(g, '#8a94a2', 6, y + 2, 8, 1);
-    px(g, darken(d.trim, 0.35), 6, y + 2, 8, 1);
-    px(g, d.trim, 5, y + 2, 1, 4);
-    px(g, d.trim, 14, y + 2, 1, 4);
-    px(g, '#8a94a2', 9, y + 2, 2, 3);
-    px(g, '#c9d0d8', 7, y + 2, 1, 1);
-    px(g, '#c9d0d8', 12, y + 2, 1, 1);
+    cap([ [0, 6, 13], [1, 5, 14], [2, 4, 15], [3, 4, 15], [4, 5, 14] ], o);
+    cap([ [0, 7, 12], [1, 6, 13], [2, 5, 14], [3, 5, 14] ], d.trim);
+    px(g, lighten(d.trim, 0.28), 7, y, 4, 1);
+    px(g, '#dfe6ee', 8, y, 2, 1);
+    px(g, darken(d.trim, 0.3), 5, y + 4, 10, 1);
+    px(g, d.trim, 4, y + 4, 1, 3);
+    px(g, d.trim, 15, y + 4, 1, 3);
+    px(g, darken(d.trim, 0.3), 4, y + 7, 1, 1);
+    px(g, darken(d.trim, 0.3), 15, y + 7, 1, 1);
+    px(g, '#8a94a2', 9, y + 4, 2, 3);
+    px(g, '#c9d0d8', 7, y + 1, 1, 1);
+    px(g, '#c9d0d8', 12, y + 1, 1, 1);
     if (d.plume) {
-      px(g, darken(d.plume, 0.2), 9, y - 6, 2, 6);
-      px(g, d.plume, 9, y - 5, 2, 5);
-      px(g, lighten(d.plume, 0.22), 9, y - 5, 1, 3);
-      px(g, d.plume, 8, y - 8, 3, 3);
+      px(g, darken(d.plume, 0.2), 9, y - 2, 3, 3);
+      px(g, d.plume, 9, y - 1, 3, 2);
+      px(g, lighten(d.plume, 0.25), 9, y - 1, 1, 1);
     }
     return;
   }
   if (style === 'hood') {
     const hood = d.cape || d.top2;
-    px(g, o, 4, y - 2, 12, 4);
-    px(g, hood, 5, y - 1, 10, 3);
-    px(g, lighten(hood, 0.14), 5, y - 1, 2, 3);
-    px(g, darken(hood, 0.25), 13, y - 1, 2, 3);
-    px(g, o, 4, y + 2, 4, 10);
-    px(g, hood, 5, y + 2, 2, 9);
-    px(g, lighten(hood, 0.14), 5, y + 2, 1, 7);
-    px(g, o, 13, y + 2, 3, 10);
-    px(g, hood, 13, y + 2, 2, 9);
-    px(g, darken(hood, 0.25), 14, y + 2, 1, 7);
-    px(g, h2, 7, y + 1, 6, 1);
-    px(g, hi, 8, y + 1, 2, 1);
+    cap([ [0, 6, 13], [1, 5, 14], [2, 4, 15], [3, 4, 15], [4, 5, 14] ], o);
+    cap([ [0, 7, 12], [1, 6, 13], [2, 5, 14], [3, 5, 14] ], hood);
+    px(g, lighten(hood, 0.16), 6, y, 2, 3);
+    px(g, darken(hood, 0.28), 12, y, 2, 3);
+    // side frames open the face to an 8px-wide window
+    for (let dy = 4; dy <= 12; dy++) {
+      px(g, o, 4, y + dy, 2, 1);
+      px(g, hood, 5, y + dy, 1, 1);
+      px(g, o, 14, y + dy, 2, 1);
+      px(g, hood, 14, y + dy, 1, 1);
+    }
+    px(g, lighten(hood, 0.16), 5, y + 4, 1, 7);
+    px(g, darken(hood, 0.28), 14, y + 4, 1, 7);
+    px(g, lighten(hood, 0.1), 6, y + 4, 1, 7);
+    px(g, darken(hood, 0.22), 13, y + 4, 1, 7);
+    px(g, h2, 7, y + 3, 6, 1);
+    px(g, hi, 8, y + 3, 2, 1);
     return;
   }
   if (style === 'bandana') {
-    px(g, o, 5, y - 1, 10, 4);
-    px(g, h, 6, y - 1, 8, 2);
-    px(g, d.trim, 5, y + 1, 10, 2);
-    px(g, lighten(d.trim, 0.2), 6, y + 1, 4, 1);
-    px(g, darken(d.trim, 0.28), 5, y + 2, 10, 1);
-    px(g, d.trim, 14, y + 2, 3, 2);
-    px(g, darken(d.trim, 0.25), 15, y + 3, 2, 1);
+    cap(CAP_ROWS, o);
+    cap([ [0, 7, 12], [1, 6, 13] ], h);
+    px(g, hi, 7, y, 3, 1);
+    px(g, d.trim, 4, y + 1, 12, 2);
+    px(g, lighten(d.trim, 0.22), 5, y + 1, 5, 1);
+    px(g, darken(d.trim, 0.3), 4, y + 2, 12, 1);
+    px(g, d.trim, 15, y + 2, 3, 2);
+    px(g, darken(d.trim, 0.28), 15, y + 4, 2, 1);
+    px(g, h, 4, y + 3, 1, 3);
+    px(g, h, 15, y + 3, 1, 2);
     return;
   }
   if (style === 'long') {
-    px(g, o, 4, y - 1, 12, 4);
-    px(g, h, 5, y, 10, 2);
-    px(g, hi, 6, y, 4, 1);
-    px(g, h, 5, y + 2, 9, 1);
-    px(g, o, 4, y + 2, 3, 11);
-    px(g, h, 5, y + 3, 2, 9);
+    cap(CAP_ROWS, o);
+    cap(CAP_FILL, h);
+    px(g, hi, 7, y, 3, 1);
+    px(g, sh, 5, y + 3, 10, 1);
+    // long side locks that taper toward the jaw
+    for (let dy = 3; dy <= 13; dy++) {
+      const narrow = dy >= 11 ? 1 : 0;
+      px(g, o, 4 + narrow, y + dy, 3 - narrow, 1);
+      px(g, h, 5 + narrow, y + dy, 2 - narrow, 1);
+      px(g, o, 13, y + dy, 3 - narrow, 1);
+      px(g, h2, 13, y + dy, 2 - narrow, 1);
+    }
     px(g, hi, 5, y + 3, 1, 6);
-    px(g, o, 13, y + 2, 3, 11);
-    px(g, h2, 13, y + 3, 2, 9);
+    px(g, sh, 6, y + 9, 1, 3);
     px(g, sh, 13, y + 9, 2, 3);
-    px(g, h, 6, y - 1, 7, 2);
-    px(g, hi, 6, y - 1, 2, 1);
     return;
   }
   if (style === 'ponytail') {
-    px(g, o, 5, y - 1, 10, 4);
-    px(g, h, 6, y, 8, 2);
+    cap(CAP_ROWS, o);
+    cap(CAP_FILL, h);
     px(g, hi, 7, y, 3, 1);
-    px(g, h, 6, y + 2, 8, 1);
-    px(g, h, 5, y + 2, 2, 4);
-    px(g, o, 14, y + 1, 4, 8);
-    px(g, h2, 15, y + 2, 2, 6);
-    px(g, sh, 15, y + 6, 2, 3);
-    px(g, d.trim, 14, y + 2, 2, 1);
+    px(g, sh, 5, y + 3, 10, 1);
+    px(g, h, 4, y + 3, 1, 3);
+    px(g, h, 15, y + 3, 1, 3);
+    px(g, o, 15, y + 2, 4, 8);
+    px(g, h2, 16, y + 3, 2, 6);
+    px(g, hi, 16, y + 3, 1, 3);
+    px(g, sh, 16, y + 8, 2, 1);
+    px(g, d.trim, 15, y + 3, 3, 1);
     return;
   }
   if (style === 'spiky') {
-    px(g, o, 5, y - 2, 10, 5);
-    px(g, h, 5, y - 1, 10, 3);
-    px(g, h, 5, y - 3, 2, 3);
-    px(g, h, 9, y - 4, 2, 4);
-    px(g, h, 13, y - 3, 2, 3);
-    px(g, hi, 6, y - 1, 2, 1);
-    px(g, hi, 9, y - 3, 1, 2);
-    px(g, h2, 5, y + 2, 10, 1);
+    cap(CAP_ROWS, o);
+    cap(CAP_FILL, h);
+    px(g, o, 4, y - 2, 3, 3); px(g, h, 5, y - 1, 1, 2);
+    px(g, o, 8, y - 2, 4, 3); px(g, h, 9, y - 1, 2, 2);
+    px(g, o, 13, y - 2, 3, 3); px(g, h, 14, y - 1, 1, 2);
+    px(g, hi, 9, y, 1, 1);
+    px(g, sh, 5, y + 3, 10, 1);
+    px(g, h, 4, y + 4, 1, 2);
+    px(g, h, 15, y + 4, 1, 2);
     return;
   }
   // short
-  px(g, o, 5, y - 1, 10, 4);
-  px(g, h, 6, y, 8, 2);
+  cap(CAP_ROWS, o);
+  cap(CAP_FILL, h);
   px(g, hi, 7, y, 3, 1);
-  px(g, h, 6, y + 2, 8, 1);
-  px(g, h, 5, y + 2, 1, 3);
-  px(g, h, 14, y + 2, 1, 3);
-  px(g, h, 9, y + 3, 2, 1);
+  px(g, hi, 6, y + 1, 2, 1);
+  px(g, sh, 5, y + 3, 10, 1);
+  px(g, h, 4, y + 3, 1, 3);
+  px(g, h, 15, y + 3, 1, 3);
+  px(g, sh, 15, y + 4, 1, 2);
 }
 
 function drawWeapon(g, d, facing) {
@@ -412,11 +508,300 @@ function drawWeapon(g, d, facing) {
   px(g, '#8a6a3a', 15, 18, 2, 2);
 }
 
+// ---------------- Shared sprite layers ----------------
+// Every material is described as a four-step ramp (highlight, base, shadow,
+// deep shadow). Building the sprite from ramps instead of ad-hoc colours is
+// what gives the cast a consistent 16-bit, warm-lit look.
+function materials(d) {
+  const topBase = d.top || '#5c6577';
+  const topLo = d.top2 || darken(topBase, 0.3);
+  const pantsBase = d.pants || darken(topBase, 0.45);
+  const bootBase = d.boots || darken(pantsBase, 0.4);
+  const trimBase = d.trim || '#c9a44c';
+  const hairBase = d.hair || '#4a3020';
+  const hairLo = d.hair2 || darken(hairBase, 0.3);
+  const capeBase = d.cape || null;
+  const capeLo = capeBase ? (d.cape2 || darken(capeBase, 0.34)) : null;
+  const skirtBase = d.skirt || null;
+  return {
+    skin: {
+      base: d.skin, hi: lighten(d.skin, 0.22),
+      lo: d.skin2 || darken(d.skin, 0.18),
+      deep: darken(d.skin2 || d.skin, 0.34),
+    },
+    hair: {
+      base: hairBase, hi: lighten(hairBase, 0.3),
+      lo: hairLo, deep: darken(hairLo, 0.3),
+    },
+    top: {
+      base: topBase, hi: lighten(topBase, 0.22),
+      lo: topLo, deep: darken(topLo, 0.3),
+    },
+    pants: {
+      base: pantsBase, hi: lighten(pantsBase, 0.2),
+      lo: darken(pantsBase, 0.3), deep: darken(pantsBase, 0.48),
+    },
+    boots: {
+      base: bootBase, hi: lighten(bootBase, 0.26),
+      lo: darken(bootBase, 0.4), deep: darken(bootBase, 0.6),
+    },
+    trim: {
+      base: trimBase, hi: lighten(trimBase, 0.3), lo: darken(trimBase, 0.34),
+    },
+    cape: capeBase ? {
+      base: capeBase, hi: lighten(capeBase, 0.2),
+      lo: capeLo, deep: darken(capeLo, 0.3),
+    } : null,
+    skirt: skirtBase ? {
+      base: skirtBase, hi: lighten(skirtBase, 0.2),
+      lo: darken(skirtBase, 0.28), deep: darken(skirtBase, 0.44),
+    } : null,
+    belt: darken(pantsBase, 0.5),
+    eye: d.eye || '#241610',
+  };
+}
+
+function drawGroundShadow(g, x = 10, pass = false) {
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.beginPath();
+  g.ellipse(x, 26, pass ? 5 : 5.8, 1.8, 0, 0, Math.PI * 2);
+  g.fill();
+}
+
+function drawLeg(g, d, R, x, y, lift) {
+  // Chibi legs are short and stubby; the feet stay anchored at y=26.
+  px(g, INK, x, y + lift, 4, 7);
+  px(g, R.pants.base, x + 1, y + 1 + lift, 2, 4);
+  px(g, R.pants.hi, x + 1, y + 1 + lift, 1, 3);
+  px(g, R.pants.lo, x + 2, y + 1 + lift, 1, 4);
+  px(g, R.boots.base, x + 1, y + 5 + lift, 3, 2);
+  px(g, R.boots.hi, x + 1, y + 5 + lift, 3, 1);
+  px(g, R.boots.lo, x + 1, y + 6 + lift, 3, 1);
+}
+
+function drawArm(g, d, R, x, y, swing, sleeve) {
+  px(g, INK, x, y + swing, 3, 9);
+  px(g, sleeve, x + 1, y + 1 + swing, 2, 6);
+  px(g, lighten(sleeve, 0.28), x + 1, y + 1 + swing, 2, 1);
+  px(g, lighten(sleeve, 0.16), x + 1, y + 2 + swing, 1, 3);
+  px(g, R.trim.base, x + 1, y + 6 + swing, 2, 1);
+  px(g, R.skin.base, x + 1, y + 7 + swing, 2, 2);
+  px(g, R.skin.lo, x + 2, y + 7 + swing, 1, 2);
+}
+
+function drawCape(g, d, R, facing, top, f) {
+  if (!R.cape) return;
+  const shift = f === 1 ? -1 : f === 3 ? 1 : 0;
+  if (facing === 'up') {
+    const x = 4 + shift, y = top - 1, w = 12, h = 12;
+    px(g, INK, x, y, w, h);
+    px(g, R.cape.lo, x + 1, y + 1, w - 2, h - 2);
+    px(g, R.cape.base, x + 1, y + 1, w - 2, 2);
+    px(g, R.cape.hi, x + 1, y + 2, 2, h - 4);
+    px(g, R.cape.deep, x + w - 3, y + 3, 2, h - 5);
+    px(g, R.trim.base, x + 1, y + h - 3, w - 2, 1);
+    px(g, R.cape.deep, x + 1, y + h - 2, w - 2, 1);
+  } else if (facing === 'right') {
+    const x = 3 + shift, y = top - 1, w = 9, h = 13;
+    px(g, INK, x, y, w, h);
+    px(g, R.cape.lo, x + 1, y + 1, w - 2, h - 2);
+    px(g, R.cape.base, x + 1, y + 1, 5, 2);
+    px(g, R.cape.hi, x + 1, y + 2, 1, h - 4);
+    px(g, R.cape.deep, x + w - 2, y + 3, 1, h - 5);
+    px(g, R.trim.base, x + 1, y + h - 3, w - 2, 1);
+  } else {
+    const x = 3 + shift, y = top - 1, w = 14, h = 14;
+    px(g, INK, x, y, w, h);
+    px(g, R.cape.lo, x + 1, y + 1, w - 2, h - 2);
+    px(g, R.cape.base, x + 1, y + 1, w - 2, 2);
+    px(g, R.cape.hi, x + 1, y + 2, 2, h - 4);
+    px(g, R.cape.deep, x + w - 3, y + 3, 2, h - 5);
+    px(g, R.trim.base, x + 1, y + h - 3, w - 2, 1);
+    px(g, R.cape.deep, x + 1, y + h - 2, w - 2, 1);
+  }
+}
+
+function drawTorso(g, d, R, top, back = false) {
+  const x = 5, w = 10, h = 10;
+  px(g, INK, x - 1, top - 1, w + 2, h + 2);
+  px(g, R.top.base, x, top, w, h);
+  px(g, R.top.hi, x, top, 2, h);
+  px(g, R.top.lo, x + w - 3, top, 3, h);
+  px(g, R.top.deep, x + w - 1, top, 1, h);
+  px(g, R.top.hi, x + 2, top, w - 4, 1);
+  // collar / shoulder caps
+  px(g, R.trim.base, x, top, 2, 2);
+  px(g, R.trim.base, x + w - 2, top, 2, 2);
+  if (back) {
+    px(g, R.trim.base, x + 4, top + 2, 2, 4);
+    px(g, R.trim.hi, x + 4, top + 2, 1, 2);
+  } else {
+    px(g, R.trim.base, x + 3, top + 3, 4, 2);
+    px(g, R.trim.hi, x + 4, top + 3, 2, 1);
+    px(g, R.trim.lo, x + 4, top + 4, 2, 1);
+  }
+  // belt and cloth folds
+  px(g, R.belt, x, top + h - 2, w, 1);
+  px(g, R.trim.base, x, top + h - 3, w, 1);
+  px(g, R.trim.hi, x, top + h - 3, 4, 1);
+  px(g, R.top.lo, x + 2, top + h - 5, 1, 3);
+  px(g, R.top.lo, x + w - 4, top + h - 6, 1, 3);
+}
+
+function drawTorsoProfile(g, d, R, top, x = 6) {
+  const w = 8, h = 10;
+  px(g, INK, x - 1, top - 1, w + 2, h + 2);
+  px(g, R.top.base, x, top, w, h);
+  px(g, R.top.hi, x, top, 2, h);
+  px(g, R.top.lo, x + w - 3, top, 3, h);
+  px(g, R.top.deep, x + w - 1, top, 1, h);
+  px(g, R.top.hi, x + 1, top, w - 3, 1);
+  px(g, R.trim.base, x + 1, top, 2, 1);
+  px(g, R.trim.base, x + w - 3, top, 2, 1);
+  px(g, R.trim.base, x + 2, top + 3, 3, 2);
+  px(g, R.trim.hi, x + 3, top + 3, 1, 1);
+  px(g, R.belt, x, top + h - 2, w, 1);
+  px(g, R.trim.base, x, top + h - 3, w, 1);
+  px(g, R.trim.hi, x, top + h - 3, 3, 1);
+  px(g, R.top.lo, x + 3, top + h - 6, 1, 3);
+}
+
+function drawSkirt(g, d, R, top) {
+  if (!d.skirt || !R.skirt) return;
+  px(g, INK, 4, top + 8, 12, 7);
+  px(g, R.skirt.base, 5, top + 8, 10, 6);
+  px(g, R.skirt.hi, 5, top + 8, 2, 5);
+  px(g, R.skirt.lo, 12, top + 9, 2, 5);
+  px(g, R.top.lo, 5, top + 12, 10, 2);
+}
+
+function drawSkirtProfile(g, d, R, top) {
+  if (!d.skirt || !R.skirt) return;
+  px(g, INK, 4, top + 8, 12, 6);
+  px(g, R.skirt.base, 5, top + 8, 10, 5);
+  px(g, R.skirt.hi, 5, top + 8, 2, 4);
+  px(g, R.skirt.lo, 12, top + 9, 2, 4);
+}
+
+function drawNeck(g, R, bob) {
+  px(g, INK, 8, 12 - bob, 4, 2);
+  px(g, R.skin.lo, 9, 12 - bob, 2, 1);
+}
+
+// ---------------- Head: chibi 12x13 with 3/4 crown ----------------
+// Rounded skull silhouettes: an octagonal cap instead of a rectangle. The
+// corners cost only a few pixels and instantly read as a cute, hand-drawn
+// 16-bit head rather than a placeholder block.
+const SKULL_FRONT = [
+  [0, 6, 13], [1, 5, 14], [2, 4, 15], [3, 4, 15], [4, 4, 15],
+  [5, 4, 15], [6, 4, 15], [7, 4, 15], [8, 4, 15], [9, 4, 15],
+  [10, 4, 15], [11, 5, 14], [12, 6, 13],
+];
+const SKULL_FRONT_SKIN = [
+  [1, 6, 13], [2, 5, 14], [3, 5, 14], [4, 5, 14], [5, 5, 14],
+  [6, 5, 14], [7, 5, 14], [8, 5, 14], [9, 5, 14], [10, 5, 14],
+  [11, 6, 13],
+];
+const SKULL_PROFILE = [
+  [0, 8, 13], [1, 6, 13], [2, 5, 13], [3, 5, 13], [4, 5, 13],
+  [5, 5, 13], [6, 5, 13], [7, 5, 13], [8, 5, 13], [9, 5, 13],
+  [10, 5, 13], [11, 6, 13], [12, 7, 12],
+];
+const SKULL_PROFILE_SKIN = [
+  [1, 7, 12], [2, 6, 12], [3, 6, 12], [4, 6, 12], [5, 6, 12],
+  [6, 6, 12], [7, 6, 12], [8, 6, 12], [9, 6, 12], [10, 6, 12],
+  [11, 7, 12],
+];
+
+function plotRows(g, rows, y, color, pad = 0) {
+  for (const [dy, x0, x1] of rows) {
+    px(g, color, x0 - pad, y + dy, x1 - x0 + 1 + pad * 2, 1);
+  }
+}
+
+function drawHeadFront(g, d, R, bob) {
+  const y = 1 - bob;
+  plotRows(g, SKULL_FRONT, y, INK);
+  plotRows(g, SKULL_FRONT_SKIN, y, R.skin.base);
+  // volume: light from the upper left, shade on the right and under the jaw
+  px(g, R.skin.hi, 6, y + 1, 2, 3);
+  px(g, R.skin.hi, 5, y + 2, 2, 6);
+  px(g, R.skin.lo, 12, y + 2, 3, 8);
+  px(g, R.skin.lo, 11, y + 10, 3, 1);
+  px(g, R.skin.hi, 7, y + 11, 3, 1);
+  // brows
+  px(g, R.hair.lo, 7, y + 5, 2, 1);
+  px(g, R.hair.lo, 11, y + 5, 2, 1);
+  // large chibi eyes with a single hard glint
+  px(g, R.eye, 7, y + 6, 2, 2);
+  px(g, R.eye, 11, y + 6, 2, 2);
+  px(g, '#fff', 7, y + 6, 1, 1);
+  px(g, '#fff', 11, y + 6, 1, 1);
+  px(g, R.skin.lo, 7, y + 8, 2, 1);
+  px(g, R.skin.lo, 11, y + 8, 2, 1);
+  // nose and mouth
+  px(g, R.skin.lo, 10, y + 7, 1, 2);
+  px(g, R.skin.deep, 9, y + 10, 3, 1);
+  // warm cheeks
+  px(g, mixHex(R.skin.base, '#c25a52', 0.16), 6, y + 8, 1, 1);
+  px(g, mixHex(R.skin.base, '#c25a52', 0.16), 13, y + 8, 1, 1);
+  drawHair(g, d, 'down', 2 - bob);
+  if (d.beard) {
+    px(g, d.beard, 6, y + 8, 8, 3);
+    px(g, d.beard, 7, y + 11, 6, 1);
+    px(g, darken(d.beard, 0.24), 8, y + 10, 4, 1);
+  }
+}
+
+function drawHeadProfile(g, d, R, bob) {
+  const y = 1 - bob;
+  plotRows(g, SKULL_PROFILE, y, INK);
+  plotRows(g, SKULL_PROFILE_SKIN, y, R.skin.base);
+  px(g, R.skin.hi, 8, y + 1, 3, 2);
+  px(g, R.skin.hi, 6, y + 2, 1, 5);
+  px(g, R.skin.lo, 6, y + 7, 1, 4);
+  px(g, R.skin.lo, 11, y + 2, 2, 8);
+  // nose silhouette
+  px(g, INK, 14, y + 6, 2, 4);
+  px(g, R.skin.base, 14, y + 7, 1, 2);
+  px(g, R.skin.lo, 13, y + 9, 1, 2);
+  // eye and brow
+  px(g, R.eye, 12, y + 6, 1, 2);
+  px(g, '#fff', 12, y + 6, 1, 1);
+  px(g, R.hair.lo, 11, y + 5, 2, 1);
+  // mouth and jaw
+  px(g, R.skin.deep, 12, y + 10, 2, 1);
+  px(g, R.skin.lo, 11, y + 11, 2, 1);
+  drawHair(g, d, 'right', 2 - bob);
+  if (d.beard) {
+    px(g, d.beard, 11, y + 9, 4, 2);
+    px(g, d.beard, 13, y + 8, 2, 1);
+    px(g, darken(d.beard, 0.24), 12, y + 10, 3, 1);
+  }
+}
+
+function drawHeadBack(g, d, R, bob) {
+  const y = 1 - bob;
+  plotRows(g, SKULL_FRONT, y, INK);
+  plotRows(g, SKULL_FRONT_SKIN, y, R.skin.base);
+  px(g, R.skin.hi, 6, y + 1, 2, 3);
+  px(g, R.skin.hi, 5, y + 2, 2, 4);
+  px(g, R.skin.lo, 12, y + 2, 3, 8);
+  px(g, R.skin.lo, 6, y + 10, 9, 1);
+  px(g, R.skin.deep, 8, y + 11, 4, 1);
+  drawHair(g, d, 'up', 2 - bob);
+}
+
+function drawHead(g, d, R, facing, bob = 0) {
+  if (facing === 'up') drawHeadBack(g, d, R, bob);
+  else if (facing === 'right') drawHeadProfile(g, d, R, bob);
+  else drawHeadFront(g, d, R, bob);
+}
+
 // 4-frame walk cycle: 0 idle, 1 left contact, 2 passing, 3 right contact.
-// The passing frame raises the body 1px and brings the legs together, which
-// reads much better than the old 2-frame flicker at 36ms per frame.
+// The passing frame lifts the body 1px and closes the legs, which reads far
+// better than a two-frame flicker while keeping the pixel grid untouched.
 function drawHuman(g, d, facing, frame) {
-  const o = '#17121a';
   const f = ((frame | 0) % 4 + 4) % 4;
   const contact = f === 1 || f === 3;
   const pass = f === 2;
@@ -425,302 +810,94 @@ function drawHuman(g, d, facing, frame) {
   const armSwing = f === 1 ? -1 : f === 3 ? 1 : 0;
   const leftLift = f === 3 ? 1 : 0;
   const rightLift = f === 1 ? 1 : 0;
+  const R = materials(d);
 
-  const topHi = lighten(d.top, 0.18);
-  const topSh = darken(d.top, 0.24);
-  const topDeep = darken(d.top, 0.4);
-  const pantsHi = lighten(d.pants, 0.16);
-  const pantsSh = darken(d.pants, 0.3);
-  const bootHi = lighten(d.boots, 0.24);
-  const bootSh = darken(d.boots, 0.42);
-  const skinHi = lighten(d.skin, 0.12);
-  const trimHi = lighten(d.trim, 0.22);
-  const hairSh = darken(d.hair || '#3a2418', 0.28);
-  const belt = darken(d.pants, 0.45);
-  const cape = d.cape;
-  const cape2 = d.cape2 || d.cape;
-  const capeHi = cape ? lighten(cape, 0.16) : null;
-  const capeSh = cape ? darken(cape2, 0.22) : null;
-
-  const leg = (x, y, lift) => {
-    px(g, o, x, y + lift, 4, 8);
-    px(g, d.pants, x + 1, y + 1 + lift, 2, 5);
-    px(g, pantsHi, x + 1, y + 1 + lift, 1, 3);
-    px(g, pantsSh, x + 2, y + 1 + lift, 1, 5);
-    px(g, d.boots, x + 1, y + 6 + lift, 3, 2);
-    px(g, bootHi, x + 1, y + 6 + lift, 3, 1);
-    px(g, bootSh, x + 1, y + 7 + lift, 3, 1);
-  };
-
-  const arm = (x, y, swing, sleeve) => {
-    px(g, o, x, y + swing, 3, 8);
-    px(g, sleeve, x + 1, y + 1 + swing, 2, 5);
-    px(g, lighten(sleeve, 0.14), x + 1, y + 1 + swing, 1, 3);
-    px(g, d.trim, x + 1, y + 5 + swing, 2, 1);
-    px(g, d.skin, x + 1, y + 6 + swing, 2, 2);
-  };
-
-  const bodyBase = (x, y, w, h) => {
-    px(g, o, x - 1, y - 1, w + 2, h + 2);
-    px(g, d.top, x, y, w, h);
-    px(g, topHi, x, y, Math.max(1, Math.floor(w * 0.2)), h - 1);
-    px(g, topSh, x + w - Math.max(2, Math.floor(w * 0.25)), y, Math.max(2, Math.floor(w * 0.25)), h);
-    px(g, topDeep, x + w - 1, y, 1, h - 1);
-    px(g, d.top2, x, y + h - 3, w, 2);
-    px(g, d.trim, x, y + h - 3, w, 1);
-    px(g, trimHi, x, y + h - 3, Math.min(4, w), 1);
-    px(g, belt, x, y + h - 2, w, 1);
-  };
-
-  // ground shadow (slightly tighter while passing)
-  g.fillStyle = 'rgba(0,0,0,.3)';
-  g.beginPath(); g.ellipse(10, 26, pass ? 5 : 5.8, 1.8, 0, 0, Math.PI * 2); g.fill();
-
-  if (facing === 'up') {
-    const capeX = f === 1 ? -1 : f === 3 ? 1 : 0;
-    if (cape) {
-      px(g, o, 4 + capeX, top - 1, 12, 12);
-      px(g, cape2, 5 + capeX, top, 10, 11);
-      px(g, cape, 5 + capeX, top, 10, 2);
-      px(g, capeHi, 5 + capeX, top + 1, 2, 8);
-      px(g, capeSh, 12 + capeX, top + 2, 2, 8);
-      px(g, d.trim, 5 + capeX, top + 9, 10, 1);
-      px(g, capeSh, 6 + capeX, top + 10, 8, 1);
-    }
-    const spread = contact ? 1 : 0;
-    leg(5 - spread, 19 - bob, leftLift);
-    leg(11 + spread, 19 - bob, rightLift);
-    arm(2, top + 1 - armSwing, 0, d.top2);
-    arm(15, top + 1 + armSwing, 0, d.top2);
-    bodyBase(5, top, 10, 10);
-    px(g, d.trim, 5, top, 2, 2);
-    px(g, d.trim, 13, top, 2, 2);
-    px(g, d.trim, 9, top + 5, 2, 1);
-    // head
-    px(g, o, 5, 2 - bob, 10, 10);
-    px(g, d.skin, 6, 3 - bob, 8, 8);
-    px(g, skinHi, 6, 3 - bob, 2, 6);
-    px(g, d.skin2, 12, 4 - bob, 2, 6);
-    px(g, d.skin, 7, 11 - bob, 6, 1);
-    drawHair(g, d, 'up', 3 - bob);
-    drawWeapon(g, d, 'up');
-    return;
-  }
+  drawGroundShadow(g, 10, pass);
+  drawCape(g, d, R, facing, top, f);
 
   if (facing === 'right') {
-    const capeX = f === 1 ? -1 : f === 3 ? 1 : 0;
-    if (cape) {
-      px(g, o, 3 + capeX, top - 1, 9, 13);
-      px(g, cape2, 4 + capeX, top, 7, 12);
-      px(g, cape, 4 + capeX, top, 5, 2);
-      px(g, capeHi, 4 + capeX, top + 1, 1, 9);
-      px(g, capeSh, 10 + capeX, top + 2, 1, 9);
-      px(g, d.trim, 4 + capeX, top + 10, 7, 1);
-    }
     const backX = f === 1 ? 6 : f === 3 ? 12 : 8;
     const frontX = f === 1 ? 12 : f === 3 ? 6 : 9;
-    const backLift = f === 1 ? 0 : f === 3 ? 1 : 0;
-    const frontLift = f === 1 ? 1 : f === 3 ? 0 : 0;
-    leg(backX, 19 - bob, backLift);
-    leg(frontX, 19 - bob, frontLift);
-    arm(5, top + 2 - armSwing, 0, d.top2);
-    bodyBase(6, top, 8, 10);
-    px(g, d.trim, 6, top, 2, 2);
-    px(g, d.trim, 12, top, 2, 2);
-    px(g, '#2a2430', 9, top + 2, 2, 2);
-    px(g, d.trim, 9, top + 2, 1, 2);
-    if (d.skirt) {
-      px(g, o, 4, top + 8, 12, 6);
-      px(g, d.skirt, 5, top + 8, 10, 5);
-      px(g, lighten(d.skirt, 0.12), 5, top + 8, 2, 4);
-      px(g, darken(d.skirt, 0.2), 12, top + 9, 2, 4);
-    }
-    arm(12, top + 2 + armSwing, 0, d.top);
-    // head
-    px(g, o, 6, 2 - bob, 9, 10);
-    px(g, d.skin, 7, 3 - bob, 7, 8);
-    px(g, skinHi, 7, 3 - bob, 2, 2);
-    px(g, d.skin2, 12, 4 - bob, 2, 6);
-    px(g, d.skin, 15, 7 - bob, 1, 2);
-    px(g, o, 15, 7 - bob, 1, 1);
-    px(g, d.skin2, 6, 6 - bob, 1, 2);
-    px(g, d.eye || '#241610', 12, 6 - bob, 1, 2);
-    px(g, '#fff', 12, 6 - bob, 1, 1);
-    px(g, hairSh, 12, 5 - bob, 2, 1);
-    px(g, darken(d.skin2, 0.22), 13, 9 - bob, 2, 1);
-    drawHair(g, d, 'right', 3 - bob);
-    if (d.beard) {
-      px(g, d.beard, 10, 10 - bob, 4, 2);
-      px(g, d.beard, 12, 9 - bob, 2, 1);
-    }
+    const backLift = f === 3 ? 1 : 0;
+    const frontLift = f === 1 ? 1 : 0;
+    drawLeg(g, d, R, backX, 20 - bob, backLift);
+    drawLeg(g, d, R, frontX, 20 - bob, frontLift);
+    drawArm(g, d, R, 5, top + 2 - armSwing, 0, R.top.lo);
+    drawTorsoProfile(g, d, R, top, 6);
+    drawSkirtProfile(g, d, R, top);
+    drawArm(g, d, R, 12, top + 2 + armSwing, 0, R.top.base);
+    drawNeck(g, R, bob);
+    drawHead(g, d, R, 'right', bob);
     drawWeapon(g, d, 'right');
     return;
   }
 
-  // facing down
-  const capeX = f === 1 ? -1 : f === 3 ? 1 : 0;
-  if (cape) {
-    px(g, o, 3 + capeX, top - 1, 14, 14);
-    px(g, cape2, 4 + capeX, top, 12, 13);
-    px(g, cape, 4 + capeX, top, 12, 2);
-    px(g, capeHi, 4 + capeX, top + 1, 2, 10);
-    px(g, capeSh, 14 + capeX, top + 2, 2, 10);
-    px(g, d.trim, 4 + capeX, top + 10, 12, 1);
-    px(g, capeSh, 4 + capeX, top + 11, 12, 1);
-  }
   const spread = contact ? 1 : 0;
-  leg(5 - spread, 19 - bob, leftLift);
-  leg(11 + spread, 19 - bob, rightLift);
-  arm(2, top + 1 - armSwing, 0, d.top2);
-  arm(15, top + 1 + armSwing, 0, d.top2);
-  bodyBase(5, top, 10, 10);
-  px(g, d.trim, 5, top, 2, 2);
-  px(g, d.trim, 13, top, 2, 2);
-  px(g, '#2a2430', 8, top + 2, 4, 2);
-  px(g, d.trim, 9, top + 2, 2, 2);
-  if (d.skirt) {
-    px(g, o, 4, top + 8, 12, 7);
-    px(g, d.skirt, 5, top + 8, 10, 6);
-    px(g, lighten(d.skirt, 0.12), 5, top + 8, 2, 5);
-    px(g, darken(d.skirt, 0.2), 12, top + 9, 2, 5);
-    px(g, d.top2, 5, top + 12, 10, 2);
-  }
-  // head
-  px(g, o, 5, 2 - bob, 10, 10);
-  px(g, d.skin, 6, 3 - bob, 8, 8);
-  px(g, skinHi, 6, 3 - bob, 3, 2);
-  px(g, d.skin2, 12, 4 - bob, 2, 7);
-  px(g, d.skin2, 6, 9 - bob, 8, 2);
-  px(g, d.skin, 4, 6 - bob, 1, 2);
-  px(g, d.skin, 15, 6 - bob, 1, 2);
-  // eyes, brows and mouth. Two-pixel eyes with a single hard specular read
-  // clearly at gameplay zoom without turning into cartoon saucers.
-  px(g, d.eye || '#241610', 8, 6 - bob, 2, 2);
-  px(g, d.eye || '#241610', 12, 6 - bob, 2, 2);
-  px(g, '#fff', 8, 6 - bob, 1, 1);
-  px(g, '#fff', 12, 6 - bob, 1, 1);
-  px(g, hairSh, 7, 5 - bob, 3, 1);
-  px(g, hairSh, 12, 5 - bob, 3, 1);
-  px(g, d.skin2, 10, 7 - bob, 1, 2);
-  px(g, darken(d.skin2, 0.22), 10, 9 - bob, 2, 1);
-  drawHair(g, d, 'down', 3 - bob);
-  if (d.beard) {
-    px(g, d.beard, 7, 9 - bob, 7, 3);
-    px(g, d.beard, 9, 11 - bob, 3, 1);
-    px(g, darken(d.skin2, 0.22), 10, 9 - bob, 2, 1);
-  }
-  drawWeapon(g, d, 'down');
+  drawLeg(g, d, R, 5 - spread, 20 - bob, leftLift);
+  drawLeg(g, d, R, 11 + spread, 20 - bob, rightLift);
+  drawArm(g, d, R, 2, top + 1 - armSwing, 0, R.top.lo);
+  drawArm(g, d, R, 15, top + 1 + armSwing, 0, R.top.lo);
+  drawTorso(g, d, R, top, facing === 'up');
+  drawSkirt(g, d, R, top);
+  drawNeck(g, R, bob);
+  drawHead(g, d, R, facing, bob);
+  drawWeapon(g, d, facing);
 }
 
-// ---------------- Battle poses & blinking ----------------
+// ---------------- Battle poses ----------------
 // Attack poses are drawn only for the right-facing sheet; the left-facing
 // version is produced by mirroring it, which is exactly what battle needs.
 function drawRightPose(g, d, pose) {
-  const o = '#17121a';
+  const R = materials(d);
   const top = 10;
-  const topHi = lighten(d.top, 0.18);
-  const topSh = darken(d.top, 0.24);
-  const topDeep = darken(d.top, 0.4);
-  const pantsHi = lighten(d.pants, 0.16);
-  const pantsSh = darken(d.pants, 0.3);
-  const bootHi = lighten(d.boots, 0.24);
-  const bootSh = darken(d.boots, 0.42);
-  const skinHi = lighten(d.skin, 0.12);
-  const trimHi = lighten(d.trim, 0.22);
-  const hairSh = darken(d.hair || '#3a2418', 0.28);
-  const belt = darken(d.pants, 0.45);
-  const cape = d.cape, cape2 = d.cape2 || d.cape;
-  const capeHi = cape ? lighten(cape, 0.16) : null;
-  const capeSh = cape ? darken(cape2, 0.22) : null;
   const lean = pose === 'windup' ? -1 : pose === 'strike' ? 1 : 0;
 
-  g.fillStyle = 'rgba(0,0,0,.32)';
-  g.beginPath(); g.ellipse(10 + lean, 26, 6.6, 1.9, 0, 0, Math.PI * 2); g.fill();
-
-  // Cape billows further during the strike.
-  if (cape) {
+  drawGroundShadow(g, 10 + lean);
+  if (R.cape) {
     const cx = lean - (pose === 'strike' ? 2 : 0);
-    px(g, o, 3 + cx, top - 1, 9, 14);
-    px(g, cape2, 4 + cx, top, 7, 13);
-    px(g, cape, 4 + cx, top, 5, 2);
-    px(g, capeHi, 4 + cx, top + 1, 1, 10);
-    px(g, capeSh, 10 + cx, top + 2, 1, 10);
-    px(g, d.trim, 4 + cx, top + 11, 7, 1);
+    px(g, INK, 3 + cx, top - 1, 9, 14);
+    px(g, R.cape.lo, 4 + cx, top, 7, 13);
+    px(g, R.cape.base, 4 + cx, top, 5, 2);
+    px(g, R.cape.hi, 4 + cx, top + 1, 1, 10);
+    px(g, R.cape.deep, 10 + cx, top + 2, 1, 10);
+    px(g, R.trim.base, 4 + cx, top + 11, 7, 1);
   }
 
-  const leg = (x, y, lift) => {
-    px(g, o, x, y + lift, 4, 8);
-    px(g, d.pants, x + 1, y + 1 + lift, 2, 5);
-    px(g, pantsHi, x + 1, y + 1 + lift, 1, 3);
-    px(g, pantsSh, x + 2, y + 1 + lift, 1, 5);
-    px(g, d.boots, x + 1, y + 6 + lift, 3, 2);
-    px(g, bootHi, x + 1, y + 6 + lift, 3, 1);
-    px(g, bootSh, x + 1, y + 7 + lift, 3, 1);
-  };
   if (pose === 'strike') {
-    leg(2, 19, 0);
-    leg(12, 19, 0);
+    drawLeg(g, d, R, 2, 20, 0);
+    drawLeg(g, d, R, 12, 20, 0);
   } else if (pose === 'windup') {
-    leg(5, 19, 0);
-    leg(11, 19, 0);
+    drawLeg(g, d, R, 5, 20, 0);
+    drawLeg(g, d, R, 11, 20, 0);
   } else {
-    leg(6, 19, 0);
-    leg(11, 19, 0);
+    drawLeg(g, d, R, 6, 20, 0);
+    drawLeg(g, d, R, 11, 20, 0);
   }
 
   const bx = 6 + lean;
-  // Back arm tucked behind the torso.
-  px(g, o, bx - 1, top + 1, 3, 8);
-  px(g, d.top2, bx, top + 2, 2, 5);
-  px(g, d.skin, bx, top + 7, 2, 2);
+  // back arm tucked behind the torso
+  px(g, INK, bx - 1, top + 1, 3, 8);
+  px(g, R.top.lo, bx, top + 2, 2, 5);
+  px(g, R.skin.base, bx, top + 7, 2, 2);
 
-  // Torso.
-  px(g, o, bx - 1, top - 1, 10, 12);
-  px(g, d.top, bx, top, 8, 10);
-  px(g, topHi, bx, top, 2, 9);
-  px(g, topSh, bx + 6, top, 2, 10);
-  px(g, topDeep, bx + 7, top, 1, 9);
-  px(g, d.top2, bx, top + 7, 8, 2);
-  px(g, d.trim, bx, top + 7, 8, 1);
-  px(g, trimHi, bx, top + 7, 3, 1);
-  px(g, belt, bx, top + 8, 8, 1);
-  px(g, d.trim, bx + 3, top + 2, 2, 2);
-  px(g, '#2a2430', bx + 3, top + 3, 2, 1);
-
+  drawTorsoProfile(g, d, R, top, bx);
   if (d.skirt) {
-    px(g, o, bx - 2, top + 8, 12, 6);
-    px(g, d.skirt, bx - 1, top + 8, 10, 5);
-    px(g, lighten(d.skirt, 0.12), bx - 1, top + 8, 2, 4);
-    px(g, darken(d.skirt, 0.2), bx + 7, top + 9, 2, 4);
+    px(g, INK, bx - 2, top + 8, 12, 6);
+    px(g, R.skirt.base, bx - 1, top + 8, 10, 5);
+    px(g, R.skirt.hi, bx - 1, top + 8, 2, 4);
+    px(g, R.skirt.lo, bx + 7, top + 9, 2, 4);
   }
 
-  // Head follows the lean.
   g.save();
   g.translate(lean, 0);
-  px(g, o, 6, 2, 9, 10);
-  px(g, d.skin, 7, 3, 7, 8);
-  px(g, skinHi, 7, 3, 2, 2);
-  px(g, d.skin2, 12, 4, 2, 6);
-  px(g, d.skin, 15, 7, 1, 2);
-  px(g, o, 15, 7, 1, 1);
-  px(g, d.skin2, 6, 6, 1, 2);
-  px(g, d.eye || '#241610', 12, 6, 1, 2);
-  px(g, '#fff', 12, 6, 1, 1);
-  px(g, hairSh, 12, 5, 2, 1);
-  px(g, darken(d.skin2, 0.22), 13, 9, 2, 1);
-  drawHair(g, d, 'right', 3);
-  if (d.beard) {
-    px(g, d.beard, 10, 10, 4, 2);
-    px(g, d.beard, 12, 9, 2, 1);
-  }
+  drawHead(g, d, R, 'right', 0);
   g.restore();
-
   drawPoseWeapon(g, d, pose, lean, top);
 }
 
 function drawPoseWeapon(g, d, pose, lean, top) {
   const w = d.weapon;
-  const o = '#17121a';
+  const o = INK;
   const steel = '#c8d0d8', steelHi = '#f0f4f8', steelSh = '#8a94a2';
   const gold = '#c9a44c', goldHi = '#e7c77b';
   const orb = d.orb || d.accent || '#e7c77b';
@@ -833,13 +1010,13 @@ function drawPoseWeapon(g, d, pose, lean, top) {
 function drawBlink(g, d, facing) {
   const lid = darken(d.skin2, 0.35);
   if (facing === 'down') {
-    px(g, d.skin, 8, 6, 1, 2);
-    px(g, d.skin, 12, 6, 1, 2);
-    px(g, lid, 8, 7, 1, 1);
-    px(g, lid, 12, 7, 1, 1);
+    px(g, d.skin, 7, 7, 2, 2);
+    px(g, d.skin, 11, 7, 2, 2);
+    px(g, lid, 7, 8, 2, 1);
+    px(g, lid, 11, 8, 2, 1);
   } else if (facing === 'right') {
-    px(g, d.skin, 12, 6, 1, 2);
-    px(g, lid, 12, 7, 1, 1);
+    px(g, d.skin, 12, 7, 1, 2);
+    px(g, lid, 12, 8, 1, 1);
   }
 }
 
@@ -866,168 +1043,6 @@ function flipCanvas(src) {
   return c;
 }
 
-// Finer facial features, hair strands, cloth folds and metal glints. Runs in
-// the 40x56 physical grid after the base art has been painted at 2x.
-function addSpriteDetail(g, d, facing, frame, pose) {
-  if (!d) return;
-  const f = ((frame | 0) % 4 + 4) % 4;
-  const bob = !pose && f === 2 ? 2 : 0;
-  const Y = (y) => y - bob;
-  const P = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-
-  const topHi = lighten(d.top, 0.34);
-  const topSh = darken(d.top, 0.38);
-  const trimHi = lighten(d.trim, 0.4);
-  const trimSh = darken(d.trim, 0.36);
-  const skinHi = lighten(d.skin, 0.22);
-  const skinSh = darken(d.skin2, 0.22);
-  const hairHi = lighten(d.hair || '#4a3020', 0.34);
-  const hairSh = darken(d.hair || '#4a3020', 0.36);
-  const bootHi = lighten(d.boots, 0.34);
-  const capeHi = d.cape ? lighten(d.cape, 0.3) : null;
-  const capeSh = d.cape ? darken(d.cape2 || d.cape, 0.32) : null;
-  const eye = d.eye || '#241610';
-
-  const lean = pose === 'windup' ? -2 : pose === 'strike' ? 2 : 0;
-
-  if (pose) {
-    // Battle poses: torso rim and a bright seam on the weapon arm.
-    P(topHi, 13 + lean, 22, 1, 12);
-    P(topSh, 25 + lean, 24, 1, 10);
-    P(hairHi, 16 + lean, Y(6), 3, 1);
-    P(lighten(eye, 0.5), 24 + lean, 13, 1, 1);
-    P(darken(eye, 0.4), 25 + lean, 14, 1, 1);
-    if (d.cape) {
-      P(capeHi, 10 + lean, 24, 1, 10);
-      P(capeSh, 22 + lean, 26, 1, 9);
-    }
-    return;
-  }
-
-  if (facing === 'up') {
-    // Back view: hair strands and cape folds are the only readable detail.
-    P(hairHi, 14, Y(6), 4, 1);
-    P(hairHi, 21, Y(5), 3, 1);
-    P(hairSh, 24, Y(8), 2, 1);
-    P(hairSh, 12, Y(9), 1, 5);
-    if (d.cape) {
-      P(capeHi, 12, Y(24), 1, 14);
-      P(capeSh, 20, Y(26), 1, 12);
-      P(capeSh, 27, Y(25), 1, 13);
-      P(d.trim, 12, Y(39), 16, 1);
-    }
-    // Collar and belt stitching.
-    P(trimHi, 18, Y(22), 4, 1);
-    P(trimSh, 20, Y(38), 1, 2);
-    P(bootHi, 11, Y(52), 3, 1);
-    P(bootHi, 22, Y(52), 3, 1);
-    return;
-  }
-
-  if (facing === 'right') {
-    // Profile face: brow, eye, nose tip and jaw shadow.
-    P(hairHi, 15, Y(6), 4, 1);
-    P(hairHi, 21, Y(5), 3, 1);
-    P(hairSh, 13, Y(9), 1, 5);
-    P(hairSh, 23, Y(8), 2, 1);
-    P(lighten(eye, 0.55), 24, Y(13), 1, 1);
-    P(darken(eye, 0.45), 25, Y(14), 1, 1);
-    P(skinSh, 24, Y(15), 2, 1);
-    P(skinHi, 29, Y(14), 1, 2);
-    P(skinSh, 30, Y(16), 1, 1);
-    // A single warm pixel on the cheek keeps the profile alive without
-    // turning into a blemish at large scales.
-    P(mixHex(d.skin, '#c25a52', 0.1), 21, Y(16), 1, 1);
-    P(skinHi, 22, Y(19), 2, 1);
-    // jaw corner and the ear catching a sliver of light
-    P(skinSh, 22, Y(20), 1, 1);
-    P(skinHi, 20, Y(13), 1, 1);
-    // Torso seams and belt buckle.
-    P(topHi, 13, Y(24), 1, 12);
-    P(topSh, 23, Y(27), 1, 9);
-    P(topSh, 14, Y(31), 4, 1);
-    P(trimHi, 19, Y(36), 2, 2);
-    P(trimSh, 21, Y(37), 1, 1);
-    if (d.cape) {
-      P(capeHi, 10, Y(22), 1, 12);
-      P(capeSh, 20, Y(25), 1, 10);
-    }
-    if (d.beard) {
-      P(lighten(d.beard, 0.25), 24, Y(20), 2, 1);
-      P(darken(d.beard, 0.3), 22, Y(22), 2, 1);
-    }
-    P(bootHi, 13, Y(52), 3, 1);
-    P(bootHi, 24, Y(52), 3, 1);
-    P(darken(d.boots, 0.5), 13, Y(54), 3, 1);
-    P(darken(d.boots, 0.5), 24, Y(54), 3, 1);
-    return;
-  }
-
-  // Front view: eyes, brows, nose, mouth, hair and torso folds.
-  P(hairHi, 14, Y(6), 4, 1);
-  P(hairHi, 21, Y(5), 3, 1);
-  P(hairSh, 24, Y(8), 2, 1);
-  P(hairSh, 11, Y(9), 1, 5);
-  P(hairSh, 27, Y(9), 1, 5);
-  // brows: a soft arch with a heavier inner end
-  P(hairSh, 14, Y(10), 4, 1);
-  P(hairSh, 23, Y(10), 4, 1);
-  P(darken(hairSh, 0.2), 17, Y(11), 1, 1);
-  P(darken(hairSh, 0.2), 23, Y(11), 1, 1);
-  // eyes: dark 2px iris with one hard specular, then a shaded lower lid
-  P(lighten(eye, 0.55), 16, Y(13), 1, 1);
-  P(lighten(eye, 0.55), 24, Y(13), 1, 1);
-  P(darken(eye, 0.45), 18, Y(14), 1, 1);
-  P(darken(eye, 0.45), 26, Y(14), 1, 1);
-  P(skinSh, 16, Y(15), 4, 1);
-  P(skinSh, 24, Y(15), 4, 1);
-  // nose bridge, tip and nostrils
-  P(skinHi, 20, Y(14), 1, 3);
-  P(skinSh, 21, Y(16), 1, 2);
-  P(skinSh, 19, Y(18), 1, 1);
-  P(skinSh, 22, Y(18), 1, 1);
-  // cheek warmth + the light catching the cheekbones
-  P(mixHex(d.skin, '#c25a52', 0.14), 13, Y(16), 2, 1);
-  P(mixHex(d.skin, '#c25a52', 0.14), 26, Y(16), 2, 1);
-  P(skinHi, 13, Y(14), 1, 2);
-  P(skinHi, 27, Y(14), 1, 2);
-  // mouth
-  P(darken(d.skin2, 0.35), 19, Y(19), 4, 1);
-  P(skinHi, 20, Y(20), 2, 1);
-  // rounded jaw: two shaded corners and a lit chin
-  P(skinSh, 12, Y(20), 1, 1);
-  P(skinSh, 27, Y(20), 1, 1);
-  P(skinHi, 19, Y(21), 2, 1);
-  // torso seams, chest emblem and belt buckle
-  P(topHi, 12, Y(24), 1, 12);
-  P(topSh, 25, Y(27), 1, 9);
-  P(topSh, 13, Y(30), 5, 1);
-  P(topHi, 14, Y(29), 4, 1);
-  P(trimHi, 19, Y(25), 1, 1);
-  P(trimSh, 20, Y(26), 1, 1);
-  P(trimHi, 19, Y(36), 2, 2);
-  P(trimSh, 21, Y(37), 1, 1);
-  if (d.cape) {
-    P(capeHi, 10, Y(23), 1, 14);
-    P(capeSh, 22, Y(25), 1, 12);
-    P(capeSh, 29, Y(24), 1, 13);
-  }
-  if (d.skirt) {
-    P(lighten(d.skirt, 0.2), 13, Y(45), 2, 1);
-    P(darken(d.skirt, 0.24), 24, Y(46), 2, 1);
-  }
-  if (d.beard) {
-    P(lighten(d.beard, 0.25), 17, Y(20), 4, 1);
-    P(darken(d.beard, 0.3), 20, Y(22), 4, 1);
-    P(lighten(d.beard, 0.25), 21, Y(23), 2, 1);
-  }
-  // boots: lit toe cap and a darker sole
-  P(bootHi, 11, Y(52), 3, 1);
-  P(bootHi, 22, Y(52), 3, 1);
-  P(darken(d.boots, 0.5), 11, Y(54), 3, 1);
-  P(darken(d.boots, 0.5), 22, Y(54), 3, 1);
-}
-
 export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false) {
   const def = HUMANS[id];
   if (!def) return getCharSprite('villager1', facing, frame, pose, blink);
@@ -1036,19 +1051,10 @@ export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.imageSmoothingEnabled = false;
   const paint = (ctx, face) => {
-    ctx.save();
-    ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
     if (pose && face === 'right') drawRightPose(ctx, def, pose);
     else if (pose) drawHuman(ctx, def, face, 0);
     else drawHuman(ctx, def, face, frame);
-    ctx.restore();
-    addSpriteDetail(ctx, def, face, frame, pose);
-    if (blink) {
-      ctx.save();
-      ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
-      drawBlink(ctx, def, face);
-      ctx.restore();
-    }
+    if (blink) drawBlink(ctx, def, face);
   };
   if (facing === 'left') {
     const { c: rc, g: rg } = makeCanvas(SPRITE_W, SPRITE_H);

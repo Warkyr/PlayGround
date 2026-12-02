@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pose preview</title>
+<style>
+  html,body{margin:0;background:#fff;color:#2b1a12;font-family:ui-monospace,monospace}
+  h2{font-size:12px;margin:14px 0 4px 16px}
+  #sheet{display:flex;flex-wrap:wrap;gap:12px;padding:0 16px 16px;width:1180px}
+  figure{margin:0;text-align:center}
+  canvas{display:block;image-rendering:pixelated;background:#fff;border:1px solid #eadfd2}
+  figcaption{font-size:10px;margin-top:3px}
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script type="module">
+import { getCharSprite } from './js/art/characters.js';
+const sheet = document.getElementById('sheet');
+const add = (title, items) => {
+  const h = document.createElement('h2'); h.textContent = title; sheet.append(h);
+  const row = document.createElement('div');
+  row.style.display = 'flex'; row.style.flexWrap = 'wrap'; row.style.gap = '12px';
+  for (const [id, facing, frame, pose] of items) {
+    const src = getCharSprite(id, facing, frame, pose);
+    const fig = document.createElement('figure');
+    const cv = document.createElement('canvas');
+    const S = 6;
+    cv.width = src.width * S; cv.height = src.height * S;
+    const g = cv.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = '#fff'; g.fillRect(0,0,cv.width,cv.height);
+    g.drawImage(src, 0, 0, cv.width, cv.height);
+    const cap = document.createElement('figcaption');
+    cap.textContent = `${id} ${facing} f${frame}${pose ? ' ' + pose : ''}`;
+    fig.append(cv, cap); row.append(fig);
+  }
+  sheet.append(row);
+};
+add('walk', [
+  ['kael','down',0],['kael','down',1],['kael','down',2],['kael','down',3],
+  ['kael','right',0],['kael','right',1],['kael','right',2],['kael','right',3],
+]);
+add('battle poses', [
+  ['kael','right',0,'windup'],['kael','right',0,'strike'],['kael','right',0,'recover'],
+  ['mira','right',0,'cast'],['guard','right',0,'strike'],['lyra','left',0,'strike'],
+]);
+</script>
+</body>
+</html>
