@@ -4,7 +4,7 @@ import { audio } from './audio.js';
 import { ui } from './ui.js';
 import {
   CHAPTERS, ITEMS, SKILLS, STATUS_INFO, WEAPONS, weaponBonusText, equipWeapon,
-  getMap, getQuestTarget,
+  getMap, getQuestTarget, levelUpMember,
 } from './data.js';
 import { drawMinimap } from './minimap.js';
 import { drawWorldMap, WORLD_RATIO } from './worldmap.js';
@@ -167,6 +167,7 @@ export async function pauseMenu(game, actions = {}) {
         <button class="pnav-btn" data-tab="items"><span class="ico">✦</span>Itens</button>
         <button class="pnav-btn" data-tab="journal"><span class="ico">✧</span>Diário</button>
         <button class="pnav-btn" data-tab="save"><span class="ico">⚿</span>Salvar</button>
+        <button class="pnav-btn" data-tab="test"><span class="ico">✱</span>Testes</button>
         <button class="pnav-btn" data-tab="system"><span class="ico">⚙</span>Sistema</button>
       </nav>
       <div class="pause-content" id="pause-content"></div>
@@ -177,7 +178,7 @@ export async function pauseMenu(game, actions = {}) {
   ui.openScreen(content, { dim: true });
   audio.sfx('confirm');
 
-  const tabs = ['status', 'map', 'items', 'journal', 'save', 'system'];
+  const tabs = ['status', 'map', 'items', 'journal', 'save', 'test', 'system'];
   let tabIndex = 0;
   let navIndex = 0;
   let contentIndex = 0;
@@ -253,6 +254,56 @@ export async function pauseMenu(game, actions = {}) {
     renderContent();
   };
 
+  // QA shortcuts. They only touch the in-memory session (the infinite-gold
+  // flag is never serialised), so a test run cannot silently corrupt a save.
+  const testAction = (id) => {
+    if (id === 'gold') {
+      if (!game.devGold) {
+        game.goldBeforeTest = game.gold;
+        game.devGold = true;
+        game.gold = 999999;
+        ui.toast('Dinheiro infinito ligado.', 'gold', '◈');
+      } else {
+        game.devGold = false;
+        if (Number.isFinite(game.goldBeforeTest)) game.gold = game.goldBeforeTest;
+        delete game.goldBeforeTest;
+        ui.toast('Dinheiro infinito desligado.', '', '◈');
+      }
+      audio.sfx('confirm');
+      ui.updateHUD(game);
+      renderContent();
+      return;
+    }
+    if (id === 'max') {
+      for (const m of game.party) {
+        if (m.level < 99) levelUpMember(m, 99 - m.level);
+        m.hp = m.maxHp;
+        m.mp = m.maxMp;
+        m.status = {};
+        m.buffs = [];
+        m.defending = false;
+      }
+      audio.sfx('levelup');
+      ui.updateHUD(game);
+      renderContent();
+      ui.toast('Equipe no nível 99, com tudo liberado.', 'gold', '▲');
+      return;
+    }
+    if (id === 'heal') {
+      for (const m of game.party) {
+        m.hp = m.maxHp;
+        m.mp = m.maxMp;
+        m.status = {};
+        m.buffs = [];
+        m.defending = false;
+      }
+      audio.sfx('heal');
+      ui.updateHUD(game);
+      renderContent();
+      ui.toast('Equipe restaurada.', 'gold', '♥');
+    }
+  };
+
   const renderContent = () => {
     if (worldFitObserver) { worldFitObserver.disconnect(); worldFitObserver = null; }
     contentActions = [];
@@ -323,6 +374,41 @@ export async function pauseMenu(game, actions = {}) {
       });
       row.addEventListener('click', doSave);
       contentActions.push({ type: 'save' });
+    } else if (tab === 'test') {
+      const allSame = game.party.every((m) => m.level === game.party[0].level);
+      const levels = allSame ? `Nv ${game.party[0].level}` : game.party.map((m) => `Nv ${m.level}`).join(' · ');
+      contentEl.innerHTML = `<h3>Testes</h3>
+        <p class="test-note">Atalhos de QA para esta sessão. O dinheiro infinito também vale nas lojas e não é gravado no save.</p>
+        <div class="item-list">
+          <div class="item-row clickable test-row" data-test="gold">
+            <div class="item-ico">◈</div>
+            <div class="item-name">Dinheiro infinito<small>${game.devGold ? 'Ligado — compras não descontam ouro.' : 'Enche o ouro e zera o custo das compras.'}</small></div>
+            <div class="item-qty">${game.devGold ? '∞' : game.gold}</div>
+            <div class="item-use">${game.devGold ? 'Desligar' : 'Ligar'}</div>
+          </div>
+          <div class="item-row clickable test-row" data-test="max">
+            <div class="item-ico">▲</div>
+            <div class="item-name">Status no máximo<small>Nível 99, atributos máximos, HP/MP cheios e todas as habilidades.</small></div>
+            <div class="item-qty">${levels}</div>
+            <div class="item-use">Aplicar</div>
+          </div>
+          <div class="item-row clickable test-row" data-test="heal">
+            <div class="item-ico">♥</div>
+            <div class="item-name">Restaurar equipe<small>Cura HP, MP e efeitos negativos de todos.</small></div>
+            <div class="item-use">Curar</div>
+          </div>
+        </div>`;
+      const rows = [...contentEl.querySelectorAll('[data-test]')];
+      rows.forEach((row, i) => {
+        row.classList.toggle('sel', focus === 'content' && i === contentIndex);
+        row.addEventListener('mousemove', () => {
+          if (focus === 'content' && contentIndex === i) return;
+          contentIndex = i; focus = 'content'; paintContentSelection();
+        });
+        row.addEventListener('click', () => { contentIndex = i; focus = 'content'; testAction(row.dataset.test); });
+        contentActions.push({ type: 'test', id: row.dataset.test });
+      });
+      if (focus === 'content' && !rows.length) focus = 'nav';
     } else if (tab === 'system') {
       contentEl.innerHTML = `<h3>Sistema</h3>
         <div class="item-list">
@@ -399,7 +485,7 @@ export async function pauseMenu(game, actions = {}) {
       if (a === 'confirm') {
         const tab = tabs[tabIndex];
         if (tab === 'save') { focus = 'content'; contentIndex = 0; renderContent(); return true; }
-        if (tab === 'items' || tab === 'system') { focus = 'content'; contentIndex = 0; renderContent(); return true; }
+        if (tab === 'items' || tab === 'test' || tab === 'system') { focus = 'content'; contentIndex = 0; renderContent(); return true; }
         if (tab === 'status' || tab === 'journal' || tab === 'map') return true;
       }
       if (a === 'cancel') { finish('close'); return true; }
@@ -423,6 +509,7 @@ export async function pauseMenu(game, actions = {}) {
       if (!act) return true;
       if (act.type === 'item') useItem(act.id);
       if (act.type === 'save') doSave();
+      if (act.type === 'test') testAction(act.id);
       if (act.type === 'sys') sysAction(act.id);
       return true;
     }
@@ -447,7 +534,7 @@ export async function shopMenu(game, stock, title = 'Mercador') {
       <div class="screen-head">
         <div class="screen-title">${title}</div>
         <div style="display:flex;gap:14px;align-items:center">
-          <span style="font-size:19px;color:var(--gold)">◈ ${game.gold}</span>
+          <span style="font-size:19px;color:var(--gold)">${game.devGold ? '◈ ∞' : `◈ ${game.gold}`}</span>
           <button class="screen-close">Sair</button>
         </div>
       </div>
@@ -457,7 +544,7 @@ export async function shopMenu(game, stock, title = 'Mercador') {
           ${stock.map((id, i) => {
             const it = ITEMS[id];
             const own = game.inventory[id] || 0;
-            const can = game.gold >= it.price;
+            const can = game.devGold || game.gold >= it.price;
             return `<div class="item-row clickable ${can ? '' : 'disabled'}" data-shop="${id}" data-i="${i}" style="${can ? '' : 'opacity:.42'}">
               <div class="item-ico">${it.icon || '◈'}</div>
               <div class="item-name">${it.name}<small>${it.desc}</small></div>
@@ -493,8 +580,8 @@ export async function shopMenu(game, stock, title = 'Mercador') {
   const finish = () => { Input.pop(handler); ui.closeScreen(); audio.sfx('cancel'); resolve(); };
   const buy = (id) => {
     const it = ITEMS[id];
-    if (game.gold < it.price) { ui.toast('Ouro insuficiente.', 'red', '◈'); audio.sfx('cancel'); return; }
-    game.gold -= it.price;
+    if (!game.devGold && game.gold < it.price) { ui.toast('Ouro insuficiente.', 'red', '◈'); audio.sfx('cancel'); return; }
+    if (!game.devGold) game.gold -= it.price;
     game.inventory[id] = (game.inventory[id] || 0) + 1;
     audio.sfx('chest');
     ui.toast(`Comprou ${it.name}.`, 'gold', it.icon || '◈');
@@ -544,7 +631,7 @@ export async function weaponShopMenu(game, stock, title = 'Ferreiro') {
       <div class="screen-head">
         <div class="screen-title">${title}</div>
         <div style="display:flex;gap:14px;align-items:center">
-          <span style="font-size:19px;color:var(--gold)">◈ ${game.gold}</span>
+          <span style="font-size:19px;color:var(--gold)">${game.devGold ? '◈ ∞' : `◈ ${game.gold}`}</span>
           <button class="screen-close">Sair</button>
         </div>
       </div>
@@ -556,7 +643,7 @@ export async function weaponShopMenu(game, stock, title = 'Ferreiro') {
             const owner = ownerOf(w);
             const owned = isOwned(id);
             const equipped = isEquipped(id);
-            const affordable = game.gold >= w.price;
+            const affordable = game.devGold || game.gold >= w.price;
             const status = equipped ? 'Equipado' : owned ? 'Equipar' : affordable ? 'Comprar' : 'Sem ouro';
             const price = equipped ? 'EM USO' : owned ? 'NA MOCHILA' : `◈ ${w.price}`;
             return `<div class="item-row clickable weapon-row ${i === sel ? 'sel' : ''} ${!owned && !affordable ? 'locked' : ''}" data-shop="${id}" data-i="${i}">
@@ -604,12 +691,12 @@ export async function weaponShopMenu(game, stock, title = 'Ferreiro') {
       scrollSelected();
       return;
     }
-    if (game.gold < w.price) {
+    if (!game.devGold && game.gold < w.price) {
       audio.sfx('cancel');
       ui.toast('Ouro insuficiente.', 'red', '◈');
       return;
     }
-    game.gold -= w.price;
+    if (!game.devGold) game.gold -= w.price;
     if (!game.weapons) game.weapons = {};
     game.weapons[id] = true;
     equipWeapon(owner, id);

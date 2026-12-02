@@ -568,18 +568,26 @@ function drawGroundShadow(g, x = 10, pass = false) {
   g.fill();
 }
 
-function drawLeg(g, d, R, x, y, lift) {
+function drawLeg(g, d, R, x, y, lift, far = false) {
   // Chibi legs are short and stubby. `lift` raises the whole leg for a step
   // (positive = up), so the planted foot stays on the y=26 ground line while
   // the stepping foot clears it instead of sinking past the sprite edge.
+  // In profile the far leg uses a darker ramp; without it the two lateral
+  // walk poses read as the exact same frame, since the legs are identical.
+  const pants = far ? darken(R.pants.base, 0.18) : R.pants.base;
+  const pantsHi = far ? R.pants.base : R.pants.hi;
+  const pantsLo = far ? darken(R.pants.base, 0.32) : R.pants.lo;
+  const boots = far ? darken(R.boots.base, 0.18) : R.boots.base;
+  const bootsHi = far ? R.boots.base : R.boots.hi;
+  const bootsLo = far ? darken(R.boots.base, 0.3) : R.boots.lo;
   const yy = y - lift;
   px(g, INK, x, yy, 4, 7);
-  px(g, R.pants.base, x + 1, yy + 1, 2, 4);
-  px(g, R.pants.hi, x + 1, yy + 1, 1, 3);
-  px(g, R.pants.lo, x + 2, yy + 1, 1, 4);
-  px(g, R.boots.base, x + 1, yy + 5, 3, 2);
-  px(g, R.boots.hi, x + 1, yy + 5, 3, 1);
-  px(g, R.boots.lo, x + 1, yy + 6, 3, 1);
+  px(g, pants, x + 1, yy + 1, 2, 4);
+  px(g, pantsHi, x + 1, yy + 1, 1, 3);
+  px(g, pantsLo, x + 2, yy + 1, 1, 4);
+  px(g, boots, x + 1, yy + 5, 3, 2);
+  px(g, bootsHi, x + 1, yy + 5, 3, 1);
+  px(g, bootsLo, x + 1, yy + 6, 3, 1);
 }
 
 function drawArm(g, d, R, x, y, swing, sleeve) {
@@ -820,11 +828,15 @@ function drawHuman(g, d, facing, frame) {
   drawCape(g, d, R, facing, top, f);
 
   if (facing === 'right') {
-    const backX = f === 1 ? 6 : f === 3 ? 12 : 8;
-    const frontX = f === 1 ? 12 : f === 3 ? 6 : 9;
-    const backLift = f === 3 ? 1 : 0;
-    const frontLift = f === 1 ? 1 : 0;
-    drawLeg(g, d, R, backX, 20 - bob, backLift);
+    // Profile stance stays fixed under the hips; the feet alternate lifting,
+    // exactly like the front view. Swapping the feet's x positions instead
+    // produced two visually identical frames, because both legs are identical
+    // except for the far-leg shading applied here.
+    const backX = 6;
+    const frontX = 11;
+    const backLift = f === 3 ? 2 : 0;
+    const frontLift = f === 1 ? 2 : 0;
+    drawLeg(g, d, R, backX, 20 - bob, backLift, true);
     drawLeg(g, d, R, frontX, 20 - bob, frontLift);
     // Arms counter-swing against the legs: the raised foot has the opposite
     // arm forward, which is what makes a two-pose cycle read naturally.

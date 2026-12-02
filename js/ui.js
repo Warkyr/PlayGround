@@ -244,7 +244,9 @@ class UI {
   }
 
   updateHUD(game) {
-    this.hudGold.textContent = game.gold;
+    // Test mode shows an infinity mark so the QA state is never mistaken for
+    // a real (and saveable) pile of gold.
+    this.hudGold.textContent = game.devGold ? '∞' : game.gold;
     const key = game.party.map((m) => m.id + m.level).join(',');
     if (key !== this.partyKey) {
       this.partyKey = key;

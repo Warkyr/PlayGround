@@ -520,6 +520,15 @@ button{font-family:inherit;color:inherit;}
 .item-use{font-size:14px;color:var(--blue);padding:5px 8px;border:1px solid rgba(135,201,234,.28);background:rgba(135,201,234,.06);cursor:pointer;}
 .item-use:hover{background:rgba(135,201,234,.16);}
 .key-note{font-size:15px;color:var(--muted);text-align:center;padding:20px;border:1px dashed rgba(210,180,130,.2);}
+.test-note{font-size:15px;line-height:1.25;color:var(--muted);margin:0 0 12px;max-width:640px;}
+.test-row{border-left:2px solid rgba(231,199,123,.38);}
+.test-row:hover,.test-row.sel{border-left-color:var(--gold);}
+.test-row .item-qty{font-family:var(--pixel);font-size:7px;color:var(--gold);white-space:nowrap;}
+@media (max-width:760px){
+  /* The level list can be long with a full party; the row subtitle already
+     explains the action, so drop the numeric badge on phones. */
+  .test-row .item-qty{display:none;}
+}
 
 .journal-section{margin-bottom:20px;}
 .journal-section h4{font-family:var(--pixel);font-size:8px;color:var(--gold);letter-spacing:1px;margin:0 0 9px;text-transform:uppercase;}
@@ -769,6 +778,9 @@ button{font-family:inherit;color:inherit;}
   .pnav-btn{font-size:14px;padding:6px 9px;white-space:nowrap;}
   .pnav-btn .ico{display:none;}
   .pause-content{padding:10px 14px;}
+  .test-note{display:none;}
+  .test-row{padding-top:6px;padding-bottom:6px;}
+  .test-row .item-name small{font-size:12.5px;margin-top:1px;}
   .pause-content.map-tab{padding:8px 12px;}
   #hud-minimap{width:124px;}
   .worldmap-layout{grid-template-columns:minmax(0,1fr) 208px;gap:8px;}
