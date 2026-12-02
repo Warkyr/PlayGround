@@ -68,6 +68,8 @@ body.playing #topbar{opacity:1;transform:none}
 .stat-chip .val{font-weight:800;font-size:15px;letter-spacing:.2px}
 .stat-chip .lab{font-size:8px;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim);margin-top:1px}
 .stat-col{display:flex;flex-direction:column;line-height:1.1}
+.money-chip.infinite{border-color:rgba(245,185,66,.5);box-shadow:0 0 18px rgba(245,185,66,.16)}
+.money-chip.infinite .val{color:var(--gold);text-shadow:0 0 12px rgba(245,185,66,.4)}
 .star-chip .ico{background:rgba(245,185,66,.14);color:var(--gold);font-size:14px}
 .star-meter{position:relative;font-size:12px;letter-spacing:1px;line-height:1;height:13px;width:73px;overflow:hidden;color:rgba(255,247,234,.18)}
 .star-meter .base{position:absolute;inset:0;white-space:nowrap}
@@ -230,6 +232,42 @@ body.playing #objective{opacity:1;transform:none}
 .recipe-card.active .rc-toggle i{left:16px;background:#1c3a24}
 .manage-team-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .manage-empty{font-size:10px;color:var(--dim);text-align:center;padding:18px 0}
+.test-tools{display:flex;align-items:center;gap:11px;padding:12px;border-radius:12px;margin-bottom:12px;
+  border:1px solid rgba(245,185,66,.22);background:linear-gradient(160deg,rgba(245,185,66,.12),rgba(255,247,234,.025));
+  transition:.18s}
+.test-tools.on{border-color:rgba(116,214,141,.42);background:linear-gradient(160deg,rgba(116,214,141,.14),rgba(255,247,234,.025))}
+.tt-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:18px;flex:0 0 auto;
+  background:rgba(245,185,66,.14);border:1px solid rgba(245,185,66,.2)}
+.test-tools.on .tt-ico{background:rgba(116,214,141,.14);border-color:rgba(116,214,141,.24)}
+.tt-copy{flex:1;min-width:0}
+.tt-title{font-size:11px;font-weight:800}
+.tt-desc{font-size:8.5px;line-height:1.45;color:var(--dim);margin-top:2px}
+.switch{width:46px;height:26px;border-radius:99px;background:rgba(255,247,234,.14);position:relative;flex:0 0 auto;
+  border:1px solid rgba(255,247,234,.12);transition:.18s}
+.switch i{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:.18s}
+.switch.on{background:linear-gradient(145deg,#9ff0ad,#5ed17a);border-color:rgba(116,214,141,.5)}
+.switch.on i{left:23px;background:#1c3a24}
+.uniform-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:10px}
+.uniform-card{display:flex;align-items:center;gap:11px;padding:10px;border-radius:12px;text-align:left;
+  border:1px solid rgba(255,247,234,.09);background:linear-gradient(160deg,rgba(255,247,234,.06),rgba(255,247,234,.025));
+  transition:transform .16s,border-color .16s,background .16s}
+.uniform-card:hover:not(:disabled){transform:translateY(-1px);border-color:rgba(245,185,66,.34)}
+.uniform-card.equipped{border-color:rgba(245,185,66,.55);background:linear-gradient(160deg,rgba(245,185,66,.15),rgba(255,247,234,.03))}
+.uniform-card:disabled{opacity:.55;cursor:not-allowed}
+.uniform-swatch{width:54px;height:60px;border-radius:11px;flex:0 0 auto;display:grid;place-items:center;
+  font-size:23px;position:relative;border:1px solid rgba(255,247,234,.16);overflow:hidden;
+  background:linear-gradient(135deg,var(--u-shirt) 0 50%,var(--u-apron) 50% 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.uniform-swatch::after{content:'';position:absolute;left:8px;right:8px;bottom:6px;height:4px;border-radius:3px;background:var(--u-accent)}
+.uniform-swatch span{filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.uniform-info{flex:1;min-width:0}
+.uniform-name{font-size:11.5px;font-weight:800;line-height:1.2;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.u-badge{font-size:7px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;color:#2b1c0c;
+  background:linear-gradient(145deg,#ffd479,#e9a638);padding:2px 5px;border-radius:4px}
+.uniform-desc{font-size:8.5px;line-height:1.4;color:var(--dim);margin-top:3px}
+.uniform-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
+.uniform-foot .price{font-size:11px}
+.uniform-foot .card-buy{height:24px;font-size:9px;padding:0 8px}
 
 /* ============ WORLD LABELS ============ */
 .world-labels{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
@@ -459,6 +497,7 @@ body.playing #objective{opacity:1;transform:none}
   .manage-tabs{flex-wrap:wrap}
   .manage-tab{flex:1 1 44%;height:32px;font-size:9px;gap:3px;padding:0 3px}
   .manage-grid{grid-template-columns:1fr}
+  .uniform-grid{grid-template-columns:1fr}
   .recipe-grid{grid-template-columns:1fr}
   .manage-body{max-height:62vh}
 }
@@ -498,7 +537,7 @@ body.playing #objective{opacity:1;transform:none}
       <span class="brand-sub">Seu bistrô 3D</span>
     </div>
   </div>
-  <div class="stat-chip money-chip" title="Dinheiro disponível">
+  <div class="stat-chip money-chip" id="moneyChip" title="Dinheiro disponível">
     <span class="ico">$</span>
     <div class="stat-col"><span class="val" id="moneyVal">$0</span><span class="lab">Caixa</span></div>
   </div>
@@ -633,6 +672,7 @@ body.playing #objective{opacity:1;transform:none}
       <button class="manage-tab" data-mtab="menu" role="tab">📜 Cardápio</button>
       <button class="manage-tab" data-mtab="upgrades" role="tab">⚡ Melhorias</button>
       <button class="manage-tab" data-mtab="team" role="tab">👥 Equipe</button>
+      <button class="manage-tab" data-mtab="uniforms" role="tab">🎽 Uniformes</button>
     </div>
     <div class="manage-body" id="manageBody"></div>
   </div>
@@ -754,6 +794,36 @@ const STAFF_DEFS = {
 const STAFF_NAMES = ['Ana', 'Bia', 'Caio', 'Duda', 'Enzo', 'Flora', 'Gabi', 'Hugo', 'Iara', 'João',
   'Kika', 'Léo', 'Malu', 'Nina', 'Otto', 'Pipa', 'Rui', 'Sol', 'Téo', 'Vivi'];
 
+const UNIFORMS = [
+  {
+    id: 'classic', name: 'Clássico da Casa', icon: '👨‍🍳', price: 0,
+    desc: 'Avental escuro e camisa creme. O visual original do chef.',
+    shirt: '#f1e8d6', apron: '#2f3833', pants: '#2c3330', accent: '#b23b32'
+  },
+  {
+    id: 'trattoria', name: 'Trattoria', icon: '🍅', price: 160,
+    desc: 'Tons de terracota e avental creme, direto de uma cantina italiana.',
+    shirt: '#b34d3f', apron: '#f0e4cc', pants: '#3b2c26', accent: '#e4b45a'
+  },
+  {
+    id: 'bistro', name: 'Bistrô Francês', icon: '🥖', price: 240,
+    desc: 'Azul-marinho elegante com avental areia e detalhes claros.',
+    shirt: '#2f4a63', apron: '#d9c9a8', pants: '#26303a', accent: '#f3e8d2'
+  },
+  {
+    id: 'tropical', name: 'Tropical', icon: '🌴', price: 340,
+    desc: 'Verde-petróleo, avental manga e um toque de coral. Pura energia.',
+    shirt: '#2e8b7a', apron: '#f2c14e', pants: '#2b3d3a', accent: '#ef6f51'
+  },
+  {
+    id: 'noir', name: 'Chef Noir', icon: '✨', price: 520,
+    desc: 'Preto sofisticado com avental dourado para uma cozinha de estrelas.',
+    shirt: '#23262b', apron: '#c9a227', pants: '#17191c', accent: '#f5d47a'
+  }
+];
+function uniformById(id) { return UNIFORMS.find((u) => u.id === id) || UNIFORMS[0]; }
+const INFINITE_MONEY = 999999999;
+
 const state = {
   started: false,
   running: false,
@@ -774,6 +844,10 @@ const state = {
   buildType: null,
   buildCat: 'machines',
   menu: { ...DEFAULT_MENU },
+  uniform: 'classic',
+  ownedUniforms: ['classic'],
+  infiniteMoney: false,
+  moneyBackup: null,
   manageTab: 'build',
   closing: false,
   summaryOpen: false,
@@ -884,8 +958,12 @@ function writeSave() {
   if (!state.started) return;
   try {
     const data = {
-      version: 2,
-      money: Math.round(state.money),
+      version: 3,
+      money: state.infiniteMoney ? Math.round(state.moneyBackup ?? 420) : Math.round(state.money),
+      moneyBackup: state.moneyBackup,
+      infiniteMoney: state.infiniteMoney,
+      uniform: state.uniform,
+      ownedUniforms: [...state.ownedUniforms],
       reputation: state.reputation,
       day: state.day,
       dayTime: state.dayTime,
@@ -905,7 +983,16 @@ function deleteSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
 }
 function applySave(data) {
-  state.money = Number.isFinite(data.money) ? data.money : 420;
+  state.infiniteMoney = !!data.infiniteMoney;
+  state.moneyBackup = Number.isFinite(data.moneyBackup) ? data.moneyBackup : null;
+  state.money = state.infiniteMoney
+    ? INFINITE_MONEY
+    : (Number.isFinite(data.money) ? data.money : 420);
+  state.ownedUniforms = Array.isArray(data.ownedUniforms)
+    ? data.ownedUniforms.filter((id) => UNIFORMS.some((u) => u.id === id))
+    : ['classic'];
+  if (!state.ownedUniforms.includes('classic')) state.ownedUniforms.unshift('classic');
+  state.uniform = state.ownedUniforms.includes(data.uniform) ? data.uniform : 'classic';
   state.reputation = clamp(Number(data.reputation) || 2.2, 0.5, 5);
   state.day = Math.max(1, Math.round(data.day || 1));
   state.dayTime = clamp(Number(data.dayTime) || 0, 0, 0.75);
@@ -2998,7 +3085,8 @@ function makeCharacter(kind, opts = {}) {
   const shirt = makeMat(opts.shirt || pick(SHIRT_COLORS), { roughness: 0.94 });
   const pants = makeMat(opts.pants || pick(PANTS_COLORS), { roughness: 0.95 });
   const hair = makeMat(opts.hair || pick(HAIR_COLORS), { roughness: 0.98 });
-  const apron = makeMat(kind === 'player' ? '#2f3833' : (kind === 'staff' ? '#3a3f3b' : '#6b4a36'), { roughness: 0.95 });
+  const apron = makeMat(opts.apron || (kind === 'player' ? '#2f3833' : (kind === 'staff' ? '#3a3f3b' : '#6b4a36')), { roughness: 0.95 });
+  const accent = makeMat(opts.accent || '#b23b32', { roughness: 0.8 });
   const shoe = MAT.shoe;
 
   const leftLeg = new THREE.Group(); leftLeg.position.set(-0.135, 0.68, 0); body.add(leftLeg);
@@ -3019,7 +3107,7 @@ function makeCharacter(kind, opts = {}) {
   if (kind === 'player') {
     // Chef double-breasted jacket detail
     for (let i = 0; i < 3; i++) addSphere(body, 0.022, MAT.cream, 0.1, 1.2 - i * 0.14, 0.3, 5, { cast: false });
-    addBox(body, 0.16, 0.08, 0.06, makeMat('#b23b32'), 0, 1.35, 0.24, 0, { cast: false });
+    addBox(body, 0.16, 0.08, 0.06, accent, 0, 1.35, 0.24, 0, { cast: false });
   }
   if (kind === 'staff' && opts.role === 'waiter') {
     addBox(body, 0.09, 0.07, 0.05, makeMat('#1f2320'), 0, 1.34, 0.27, 0, { cast: false });
@@ -4007,10 +4095,14 @@ function fireStaff(staff, silent = false) {
    ============================================================ */
 class Player extends Actor {
   constructor() {
+    const u = uniformById(state.uniform);
+    const skin = pick(SKIN_COLORS);
+    const hair = pick(HAIR_COLORS);
     super('player', makeCharacter('player', {
-      skin: pick(SKIN_COLORS), hair: pick(HAIR_COLORS), shirt: '#f1e8d6', pants: '#2c3330'
+      skin, hair, shirt: u.shirt, pants: u.pants, apron: u.apron, accent: u.accent
     }), { x: 0, z: 5.6, speed: 3.05, navMode: 'staff', rot: Math.PI, labelClass: 'player' });
     this.role = 'player';
+    this.look = { skin, hair };
     this.queue = [];
     this.name = 'Chef';
     const ring = new THREE.Mesh(
@@ -4627,6 +4719,36 @@ function updateEffects(dt) {
 }
 
 /* ============================================================
+   PLAYER UNIFORM
+   ============================================================ */
+function refreshPlayerUniform() {
+  const p = runtime.player;
+  if (!p) return;
+  const u = uniformById(state.uniform);
+  const fresh = makeCharacter('player', {
+    skin: p.look?.skin, hair: p.look?.hair,
+    shirt: u.shirt, pants: u.pants, apron: u.apron, accent: u.accent
+  });
+  const keys = ['body', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+  const oldAnim = p.anim;
+  for (const key of keys) {
+    const part = oldAnim?.[key];
+    if (part && part.parent) part.parent.remove(part);
+  }
+  const freshAnim = fresh.userData.anim;
+  for (const key of keys) {
+    const part = freshAnim[key];
+    if (part) { fresh.remove(part); p.root.add(part); }
+  }
+  p.anim = freshAnim;
+  p.root.userData.anim = freshAnim;
+  for (const key of keys) {
+    const part = oldAnim?.[key];
+    if (part) part.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
+  }
+}
+
+/* ============================================================
    START / RESET
    ============================================================ */
 function resetRuntime() {
@@ -4651,6 +4773,10 @@ function resetStateToNew() {
   state.dayTime = 0;
   state.upgrades = { speed: 0, price: 0, marketing: 0 };
   state.menu = { ...DEFAULT_MENU };
+  state.uniform = 'classic';
+  state.ownedUniforms = ['classic'];
+  state.infiniteMoney = false;
+  state.moneyBackup = null;
   state.furniture = [];
   state.staff = [];
   state.stats = { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
@@ -4790,9 +4916,14 @@ function getObjective() {
   return { title: 'Torne-se 5 estrelas', desc: 'Reputação máxima, equipe afiada e um salão lotado.', progress: clamp(state.reputation / 5, 0, 0.99) };
 }
 function updateHUD(force = false) {
-  const money = Math.round(state.money);
+  const money = state.infiniteMoney ? '∞' : Math.round(state.money);
   if (force || hudCache.money !== money) {
-    $('#moneyVal').textContent = fmtMoney(money);
+    $('#moneyVal').textContent = state.infiniteMoney ? '∞' : fmtMoney(money);
+    const chip = $('#moneyChip');
+    if (chip) {
+      chip.classList.toggle('infinite', state.infiniteMoney);
+      chip.title = state.infiniteMoney ? 'Dinheiro infinito (modo teste)' : 'Dinheiro disponível';
+    }
     hudCache.money = money;
   }
   const rep = clamp(state.reputation, 0, 5);
@@ -4996,6 +5127,83 @@ function renderTeamContent() {
     <div class="manage-team-list">${staffList}</div>`;
 }
 
+/* ---------------- UNIFORMS / TEST TOOLS ---------------- */
+function testToolsHTML() {
+  const on = state.infiniteMoney;
+  return `<div class="test-tools${on ? ' on' : ''}">
+    <div class="tt-ico">🧪</div>
+    <div class="tt-copy">
+      <div class="tt-title">Modo teste · Dinheiro infinito</div>
+      <div class="tt-desc">Libera todas as compras sem se preocupar com o caixa. Ao desligar, o saldo volta ao valor de antes do teste.</div>
+    </div>
+    <button type="button" class="switch${on ? ' on' : ''}" data-infinite="toggle" role="switch" aria-checked="${on}" aria-label="Dinheiro infinito"><i></i></button>
+  </div>`;
+}
+function uniformCardHTML(u) {
+  const owned = state.ownedUniforms.includes(u.id);
+  const equipped = state.uniform === u.id;
+  const poor = !owned && state.money < u.price;
+  const price = equipped ? 'Em uso' : (owned ? 'Adquirido' : fmtMoney(u.price));
+  const button = equipped ? 'Equipado' : (owned ? 'Equipar' : (poor ? 'Sem caixa' : 'Comprar'));
+  return `<button type="button" class="uniform-card${equipped ? ' equipped' : ''}${owned ? ' owned' : ''}"
+    data-uniform="${u.id}" ${poor ? 'disabled' : ''}
+    style="--u-shirt:${u.shirt};--u-apron:${u.apron};--u-accent:${u.accent}">
+    <div class="uniform-swatch"><span>${u.icon}</span></div>
+    <div class="uniform-info">
+      <div class="uniform-name">${u.name}${equipped ? '<span class="u-badge">Em uso</span>' : ''}</div>
+      <div class="uniform-desc">${u.desc}</div>
+      <div class="uniform-foot"><span class="price${owned ? ' free' : ''}">${price}</span><span class="card-buy">${button}</span></div>
+    </div>
+  </button>`;
+}
+function renderUniformContent() {
+  return `<p class="manage-section-note">Personalize o visual do chef com <b>5 uniformes</b>. Uniformes comprados ficam guardados no salvamento e podem ser trocados quando quiser.</p>
+    ${testToolsHTML()}
+    <div class="uniform-grid">${UNIFORMS.map(uniformCardHTML).join('')}</div>`;
+}
+function setInfiniteMoney(on) {
+  if (on === state.infiniteMoney) return;
+  if (on) {
+    state.moneyBackup = Math.round(state.money);
+    state.infiniteMoney = true;
+    state.money = INFINITE_MONEY;
+    toast('Dinheiro infinito ativado. Bom teste!', 'gold', '🧪');
+  } else {
+    state.infiniteMoney = false;
+    state.money = Number.isFinite(state.moneyBackup) ? state.moneyBackup : 420;
+    state.moneyBackup = null;
+    toast('Dinheiro infinito desativado.', 'gold', '💸');
+  }
+  sfx.click();
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+}
+function buyOrEquipUniform(id) {
+  const u = uniformById(id);
+  const owned = state.ownedUniforms.includes(id);
+  if (!owned) {
+    if (state.money < u.price) { sfx.error(); toast('Dinheiro insuficiente para este uniforme.', 'bad', '💸'); return; }
+    state.money -= u.price;
+    state.stats.spent += u.price;
+    state.dayStats.spent += u.price;
+    state.ownedUniforms.push(id);
+    state.uniform = id;
+    refreshPlayerUniform();
+    sfx.cash();
+    toast(u.name + ' comprado e equipado!', 'good', u.icon);
+  } else {
+    if (state.uniform === id) { toast('Este uniforme já está em uso.', 'gold', u.icon); return; }
+    state.uniform = id;
+    refreshPlayerUniform();
+    sfx.click();
+    toast('Uniforme trocado para ' + u.name + '.', 'good', u.icon);
+  }
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+}
+
 /* ---------------- MANAGE MODAL ---------------- */
 function renderManageBody() {
   const body = $('#manageBody');
@@ -5004,6 +5212,7 @@ function renderManageBody() {
   if (state.manageTab === 'build') body.innerHTML = renderBuildContent();
   else if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
   else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
+  else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformContent();
   else body.innerHTML = renderTeamContent();
 }
 function switchManageTab(tab) {
@@ -5075,7 +5284,8 @@ function toggleSound() {
 function updateStartInfo() {
   const data = readSave();
   if (data) {
-    $('#startSaveInfo').textContent = `Continuar: Dia ${data.day || 1} · ${fmtMoney(data.money || 0)} · ${(Number(data.reputation) || 2.2).toFixed(1)}★`;
+    const moneyLabel = data.infiniteMoney ? '∞' : fmtMoney(data.money || 0);
+    $('#startSaveInfo').textContent = `Continuar: Dia ${data.day || 1} · ${moneyLabel} · ${(Number(data.reputation) || 2.2).toFixed(1)}★`;
     $('#newGameBtn').classList.remove('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Continuar';
   } else {
@@ -5491,6 +5701,10 @@ function setupUI() {
   $('#manageBody').addEventListener('click', (e) => {
     const cat = e.target.closest('[data-cat]');
     if (cat) { switchBuildCat(cat.dataset.cat); return; }
+    const infinite = e.target.closest('[data-infinite]');
+    if (infinite) { setInfiniteMoney(!state.infiniteMoney); return; }
+    const uniform = e.target.closest('[data-uniform]');
+    if (uniform) { buyOrEquipUniform(uniform.dataset.uniform); return; }
     const build = e.target.closest('[data-build]');
     if (build) { closeManage(); enterBuildMode(build.dataset.build); return; }
     const recipe = e.target.closest('[data-recipe]');
