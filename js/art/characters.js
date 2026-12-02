@@ -497,6 +497,23 @@ function drawWeapon(g, d, facing) {
     px(g, '#3a2416', 16, 15, 3, 1);
     return;
   }
+  if (w === 'bow') {
+    // A yew bow carried at the side. The limbs curve away from the body so the
+    // silhouette stays readable against grass, stone and snow.
+    const wood = '#4a2e1c', woodHi = '#8a6a3a';
+    const limb = [
+      [14, 5], [15, 6], [16, 7], [17, 8], [17, 9], [17, 10], [17, 11],
+      [17, 12], [17, 13], [17, 14], [17, 15], [17, 16], [16, 17], [15, 18],
+      [14, 19], [13, 20], [13, 21],
+    ];
+    for (const [x, y] of limb) px(g, wood, x, y, 2, 2);
+    px(g, woodHi, 16, 8, 1, 3);
+    px(g, woodHi, 16, 17, 1, 3);
+    px(g, '#e8e0cc', 12, 7, 1, 14);
+    px(g, '#c9a44c', 15, 13, 4, 2);
+    px(g, '#e7c77b', 17, 13, 1, 1);
+    return;
+  }
   // Sword sheathed on the back, with a worn leather scabbard and gold chape.
   px(g, '#2a1a12', 4, 18, 12, 4);
   px(g, '#4a2e1c', 5, 17, 10, 2);
@@ -950,6 +967,31 @@ function drawPoseWeapon(g, d, pose, lean, top) {
     return;
   }
 
+  if (w === 'bow') {
+    const wood = '#4a2e1c', woodHi = '#8a6a3a';
+    const bx = hx + 4;
+    const by = handY;
+    // Front arm reaches forward; the bow sits just beyond the hand.
+    px(g, o, hx - 1, handY - 1, 6, 3);
+    px(g, d.top, hx - 1, handY - 1, 2, 2);
+    px(g, d.skin, hx + 1, handY, 3, 2);
+    for (let i = -9; i <= 9; i++) {
+      const curve = Math.round(2 - Math.abs(i) * 0.16);
+      px(g, wood, bx + curve, by + i, 2, 1);
+    }
+    px(g, woodHi, bx + 1, by - 7, 1, 3);
+    px(g, woodHi, bx + 1, by + 5, 1, 3);
+    const pull = pose === 'windup' ? -3 : 0;
+    px(g, '#e8e0cc', bx - 4 + pull, by - 8, 1, 17);
+    px(g, gold, bx + 1, by - 1, 3, 2);
+    const tip = pose === 'strike' ? 18 : 17;
+    px(g, steel, bx - 7, by, tip - (bx - 7), 1);
+    px(g, steelHi, tip, by - 1, 1, 3);
+    px(g, '#5a3a22', bx - 7, by + 1, 3, 1);
+    px(g, o, hx, handY, 3, 3);
+    return;
+  }
+
   if (w === 'axe' || w === 'club') {
     const ax = hx + 1;
     px(g, '#5a3a22', ax, 2, 2, 20);
@@ -1048,17 +1090,20 @@ function flipCanvas(src) {
   return c;
 }
 
-export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false) {
+export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false, weaponType = null) {
   const def = HUMANS[id];
-  if (!def) return getCharSprite('villager1', facing, frame, pose, blink);
-  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}`;
+  if (!def) return getCharSprite('villager1', facing, frame, pose, blink, weaponType);
+  // Class weapons override the character sheet's default prop (Kael with a
+  // bow or staff, for example) without duplicating the whole sprite.
+  const art = weaponType ? { ...def, weapon: weaponType } : def;
+  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}|${weaponType || ''}`;
   if (cache.has(key)) return cache.get(key);
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.imageSmoothingEnabled = false;
   const paint = (ctx, face) => {
-    if (pose && face === 'right') drawRightPose(ctx, def, pose);
-    else if (pose) drawHuman(ctx, def, face, 0);
-    else drawHuman(ctx, def, face, frame);
+    if (pose && face === 'right') drawRightPose(ctx, art, pose);
+    else if (pose) drawHuman(ctx, art, face, 0);
+    else drawHuman(ctx, art, face, frame);
     if (blink) drawBlink(ctx, def, face);
   };
   if (facing === 'left') {
@@ -1073,10 +1118,10 @@ export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink
   return c;
 }
 
-function getSilhouette(id, facing, frame, pose = null, blink = false) {
-  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}`;
+function getSilhouette(id, facing, frame, pose = null, blink = false, weaponType = null) {
+  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}|${weaponType || ''}`;
   if (silhouetteCache.has(key)) return silhouetteCache.get(key);
-  const src = getCharSprite(id, facing, frame, pose, blink);
+  const src = getCharSprite(id, facing, frame, pose, blink, weaponType);
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.drawImage(src, 0, 0);
   g.globalCompositeOperation = 'source-atop';
@@ -1090,8 +1135,8 @@ function getSilhouette(id, facing, frame, pose = null, blink = false) {
 // battle-specific sheets; scaleX/scaleY/rot squash the sprite around its feet.
 export function drawCharacter(g, id, x, y, facing = 'down', frame = 0, scale = 3, opts = {}) {
   const spr = opts.flash
-    ? getSilhouette(id, facing, frame, opts.pose, opts.blink)
-    : getCharSprite(id, facing, frame, opts.pose, opts.blink);
+    ? getSilhouette(id, facing, frame, opts.pose, opts.blink, opts.weapon)
+    : getCharSprite(id, facing, frame, opts.pose, opts.blink, opts.weapon);
   const w = ART_W * scale, h = ART_H * scale;
   const dx = Math.round(x - w / 2), dy = Math.round(y - h);
   const transformed = opts.scaleX != null || opts.scaleY != null || opts.rot;

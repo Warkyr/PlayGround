@@ -150,7 +150,10 @@ const SCRIPTS = {
         ['Haldor', 'A bigorna está quente. Se o ouro estiver frio, volte depois.'],
       ]);
     }
-    await ctx.weaponShop(['ironSword', 'steelSword'], 'Haldor · Ferreiro');
+    await ctx.weaponShop([
+      'ironSword', 'recurveBow', 'runedStaff',
+      'ironGreatsword', 'pilgrimStaff',
+    ], 'Haldor · Ferreiro');
   },
 
   async blacksmith_night(g, ctx) {
@@ -169,6 +172,7 @@ const SCRIPTS = {
     await ctx.weaponShop([
       'steelSword', 'dawnblade',
       'steelGreatsword', 'bulwark',
+      'longBow', 'auroraBow',
       'crystalStaff', 'auroraStaff',
       'blessedStaff', 'dawnStaff',
     ], 'Ferreira Anka · Forja da Resistência');

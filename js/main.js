@@ -9,8 +9,8 @@ import {
   renderGround, tileWalkable, drawWaterShimmer, drawTitleBG, THEMES, getCharSprite, isBlinking,
 } from './art.js';
 import {
-  CHAPTERS, ITEMS, ENCOUNTERS, makeMember, levelUpMember, getMap, MAPS,
-  normalizeWeapon, getQuestTarget,
+  CHAPTERS, ITEMS, ENCOUNTERS, CLASSES, makeMember, levelUpMember, getMap, MAPS,
+  normalizeWeapon, recalcMember, maxOutMember, pointsPerLevel, getQuestTarget,
 } from './data.js';
 import { pauseMenu, shopMenu, weaponShopMenu } from './ui-menus.js';
 import { drawMinimap } from './minimap.js';
@@ -104,13 +104,15 @@ function npcPresent(n) { return !n.when || n.when(game); }
 function chestPresent(c) { return !c.when || c.when(game); }
 
 // ------------------------------------------------------------------ state
-function newGame() {
+function newGame(classId = 'warrior') {
+  const hero = makeMember('kael', 1, CLASSES[classId] ? classId : 'warrior');
   game = {
     flags: {}, triggers: {}, chests: {}, seen: {}, visited: {},
-    party: [makeMember('kael', 1)],
+    party: [hero],
     gold: 45,
     inventory: { potion: 3, ether: 1 },
-    weapons: { trainingSword: true },
+    weapons: { [hero.weapon]: true },
+    dev: { infiniteGold: false, maxStats: false },
     chapter: 0,
     chapterLabel: 'Capítulo I',
     quest: 'Encontre Lyra no centro da vila.',
@@ -142,6 +144,7 @@ function loadGame(save) {
     visited: save.visited || {},
     inventory: save.inventory || {},
     weapons: save.weapons || {},
+    dev: { infiniteGold: false, maxStats: false, ...(save.dev || {}) },
     journal: Array.isArray(save.journal) ? save.journal.filter((mission) => mission && typeof mission.text === 'string') : [],
     party: save.party,
     chapter: save.chapter || 0,
@@ -165,10 +168,18 @@ function loadGame(save) {
     m.status = {};
     m.buffs = [];
     m.defending = false;
+    if (!m.skills) m.skills = [];
+    // normalizeWeapon resolves legacy saves without a class (the old data was
+    // tied to a specific character) and fixes any weapon above the level cap.
+    normalizeWeapon(m);
+    if (m.points == null) {
+      // Saves from before stat points existed receive the points they would
+      // have earned on the way to their current level.
+      m.points = Math.max(0, ((m.level || 1) - 1) * pointsPerLevel(m.classId));
+    }
+    recalcMember(m);
     m.hp = clamp(Number(m.hp) || 0, 0, m.maxHp);
     m.mp = clamp(Number(m.mp) || 0, 0, m.maxMp);
-    if (!m.skills) m.skills = [];
-    normalizeWeapon(m);
     if (m.weapon) game.weapons[m.weapon] = true;
   }
   const map = getMap(save.mapId) || MAPS.village;
@@ -193,6 +204,7 @@ function saveGame(silent = true) {
     gold: game.gold,
     inventory: game.inventory,
     weapons: game.weapons || {},
+    dev: game.dev || {},
     chapter: game.chapter,
     quest: game.quest,
     journal: game.journal,
@@ -483,6 +495,7 @@ const storyCtx = {
     const m = makeMember(id, level);
     m.hp = m.maxHp;
     m.mp = m.maxMp;
+    if (game.dev?.maxStats) maxOutMember(m);
     if (m.weapon) game.weapons[m.weapon] = true;
     game.party.push(m);
     ui.updateHUD(game);
@@ -707,7 +720,9 @@ function drawWorld() {
   const breathe = player.moving ? 1 : 1 + Math.sin(time * 2.1) * 0.012;
   drawables.push({
     y: pp2.y,
-    draw: () => drawCharacter(g, 'kael', pp2.x, pp2.y, player.dir, walkingFrame, 1, { alpha: 1, blink: playerBlink, scaleY: breathe }),
+    draw: () => drawCharacter(g, 'kael', pp2.x, pp2.y, player.dir, walkingFrame, 1, {
+      alpha: 1, blink: playerBlink, scaleY: breathe, weapon: game.party[0]?.weaponType,
+    }),
   });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
@@ -924,6 +939,14 @@ async function boot() {
 
     if (action === 'continue' && save) {
       if (!loadGame(save)) newGame();
+    } else if (action === 'new') {
+      const picked = await ui.choice('Escolha a classe de Kael', [
+        { label: 'Guerreiro — espada, HP e defesa', value: 'warrior' },
+        { label: 'Arqueiro — arco, velocidade e precisão', value: 'archer' },
+        { label: 'Mago — magia, MP e cura', value: 'mage' },
+      ]);
+      if (!picked) continue;
+      newGame(picked);
     } else {
       newGame();
     }

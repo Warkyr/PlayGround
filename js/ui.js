@@ -298,6 +298,9 @@ class UI {
   }
 
   updateHUD(game) {
+    // Test toggle: keep the purse topped up after every purchase anywhere in
+    // the UI, without every menu needing to know about the dev flag.
+    if (game.dev?.infiniteGold) game.gold = Math.max(game.gold, 999999);
     this.hudGold.textContent = game.gold;
     const key = game.party.map((m) => m.id + m.level).join(',');
     if (key !== this.partyKey) {

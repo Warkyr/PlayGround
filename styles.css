@@ -446,6 +446,18 @@ button{font-family:inherit;color:inherit;}
 .stat-card .sc-skills{display:flex;flex-wrap:wrap;gap:4px;margin-top:9px;}
 .skill-tag{font-size:14px;color:#c5c8d6;padding:3px 7px;background:rgba(135,201,234,.08);border:1px solid rgba(135,201,234,.2);}
 .skill-tag.locked{opacity:.35;}
+.sc-class{display:inline-block;padding:2px 6px;margin-right:2px;color:var(--cls,#e7c77b);background:color-mix(in srgb, var(--cls,#e7c77b) 12%, transparent);border:1px solid color-mix(in srgb, var(--cls,#e7c77b) 34%, transparent);font-size:13px;letter-spacing:.3px;}
+.sc-points{margin:2px 0 8px;font-size:14px;color:var(--muted);}
+.sc-points.has{color:#f2e4b8;padding:5px 9px;background:rgba(231,199,123,.08);border:1px dashed rgba(231,199,123,.4);}
+.sc-points b{font-family:var(--pixel);font-size:10px;color:var(--gold);margin-right:4px;}
+.stat-attr.stat-alloc{cursor:pointer;position:relative;padding-right:22px;transition:background .12s,border-color .12s;}
+.stat-attr.stat-alloc:hover,.stat-attr.stat-alloc.sel{background:rgba(231,199,123,.13);border-color:var(--gold);}
+.stat-plus{position:absolute;right:5px;top:6px;font-style:normal;font-size:14px;line-height:1;color:#1b140c;background:var(--gold);width:14px;height:14px;text-align:center;border-radius:2px;opacity:.9;}
+.alloc-bonus{font-size:12px;color:#8fd9a2;margin-left:4px;}
+.sc-weapon-req{font-size:12px;color:var(--muted);letter-spacing:.4px;margin-top:4px;text-align:right;}
+.respec-row{margin-top:8px;padding:5px 9px;font-size:13px;color:#d8c79a;text-align:center;background:rgba(0,0,0,.2);border:1px solid rgba(210,180,130,.14);}
+.respec-row:hover,.respec-row.sel{background:rgba(231,199,123,.12);border-color:var(--gold);color:#fff2cf;}
+.sys-divider{margin:14px 0 4px;font-family:var(--pixel);font-size:7px;color:var(--gold);letter-spacing:1.2px;}
 
 .item-list{display:flex;flex-direction:column;gap:6px;}
 .item-row{display:grid;grid-template-columns:28px 1fr auto auto;align-items:center;gap:10px;padding:9px 12px;background:rgba(255,255,255,.022);border:1px solid rgba(210,180,130,.13);}

@@ -33,6 +33,18 @@ export const SKILLS = {
   tempestade: { name: 'Tempestade Glacial', cost: 20, target: 'allEnemies', kind: 'mag', power: 1.35, element: 'ice',
     desc: 'Uma tempestade de gelo atinge todos os inimigos.', fx: 'iceAll', sfx: 'ice' },
 
+  // Arqueiro (classe que Kael pode adotar)
+  tiro: { name: 'Tiro Certeiro', cost: 4, target: 'enemy', kind: 'phys', power: 1.55, element: 'none',
+    desc: 'Uma flecha no ponto fraco. Barata e precisa.', fx: 'slash', sfx: 'hit' },
+  marca: { name: 'Marca do Caçador', cost: 6, target: 'enemy', kind: 'debuff', buff: { stat: 'def', mult: 0.7, turns: 3 },
+    desc: 'Expõe a guarda do alvo. Reduz a DEF por 3 turnos.', fx: 'debuff', sfx: 'debuff' },
+  chuva: { name: 'Chuva de Flechas', cost: 10, target: 'allEnemies', kind: 'phys', power: 1.05, element: 'none',
+    desc: 'Uma saraivada atinge todos os inimigos.', fx: 'quake', sfx: 'hit' },
+  flecha_gelo: { name: 'Flecha Glacial', cost: 8, target: 'enemy', kind: 'phys', power: 1.6, element: 'ice',
+    status: { id: 'stun', chance: 0.25, turns: 1 }, desc: 'Ponta de gelo. Pode congelar o alvo.', fx: 'ice', sfx: 'ice' },
+  flecha_aurora: { name: 'Flecha da Aurora', cost: 16, target: 'allEnemies', kind: 'phys', power: 1.35, element: 'holy',
+    desc: 'Flechas de luz caem sobre todos os inimigos.', fx: 'holyAll', sfx: 'holy' },
+
   // Garrick
   muralha: { name: 'Muralha de Aço', cost: 8, target: 'allAllies', kind: 'buff', buff: { stat: 'def', mult: 1.5, turns: 3 },
     desc: 'Ergue a guarda. DEF de todos os aliados aumenta.', fx: 'shield', sfx: 'buff' },
@@ -74,30 +86,60 @@ export const SKILLS = {
   inferno: { name: 'Inferno', cost: 0, target: 'allEnemies', kind: 'mag', power: 1.55, element: 'fire', status: { id: 'burn', chance: 0.5, turns: 3 }, fx: 'fireAll', sfx: 'fire' },
 };
 
+// Classes define the hero's identity, growth curve and skill ladder. Kael
+// chooses one at the start of a new game; the other party members already have
+// a fixed class that matches their role in the story.
+export const CLASSES = {
+  warrior: {
+    id: 'warrior', name: 'Guerreiro', role: 'Linha de frente', title: 'Lâmina da Alvorada', icon: '⚔', color: '#e7c77b',
+    weaponType: 'sword', pointsPerLevel: 3,
+    base: { hp: 120, mp: 24, atk: 16, def: 11, mag: 5, res: 7, spd: 10, lck: 6 },
+    growth: { hp: 15, mp: 3, atk: 2.5, def: 1.5, mag: 0.4, res: 0.8, spd: 0.8, lck: 0.4 },
+    skills: [['golpe', 1], ['grito', 3], ['investida', 5], ['lamina', 8], ['aurora', 12]],
+    desc: 'Aço e resistência. Segura a linha enquanto os aliados respiram.',
+  },
+  archer: {
+    id: 'archer', name: 'Arqueiro', role: 'Dano à distância', title: 'Olho da Tempestade', icon: '➶', color: '#a8d8b0',
+    weaponType: 'bow', pointsPerLevel: 3,
+    base: { hp: 105, mp: 36, atk: 15, def: 9, mag: 8, res: 8, spd: 15, lck: 10 },
+    growth: { hp: 12, mp: 4, atk: 2.1, def: 1, mag: 0.7, res: 0.8, spd: 1.5, lck: 1.1 },
+    skills: [['tiro', 1], ['marca', 3], ['chuva', 5], ['flecha_gelo', 8], ['flecha_aurora', 12]],
+    desc: 'Velocidade e precisão. Encontra a brecha que o inimigo esqueceu.',
+  },
+  mage: {
+    id: 'mage', name: 'Mago', role: 'Magia e suporte', title: 'Voz da Aurora', icon: '✦', color: '#b795e8',
+    weaponType: 'staff', pointsPerLevel: 3,
+    base: { hp: 90, mp: 64, atk: 8, def: 7, mag: 22, res: 13, spd: 11, lck: 8 },
+    growth: { hp: 9, mp: 5, atk: 0.6, def: 0.9, mag: 2.4, res: 1.2, spd: 0.8, lck: 0.6 },
+    skills: [['fogo', 1], ['gelo', 1], ['cura', 1], ['barreira', 6], ['tempestade', 11]],
+    desc: 'Elementos e cura. Frágil de perto, devastador de longe.',
+  },
+};
+
 export const CHARACTERS = {
   kael: {
-    name: 'Kael', role: 'Espadachim da Aurora', sprite: 'kael', accent: '#e7c77b',
+    name: 'Kael', role: 'Espadachim da Aurora', sprite: 'kael', accent: '#e7c77b', classId: 'warrior',
     base: { hp: 120, mp: 24, atk: 16, def: 11, mag: 5, res: 7, spd: 10, lck: 6 },
     growth: { hp: 15, mp: 3, atk: 2.5, def: 1.5, mag: 0.4, res: 0.8, spd: 0.8, lck: 0.4 },
     skills: [['golpe', 1], ['grito', 3], ['investida', 5], ['lamina', 8], ['aurora', 12]],
     bio: 'Um lenhador de Brumalva que perdeu tudo — e decidiu não perder a si mesmo.',
   },
   mira: {
-    name: 'Mira', role: 'Maga Errante', sprite: 'mira', accent: '#b795e8',
+    name: 'Mira', role: 'Maga Errante', sprite: 'mira', accent: '#b795e8', classId: 'mage',
     base: { hp: 95, mp: 70, atk: 8, def: 8, mag: 24, res: 14, spd: 13, lck: 8 },
     growth: { hp: 8, mp: 5, atk: 0.5, def: 0.8, mag: 2.4, res: 1.2, spd: 0.8, lck: 0.5 },
     skills: [['fogo', 1], ['gelo', 1], ['cura', 1], ['barreira', 6], ['tempestade', 11]],
     bio: 'Sobrevivente da purga de magos. Esconde a dor atrás de piadas afiadas.',
   },
   garrick: {
-    name: 'Garrick', role: 'Cavaleiro Caído', sprite: 'garrick', accent: '#a8c4e0',
+    name: 'Garrick', role: 'Cavaleiro Caído', sprite: 'garrick', accent: '#a8c4e0', classId: 'warrior',
     base: { hp: 200, mp: 30, atk: 24, def: 20, mag: 4, res: 10, spd: 7, lck: 4 },
     growth: { hp: 18, mp: 2, atk: 1.8, def: 1.8, mag: 0.2, res: 0.8, spd: 0.4, lck: 0.2 },
     skills: [['muralha', 1], ['brado', 1], ['sismico', 3], ['juramento', 6]],
     bio: 'O último cavaleiro da Velha Guarda. Encontrou um aluno no fundo do abismo.',
   },
   lyra: {
-    name: 'Lyra', role: 'Sacerdotisa da Aurora', sprite: 'lyra', accent: '#bfe3a8',
+    name: 'Lyra', role: 'Sacerdotisa da Aurora', sprite: 'lyra', accent: '#bfe3a8', classId: 'mage',
     base: { hp: 130, mp: 65, atk: 10, def: 10, mag: 20, res: 16, spd: 11, lck: 9 },
     growth: { hp: 11, mp: 4, atk: 0.7, def: 1, mag: 2, res: 1.4, spd: 0.7, lck: 0.5 },
     skills: [['cura_maior', 1], ['luz', 1], ['bencao', 3], ['prece', 7], ['alvorada', 12]],
@@ -119,44 +161,58 @@ export const ITEMS = {
   cellkey: { name: 'Chave da Cela', icon: '⚿', desc: 'Ferro enferrujado. Abre o que o abismo trancou.', key: true },
 };
 
-// Weapons are kept separate from consumables: they are bought at the smith,
-// auto-equipped to their owner and never appear in the battle item menu.
+// Weapons are kept separate from consumables. Each one belongs to a class and
+// has a minimum level: a Nv 4 bow cannot be equipped by a Nv 3 archer. The
+// smith still auto-equips what you buy, but only when the requirement is met.
 export const WEAPONS = {
-  trainingSword: { name: 'Espada de Treino', icon: '†', user: 'kael', price: 0, atk: 0,
+  // Guerreiro — espadas
+  trainingSword: { name: 'Espada de Treino', icon: '†', class: 'warrior', type: 'sword', level: 1, prefer: 'kael', price: 0, atk: 0,
     desc: 'A velha espada de lenhador. Gasta, mas ainda corta.' },
-  ironSword: { name: 'Espada de Ferro', icon: '†', user: 'kael', price: 80, atk: 3,
-    desc: 'Aço simples, bem temperado. +3 ATQ.' },
-  steelSword: { name: 'Lâmina de Aço', icon: '†', user: 'kael', price: 220, atk: 6,
-    desc: 'Forjada para durar mais que o ódio. +6 ATQ.' },
-  dawnblade: { name: 'Gume da Aurora', icon: '✦', user: 'kael', price: 480, atk: 9, res: 3,
-    desc: 'A primeira luz do amanhecer presa no fio. +9 ATQ, +3 RES.' },
+  ironSword: { name: 'Espada de Ferro', icon: '†', class: 'warrior', type: 'sword', level: 4, prefer: 'kael', price: 80, atk: 3,
+    desc: 'Aço simples, bem temperado. +3 ATQ. Requer Nv 4.' },
+  steelSword: { name: 'Lâmina de Aço', icon: '†', class: 'warrior', type: 'sword', level: 8, prefer: 'kael', price: 220, atk: 6,
+    desc: 'Forjada para durar mais que o ódio. +6 ATQ. Requer Nv 8.' },
+  dawnblade: { name: 'Gume da Aurora', icon: '✦', class: 'warrior', type: 'sword', level: 12, prefer: 'kael', price: 480, atk: 9, res: 3,
+    desc: 'A primeira luz do amanhecer presa no fio. +9 ATQ, +3 RES. Requer Nv 12.' },
 
-  oldGreatsword: { name: 'Montante Velho', icon: '†', user: 'garrick', price: 0, atk: 0, def: 0,
+  // Guerreiro — montantes
+  oldGreatsword: { name: 'Montante Velho', icon: '†', class: 'warrior', type: 'sword', level: 1, prefer: 'garrick', price: 0, atk: 0, def: 0,
     desc: 'Pesado, marcado por batalhas. Ainda digno de um cavaleiro.' },
-  ironGreatsword: { name: 'Montante de Ferro', icon: '‡', user: 'garrick', price: 100, atk: 2, def: 2,
-    desc: 'Um muro de aço com fio. +2 ATQ, +2 DEF.' },
-  steelGreatsword: { name: 'Montante de Aço', icon: '‡', user: 'garrick', price: 240, atk: 4, def: 4,
-    desc: 'Feito para proteger quem está atrás. +4 ATQ, +4 DEF.' },
-  bulwark: { name: 'Baluarte de Ferro', icon: '◆', user: 'garrick', price: 500, atk: 6, def: 7,
-    desc: 'A última parede entre a aurora e a escuridão. +6 ATQ, +7 DEF.' },
+  ironGreatsword: { name: 'Montante de Ferro', icon: '‡', class: 'warrior', type: 'sword', level: 4, prefer: 'garrick', price: 100, atk: 2, def: 2,
+    desc: 'Um muro de aço com fio. +2 ATQ, +2 DEF. Requer Nv 4.' },
+  steelGreatsword: { name: 'Montante de Aço', icon: '‡', class: 'warrior', type: 'sword', level: 8, prefer: 'garrick', price: 240, atk: 4, def: 4,
+    desc: 'Feito para proteger quem está atrás. +4 ATQ, +4 DEF. Requer Nv 8.' },
+  bulwark: { name: 'Baluarte de Ferro', icon: '◆', class: 'warrior', type: 'sword', level: 12, prefer: 'garrick', price: 500, atk: 6, def: 7,
+    desc: 'A última parede entre a aurora e a escuridão. +6 ATQ, +7 DEF. Requer Nv 12.' },
 
-  apprenticeStaff: { name: 'Cajado de Aprendiz', icon: '†', user: 'mira', price: 0, mag: 0,
+  // Arqueiro — arcos
+  huntingBow: { name: 'Arco de Caça', icon: '➶', class: 'archer', type: 'bow', level: 1, prefer: 'kael', price: 0, atk: 0, spd: 1,
+    desc: 'Madeira flexível e corda nova. O suficiente para começar.' },
+  recurveBow: { name: 'Arco Recurvo', icon: '➶', class: 'archer', type: 'bow', level: 4, prefer: 'kael', price: 85, atk: 3, spd: 1,
+    desc: 'Curvas curtas, disparo rápido. +3 ATQ, +1 VEL. Requer Nv 4.' },
+  longBow: { name: 'Arco Longo', icon: '➶', class: 'archer', type: 'bow', level: 8, prefer: 'kael', price: 225, atk: 6, spd: 2,
+    desc: 'Alcance de caçador experiente. +6 ATQ, +2 VEL. Requer Nv 8.' },
+  auroraBow: { name: 'Arco da Aurora', icon: '✧', class: 'archer', type: 'bow', level: 12, prefer: 'kael', price: 490, atk: 9, spd: 3, lck: 2,
+    desc: 'Cada flecha carrega um fio de amanhecer. +9 ATQ, +3 VEL, +2 SOR. Requer Nv 12.' },
+
+  // Mago — cajados
+  apprenticeStaff: { name: 'Cajado de Aprendiz', icon: '†', class: 'mage', type: 'staff', level: 1, prefer: 'mira', price: 0, mag: 0,
     desc: 'Madeira torta, mas o cristal ainda responde.' },
-  runedStaff: { name: 'Cajado Rúnico', icon: '✦', user: 'mira', price: 90, mag: 3, res: 1,
-    desc: 'Runas antigas canalizam melhor a magia. +3 MAG, +1 RES.' },
-  crystalStaff: { name: 'Cajado de Cristal', icon: '✦', user: 'mira', price: 230, mag: 5, res: 3,
-    desc: 'O cristal canta quando a magia passa. +5 MAG, +3 RES.' },
-  auroraStaff: { name: 'Cajado da Aurora', icon: '✧', user: 'mira', price: 480, mag: 8, res: 5,
-    desc: 'Um fio de luz do amanhecer dentro da pedra. +8 MAG, +5 RES.' },
+  runedStaff: { name: 'Cajado Rúnico', icon: '✦', class: 'mage', type: 'staff', level: 4, prefer: 'mira', price: 90, mag: 3, res: 1,
+    desc: 'Runas antigas canalizam melhor a magia. +3 MAG, +1 RES. Requer Nv 4.' },
+  crystalStaff: { name: 'Cajado de Cristal', icon: '✦', class: 'mage', type: 'staff', level: 8, prefer: 'mira', price: 230, mag: 5, res: 3,
+    desc: 'O cristal canta quando a magia passa. +5 MAG, +3 RES. Requer Nv 8.' },
+  auroraStaff: { name: 'Cajado da Aurora', icon: '✧', class: 'mage', type: 'staff', level: 12, prefer: 'mira', price: 480, mag: 8, res: 5,
+    desc: 'Um fio de luz do amanhecer dentro da pedra. +8 MAG, +5 RES. Requer Nv 12.' },
 
-  noviceStaff: { name: 'Cajado de Noviça', icon: '†', user: 'lyra', price: 0, mag: 0, res: 0,
+  noviceStaff: { name: 'Cajado de Noviça', icon: '†', class: 'mage', type: 'staff', level: 1, prefer: 'lyra', price: 0, mag: 0, res: 0,
     desc: 'Simples, gasto pelo uso. A fé faz o resto.' },
-  pilgrimStaff: { name: 'Cajado de Peregrina', icon: '✦', user: 'lyra', price: 95, mag: 3, res: 2,
-    desc: 'Carregado por estradas longas e preces silenciosas. +3 MAG, +2 RES.' },
-  blessedStaff: { name: 'Cajado Abençoado', icon: '✦', user: 'lyra', price: 240, mag: 5, res: 4,
-    desc: 'Cada entalhe guarda uma bênção. +5 MAG, +4 RES.' },
-  dawnStaff: { name: 'Cajado do Amanhecer', icon: '✧', user: 'lyra', price: 500, mag: 8, res: 6,
-    desc: 'Aurora e oração na mesma haste. +8 MAG, +6 RES.' },
+  pilgrimStaff: { name: 'Cajado de Peregrina', icon: '✦', class: 'mage', type: 'staff', level: 4, prefer: 'lyra', price: 95, mag: 3, res: 2,
+    desc: 'Carregado por estradas longas e preces silenciosas. +3 MAG, +2 RES. Requer Nv 4.' },
+  blessedStaff: { name: 'Cajado Abençoado', icon: '✦', class: 'mage', type: 'staff', level: 8, prefer: 'lyra', price: 240, mag: 5, res: 4,
+    desc: 'Cada entalhe guarda uma bênção. +5 MAG, +4 RES. Requer Nv 8.' },
+  dawnStaff: { name: 'Cajado do Amanhecer', icon: '✧', class: 'mage', type: 'staff', level: 12, prefer: 'lyra', price: 500, mag: 8, res: 6,
+    desc: 'Aurora e oração na mesma haste. +8 MAG, +6 RES. Requer Nv 12.' },
 };
 
 export const DEFAULT_WEAPONS = {
@@ -166,6 +222,25 @@ export const DEFAULT_WEAPONS = {
   lyra: 'noviceStaff',
 };
 
+export const CLASS_DEFAULT_WEAPONS = {
+  warrior: 'trainingSword',
+  archer: 'huntingBow',
+  mage: 'apprenticeStaff',
+};
+
+export function defaultWeaponFor(id, classId) {
+  if (id === 'kael' && classId && classId !== 'warrior') {
+    return CLASS_DEFAULT_WEAPONS[classId] || 'trainingSword';
+  }
+  return DEFAULT_WEAPONS[id] || CLASS_DEFAULT_WEAPONS[classId] || 'trainingSword';
+}
+
+export function canEquip(m, id) {
+  const w = WEAPONS[id];
+  if (!m || !w) return false;
+  return w.class === (m.classId || 'warrior') && (m.level || 1) >= (w.level || 1);
+}
+
 export function weaponBonusText(w) {
   if (!w) return 'Sem arma';
   const parts = [];
@@ -173,31 +248,31 @@ export function weaponBonusText(w) {
   if (w.mag) parts.push(`+${w.mag} MAG`);
   if (w.def) parts.push(`+${w.def} DEF`);
   if (w.res) parts.push(`+${w.res} RES`);
+  if (w.spd) parts.push(`+${w.spd} VEL`);
+  if (w.lck) parts.push(`+${w.lck} SOR`);
   return parts.length ? parts.join(' · ') : 'Sem bônus';
 }
 
-function ensureBaseStats(m) {
-  if (Number.isFinite(m.baseAtk)) return;
-  const s = statsFor(m.id, m.level || 1);
-  m.baseAtk = s.atk;
-  m.baseMag = s.mag;
-  m.baseDef = s.def;
-  m.baseRes = s.res;
+export function weaponRequirementText(w) {
+  if (!w) return '';
+  const cls = CLASSES[w.class];
+  return `${cls?.name || 'Classe'} · Nv ${w.level || 1}`;
 }
 
 export function applyWeapon(m) {
-  ensureBaseStats(m);
   const w = WEAPONS[m.weapon];
-  m.atk = m.baseAtk + (w?.atk || 0);
-  m.mag = m.baseMag + (w?.mag || 0);
-  m.def = m.baseDef + (w?.def || 0);
-  m.res = m.baseRes + (w?.res || 0);
+  m.atk = (m.baseAtk || 0) + (w?.atk || 0);
+  m.mag = (m.baseMag || 0) + (w?.mag || 0);
+  m.def = (m.baseDef || 0) + (w?.def || 0);
+  m.res = (m.baseRes || 0) + (w?.res || 0);
+  m.spd = (m.baseSpd || 0) + (w?.spd || 0);
+  m.lck = (m.baseLck || 0) + (w?.lck || 0);
+  m.weaponType = w?.type || CLASSES[m.classId]?.weaponType || 'sword';
   return w;
 }
 
 export function equipWeapon(m, id) {
-  const w = WEAPONS[id];
-  if (!m || !w || w.user !== m.id) return false;
+  if (!canEquip(m, id)) return false;
   m.weapon = id;
   applyWeapon(m);
   return true;
@@ -205,8 +280,9 @@ export function equipWeapon(m, id) {
 
 export function normalizeWeapon(m) {
   if (!m) return null;
-  if (!m.weapon || !WEAPONS[m.weapon] || WEAPONS[m.weapon].user !== m.id) {
-    m.weapon = DEFAULT_WEAPONS[m.id] || null;
+  if (!CLASSES[m.classId]) m.classId = CHARACTERS[m.id]?.classId || 'warrior';
+  if (!m.weapon || !WEAPONS[m.weapon] || !canEquip(m, m.weapon)) {
+    m.weapon = defaultWeaponFor(m.id, m.classId);
   }
   applyWeapon(m);
   return m.weapon;
@@ -253,26 +329,87 @@ export function xpToNext(level) {
   return Math.round(20 * Math.pow(level, 1.35));
 }
 
-export function statsFor(id, level) {
-  const c = CHARACTERS[id];
+// ------------------------------------------------------------------ stats
+export const STAT_KEYS = ['hp', 'mp', 'atk', 'def', 'mag', 'res', 'spd', 'lck'];
+export const STAT_LABELS = {
+  hp: 'HP', mp: 'MP', atk: 'ATQ', def: 'DEF', mag: 'MAG', res: 'RES', spd: 'VEL', lck: 'SOR',
+};
+// Each unspent point is worth this much of the chosen attribute. HP and MP
+// give chunkier numbers so spending there competes with raw damage stats.
+export const POINT_VALUE = { hp: 8, mp: 4, atk: 1, def: 1, mag: 1, res: 1, spd: 1, lck: 1 };
+export const TEST_MAX = { hp: 9999, mp: 999, atk: 999, def: 999, mag: 999, res: 999, spd: 999, lck: 999 };
+
+export function zeroAlloc() {
+  return { hp: 0, mp: 0, atk: 0, def: 0, mag: 0, res: 0, spd: 0, lck: 0 };
+}
+
+export function pointsPerLevel(classId) {
+  return CLASSES[classId]?.pointsPerLevel || 3;
+}
+
+export function statsFor(id, level, classId = null) {
+  const c = CHARACTERS[id] || CHARACTERS.kael;
+  const cid = id === 'kael' ? (classId || c.classId || 'warrior') : (c.classId || 'warrior');
+  const cls = CLASSES[cid] || CLASSES.warrior;
+  const base = id === 'kael' ? cls.base : c.base;
+  const growth = id === 'kael' ? cls.growth : c.growth;
   const l = Math.max(1, level) - 1;
   const s = {};
-  for (const k of ['hp', 'mp', 'atk', 'def', 'mag', 'res', 'spd', 'lck']) {
-    s[k] = Math.round(c.base[k] + c.growth[k] * l);
-  }
+  for (const k of STAT_KEYS) s[k] = Math.round(base[k] + growth[k] * l);
   return s;
 }
 
-export function makeMember(id, level) {
-  const c = CHARACTERS[id];
-  const stats = statsFor(id, level);
+export function skillListFor(m) {
+  if (m.id === 'kael') return (CLASSES[m.classId] || CLASSES.warrior).skills;
+  return CHARACTERS[m.id]?.skills || [];
+}
+
+function skillsForMember(id, classId, level) {
+  const list = id === 'kael'
+    ? (CLASSES[classId] || CLASSES.warrior).skills
+    : (CHARACTERS[id]?.skills || []);
+  return list.filter(([, lv]) => lv <= level).map(([sid]) => sid);
+}
+
+// Recompute every derived value from level, class, allocated points and the
+// equipped weapon. All other code can keep reading m.atk/m.maxHp as before.
+export function recalcMember(m) {
+  if (!m) return m;
+  if (!CLASSES[m.classId]) m.classId = CHARACTERS[m.id]?.classId || 'warrior';
+  if (!m.alloc) m.alloc = zeroAlloc();
+  // Kael's title follows the class chosen at the start; the other heroes keep
+  // the story role their character sheet defines.
+  if (m.id === 'kael') m.role = (CLASSES[m.classId] || CLASSES.warrior).title || m.role;
+  const s = statsFor(m.id, m.level || 1, m.classId);
+  const a = m.alloc;
+  m.baseAtk = s.atk + (a.atk || 0);
+  m.baseDef = s.def + (a.def || 0);
+  m.baseMag = s.mag + (a.mag || 0);
+  m.baseRes = s.res + (a.res || 0);
+  m.baseSpd = s.spd + (a.spd || 0);
+  m.baseLck = s.lck + (a.lck || 0);
+  m.maxHp = s.hp + (a.hp || 0) * POINT_VALUE.hp;
+  m.maxMp = s.mp + (a.mp || 0) * POINT_VALUE.mp;
+  applyWeapon(m);
+  m.hp = Math.max(0, Math.min(m.maxHp, Number.isFinite(m.hp) ? m.hp : m.maxHp));
+  m.mp = Math.max(0, Math.min(m.maxMp, Number.isFinite(m.mp) ? m.mp : m.maxMp));
+  return m;
+}
+
+export function makeMember(id, level = 1, classId = null) {
+  const c = CHARACTERS[id] || CHARACTERS.kael;
+  const cid = id === 'kael' ? (classId || c.classId || 'warrior') : (c.classId || 'warrior');
+  const stats = statsFor(id, level, cid);
   const member = {
-    id, name: c.name, role: c.role, sprite: c.sprite, accent: c.accent,
+    id, name: c.name, role: id === 'kael' ? (CLASSES[cid]?.title || c.role) : c.role, sprite: c.sprite, accent: c.accent, classId: cid,
     level, xp: 0, hp: stats.hp, mp: stats.mp, maxHp: stats.hp, maxMp: stats.mp,
     atk: stats.atk, def: stats.def, mag: stats.mag, res: stats.res, spd: stats.spd, lck: stats.lck,
     baseAtk: stats.atk, baseDef: stats.def, baseMag: stats.mag, baseRes: stats.res,
-    weapon: DEFAULT_WEAPONS[id] || null,
-    skills: c.skills.filter(([, lv]) => lv <= level).map(([sid]) => sid),
+    baseSpd: stats.spd, baseLck: stats.lck,
+    alloc: zeroAlloc(),
+    points: Math.max(0, (level - 1) * pointsPerLevel(cid)),
+    weapon: defaultWeaponFor(id, cid),
+    skills: skillsForMember(id, cid, level),
     status: {}, buffs: [], defending: false,
   };
   applyWeapon(member);
@@ -282,22 +419,62 @@ export function makeMember(id, level) {
 export function levelUpMember(m, levels = 1) {
   const gains = [];
   for (let i = 0; i < levels; i++) {
-    const before = statsFor(m.id, m.level);
+    const before = statsFor(m.id, m.level, m.classId);
     m.level++;
-    const after = statsFor(m.id, m.level);
+    const after = statsFor(m.id, m.level, m.classId);
     const diff = {};
-    for (const k of Object.keys(after)) diff[k] = after[k] - before[k];
-    m.maxHp = after.hp; m.maxMp = after.mp;
-    m.baseAtk = after.atk; m.baseDef = after.def; m.baseMag = after.mag; m.baseRes = after.res;
-    m.spd = after.spd; m.lck = after.lck;
-    applyWeapon(m);
+    for (const k of STAT_KEYS) diff[k] = after[k] - before[k];
+    m.points = (m.points || 0) + pointsPerLevel(m.classId);
+    recalcMember(m);
     m.hp = Math.min(m.maxHp, m.hp + diff.hp);
     m.mp = Math.min(m.maxMp, m.mp + diff.mp);
-    const newSkills = CHARACTERS[m.id].skills.filter(([sid, lv]) => lv === m.level && !m.skills.includes(sid)).map(([sid]) => sid);
+    const newSkills = skillListFor(m)
+      .filter(([sid, lv]) => lv === m.level && !m.skills.includes(sid))
+      .map(([sid]) => sid);
     m.skills.push(...newSkills);
     gains.push({ level: m.level, diff, newSkills });
   }
   return gains;
+}
+
+export function allocateStat(m, stat) {
+  if (!m || !STAT_KEYS.includes(stat) || (m.points || 0) <= 0) return false;
+  if (!m.alloc) m.alloc = zeroAlloc();
+  const oldMaxHp = m.maxHp, oldMaxMp = m.maxMp;
+  m.alloc[stat] = (m.alloc[stat] || 0) + 1;
+  m.points--;
+  recalcMember(m);
+  if (stat === 'hp') m.hp = Math.min(m.maxHp, m.hp + (m.maxHp - oldMaxHp));
+  if (stat === 'mp') m.mp = Math.min(m.maxMp, m.mp + (m.maxMp - oldMaxMp));
+  return true;
+}
+
+export function respecMember(m) {
+  if (!m || !m.alloc) return 0;
+  const spent = STAT_KEYS.reduce((n, k) => n + (m.alloc[k] || 0), 0);
+  if (!spent) return 0;
+  m.alloc = zeroAlloc();
+  m.points = (m.points || 0) + spent;
+  recalcMember(m);
+  return spent;
+}
+
+export function maxOutMember(m) {
+  if (!m) return m;
+  m.level = 60;
+  m.alloc = zeroAlloc();
+  const base = statsFor(m.id, m.level, m.classId);
+  m.alloc.hp = Math.max(0, Math.ceil((TEST_MAX.hp - base.hp) / POINT_VALUE.hp));
+  m.alloc.mp = Math.max(0, Math.ceil((TEST_MAX.mp - base.mp) / POINT_VALUE.mp));
+  for (const k of ['atk', 'def', 'mag', 'res', 'spd', 'lck']) {
+    m.alloc[k] = Math.max(0, TEST_MAX[k] - base[k]);
+  }
+  m.points = 0;
+  recalcMember(m);
+  m.hp = m.maxHp;
+  m.mp = m.maxMp;
+  m.skills = skillListFor(m).map(([sid]) => sid);
+  return m;
 }
 
 export const STATUS_INFO = {

@@ -586,14 +586,14 @@ export function drawBattleFrame(state, now) {
         const pk = base - k * 0.05;
         if (pk < 0) continue;
         const pp = Math.sin(clamp(pk, 0, 1) * Math.PI);
-        drawCharacter(g, m.sprite, m.bx + (m.anim.dx || 34) * pp, m.by + bob, 'right', 0, m.bs, { alpha: 0.08 * (4 - k), pose });
+        drawCharacter(g, m.sprite, m.bx + (m.anim.dx || 34) * pp, m.by + bob, 'right', 0, m.bs, { alpha: 0.08 * (4 - k), pose, weapon: m.weaponType });
       }
       // Dust kicked up at the feet during the dash.
       if (chance(0.4)) {
         state.fx.burst(m.bx - 6, m.by, { count: 1, colors: ['#c9b98a', '#8a7a5a'], speedMin: 8, speedMax: 38, gravity: -8, sizeMin: 1, sizeMax: 2.4, lifeMin: 0.2, lifeMax: 0.45, glow: false });
       }
     }
-    drawCharacter(g, m.sprite, m.bx + dx + rx, m.by + bob + dy, 'right', 0, m.bs, { flash: m.flashT > 0, pose, blink, scaleX: sx, scaleY: sy, rot });
+    drawCharacter(g, m.sprite, m.bx + dx + rx, m.by + bob + dy, 'right', 0, m.bs, { flash: m.flashT > 0, pose, blink, scaleX: sx, scaleY: sy, rot, weapon: m.weaponType });
     if (state.current === m && state.phase === 'command') {
       g.fillStyle = 'rgba(231,199,123,.85)';
       const ay = m.by - 28 * m.bs - 18 + Math.sin(state.time * 4) * 3;
@@ -603,7 +603,7 @@ export function drawBattleFrame(state, now) {
   // dead allies
   for (const m of state.allies.filter((x) => x.hp <= 0)) {
     g.save(); g.globalAlpha = 0.28; g.translate(0, 10);
-    drawCharacter(g, m.sprite, m.bx, m.by, 'right', 0, m.bs, { alpha: 0.7 });
+    drawCharacter(g, m.sprite, m.bx, m.by, 'right', 0, m.bs, { alpha: 0.7, weapon: m.weaponType });
     g.restore();
   }
 
