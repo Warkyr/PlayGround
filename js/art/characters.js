@@ -568,15 +568,17 @@ function drawGroundShadow(g, x = 10, pass = false) {
   g.fill();
 }
 
-function drawLeg(g, d, R, x, y, lift) {
-  // Chibi legs are short and stubby; the feet stay anchored at y=26.
-  px(g, INK, x, y + lift, 4, 7);
-  px(g, R.pants.base, x + 1, y + 1 + lift, 2, 4);
-  px(g, R.pants.hi, x + 1, y + 1 + lift, 1, 3);
-  px(g, R.pants.lo, x + 2, y + 1 + lift, 1, 4);
-  px(g, R.boots.base, x + 1, y + 5 + lift, 3, 2);
-  px(g, R.boots.hi, x + 1, y + 5 + lift, 3, 1);
-  px(g, R.boots.lo, x + 1, y + 6 + lift, 3, 1);
+function drawLeg(g, d, R, x, y, lift = 0) {
+  // Chibi legs are short and stubby. `lift` raises the swinging leg so the
+  // boot clears the floor by a pixel, which is what sells the walk at 3x.
+  const y0 = y - lift;
+  px(g, INK, x, y0, 4, 7);
+  px(g, R.pants.base, x + 1, y0 + 1, 2, 4);
+  px(g, R.pants.hi, x + 1, y0 + 1, 1, 3);
+  px(g, R.pants.lo, x + 2, y0 + 1, 1, 4);
+  px(g, R.boots.base, x + 1, y0 + 5, 3, 2);
+  px(g, R.boots.hi, x + 1, y0 + 5, 3, 1);
+  px(g, R.boots.lo, x + 1, y0 + 6, 3, 1);
 }
 
 function drawArm(g, d, R, x, y, swing, sleeve) {
@@ -798,30 +800,30 @@ function drawHead(g, d, R, facing, bob = 0) {
   else drawHeadFront(g, d, R, bob);
 }
 
-// 4-frame walk cycle: 0 idle, 1 left contact, 2 passing, 3 right contact.
-// The passing frame lifts the body 1px and closes the legs, which reads far
-// better than a two-frame flicker while keeping the pixel grid untouched.
+// Two-frame walk, 0 idle / 1 left lead / 3 right lead. Frame 2 is kept as a
+// neutral mid-stride for callers that still ask for a fourth pose, but the
+// overworld only alternates 1 and 3, one pose per tile step, GBA style.
 function drawHuman(g, d, facing, frame) {
   const f = ((frame | 0) % 4 + 4) % 4;
-  const contact = f === 1 || f === 3;
-  const pass = f === 2;
-  const bob = pass ? 1 : 0;
+  const stride = f === 1 ? 1 : f === 3 ? -1 : 0;
+  const walking = stride !== 0;
+  // One frame rides a pixel higher. At 3x this is a 3px bob that reads as a
+  // step without breaking the pixel grid or rescaling the sprite.
+  const bob = f === 1 ? 1 : 0;
   const top = 10 - bob;
-  const armSwing = f === 1 ? -1 : f === 3 ? 1 : 0;
-  const leftLift = f === 3 ? 1 : 0;
-  const rightLift = f === 1 ? 1 : 0;
+  const armSwing = stride;
   const R = materials(d);
 
-  drawGroundShadow(g, 10, pass);
+  drawGroundShadow(g, 10, walking);
   drawCape(g, d, R, facing, top, f);
 
   if (facing === 'right') {
-    const backX = f === 1 ? 6 : f === 3 ? 12 : 8;
-    const frontX = f === 1 ? 12 : f === 3 ? 6 : 9;
-    const backLift = f === 3 ? 1 : 0;
-    const frontLift = f === 1 ? 1 : 0;
-    drawLeg(g, d, R, backX, 20 - bob, backLift);
-    drawLeg(g, d, R, frontX, 20 - bob, frontLift);
+    // The far leg and the near leg cross under the torso; the swinging one is
+    // raised 2px so its boot clearly separates from the planted foot.
+    const backX = stride > 0 ? 5 : stride < 0 ? 10 : 8;
+    const frontX = stride > 0 ? 12 : stride < 0 ? 6 : 9;
+    drawLeg(g, d, R, backX, 20, stride > 0 ? 2 : 0);
+    drawLeg(g, d, R, frontX, 20, stride < 0 ? 2 : 0);
     drawArm(g, d, R, 5, top + 2 - armSwing, 0, R.top.lo);
     drawTorsoProfile(g, d, R, top, 6);
     drawSkirtProfile(g, d, R, top);
@@ -832,9 +834,12 @@ function drawHuman(g, d, facing, frame) {
     return;
   }
 
-  const spread = contact ? 1 : 0;
-  drawLeg(g, d, R, 5 - spread, 20 - bob, leftLift);
-  drawLeg(g, d, R, 11 + spread, 20 - bob, rightLift);
+  // Front/back views: the lifted foot tucks inward and up, giving the legs a
+  // clear alternating arc instead of a rigid two-pixel shuffle.
+  const leftX = stride > 0 ? 4 : stride < 0 ? 6 : 5;
+  const rightX = stride < 0 ? 12 : stride > 0 ? 10 : 11;
+  drawLeg(g, d, R, leftX, 20, stride < 0 ? 2 : 0);
+  drawLeg(g, d, R, rightX, 20, stride > 0 ? 2 : 0);
   drawArm(g, d, R, 2, top + 1 - armSwing, 0, R.top.lo);
   drawArm(g, d, R, 15, top + 1 + armSwing, 0, R.top.lo);
   drawTorso(g, d, R, top, facing === 'up');

@@ -235,7 +235,7 @@ function setMap(id, x, y, dir = 'up') {
   player = {
     x, y, dir,
     fromX: x, fromY: y,
-    moving: false, t: 1, frame: 0, walkPhase: 0,
+    moving: false, t: 1, frame: 0, walkStep: 0,
   };
   groundCanvas = renderGround(map);
   ambientType = map.ambient || 'dust';
@@ -320,6 +320,10 @@ function tryMove(dir) {
   player.y += dy;
   player.moving = true;
   player.t = 0;
+  // Two-frame walk, GBA style: each tile step swaps the leading leg. Tying the
+  // pose to the step instead of a wall clock keeps the feet planted and avoids
+  // the sprite flickering mid-stride.
+  player.walkStep = player.walkStep ? 0 : 1;
   player.stepDuration = STEP_TIME * Math.hypot(dx, dy);
   stepSound++;
   if (stepSound % 2 === 0) audio.sfx('step');
@@ -379,9 +383,6 @@ function updateExplore(dt) {
   if (player.bump > 0) player.bump = Math.max(0, player.bump - dt);
   if (player.moving) {
     player.t += dt / (player.stepDuration || STEP_TIME);
-    // Quantized walk clock remains continuous across tiles. Keeping the phase
-    // tied to elapsed movement avoids snap/restart frames at tile boundaries.
-    player.walkPhase += dt;
     dustTimer += dt;
     if (dustTimer > 0.12) {
       dustTimer = 0;
@@ -396,14 +397,17 @@ function updateExplore(dt) {
         });
       }
     }
-    if (player.t >= 1) {
-      player.t = 1;
-      player.moving = false;
-      player.fromX = player.x;
-      player.fromY = player.y;
-      onStepComplete();
-    }
-    return;
+    if (player.t < 1) return;
+    player.t = 1;
+    player.moving = false;
+    player.fromX = player.x;
+    player.fromY = player.y;
+    onStepComplete();
+    // Fall through so held input starts the next tile in this same frame.
+    // Previously the loop returned here and the renderer drew one idle frame
+    // between steps, making the two-frame cycle flash with legs together at
+    // every tile boundary.
+    if (mode !== 'explore' || isBusy() || !player) return;
   }
   const horizontal = Input.isDown('left') ? -1 : Input.isDown('right') ? 1 : 0;
   const vertical = Input.isDown('up') ? -1 : Input.isDown('down') ? 1 : 0;
@@ -412,8 +416,6 @@ function updateExplore(dt) {
     // Resolve both joystick axes in the same grid step so diagonals are real
     // diagonal movement rather than alternating horizontal/vertical steps.
     tryMove([horizontal, vertical]);
-  } else {
-    player.walkPhase = 0;
   }
 }
 
@@ -696,15 +698,10 @@ function drawWorld() {
   }
 
   const pp2 = playerPixel();
-  // 4-frame cycle mapped to [contact L, passing, contact R, passing].
-  // The clock advances continuously, but the pose is intentionally quantized:
-  // interpolating discrete poses would blur the pixel sprite and alter its scale.
-  // A 76ms cadence gives cleaner transitions while remaining tied to the walk clock.
-  const WALK_FRAMES = [1, 2, 3, 2];
-  const walkIndex = Math.floor(player.walkPhase / 0.076);
-  const walkingFrame = player.moving
-    ? WALK_FRAMES[((walkIndex % WALK_FRAMES.length) + WALK_FRAMES.length) % WALK_FRAMES.length]
-    : 0;
+  // Two-frame walk: frame 1 leads with the left foot, frame 3 with the right.
+  // The pose changes exactly when a new tile step starts, so the sprite never
+  // swaps legs halfway through a stride and does not shimmer while standing.
+  const walkingFrame = player.moving ? (player.walkStep ? 3 : 1) : 0;
   const playerBlink = !player.moving && isBlinking(time, 2.3);
   // Keep the sprite footprint fixed while walking; only the idle pose may breathe.
   const breathe = player.moving ? 1 : 1 + Math.sin(time * 2.1) * 0.012;
