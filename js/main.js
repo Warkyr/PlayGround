@@ -190,7 +190,8 @@ function saveGame(silent = true) {
     seen: game.seen,
     visited: game.visited || {},
     party: game.party,
-    gold: game.gold,
+    // Test-mode money is session-only: persist the value from before it was enabled.
+    gold: game.devGold && Number.isFinite(game.goldBeforeTest) ? game.goldBeforeTest : game.gold,
     inventory: game.inventory,
     weapons: game.weapons || {},
     chapter: game.chapter,
