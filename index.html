@@ -352,7 +352,9 @@ body.playing #objective{opacity:1;transform:none}
 .danger-ghost{height:38px;padding:0 13px;border-radius:9px;font-size:9.5px;font-weight:800;color:var(--red);
   border:1px solid rgba(255,107,94,.22);background:rgba(255,107,94,.06);margin-left:auto}
 .danger-ghost:hover{background:rgba(255,107,94,.13)}
-.day-card{text-align:center;overflow:hidden}
+.day-card{text-align:center;overflow-y:auto;overflow-x:hidden}
+.day-card #nextDayBtn{position:sticky;bottom:-1px;z-index:3;
+  box-shadow:0 -14px 24px rgba(10,7,4,.72),0 6px 20px rgba(233,166,56,.25)}
 .day-glow{position:absolute;top:-120px;left:50%;width:380px;height:240px;transform:translateX(-50%);
   background:radial-gradient(ellipse,rgba(245,185,66,.22),transparent 68%);pointer-events:none}
 .day-card h2{font-size:27px;margin-bottom:2px}
@@ -848,6 +850,7 @@ const state = {
   ownedUniforms: ['classic'],
   infiniteMoney: false,
   moneyBackup: null,
+  pendingNextDay: false,
   manageTab: 'build',
   closing: false,
   summaryOpen: false,
@@ -964,6 +967,7 @@ function writeSave() {
       infiniteMoney: state.infiniteMoney,
       uniform: state.uniform,
       ownedUniforms: [...state.ownedUniforms],
+      pendingNextDay: state.pendingNextDay,
       reputation: state.reputation,
       day: state.day,
       dayTime: state.dayTime,
@@ -993,6 +997,7 @@ function applySave(data) {
     : ['classic'];
   if (!state.ownedUniforms.includes('classic')) state.ownedUniforms.unshift('classic');
   state.uniform = state.ownedUniforms.includes(data.uniform) ? data.uniform : 'classic';
+  state.pendingNextDay = !!data.pendingNextDay;
   state.reputation = clamp(Number(data.reputation) || 2.2, 0.5, 5);
   state.day = Math.max(1, Math.round(data.day || 1));
   state.dayTime = clamp(Number(data.dayTime) || 0, 0, 0.75);
@@ -4514,6 +4519,7 @@ function endDay() {
   state.summaryOpen = true;
   state.running = false;
   state.closing = true;
+  state.pendingNextDay = true;
   resetEventState(rand(20, 32));
   const salaries = payroll();
   state.dayStats.salaries = salaries;
@@ -4554,11 +4560,13 @@ function endDay() {
 }
 
 function nextDay() {
+  if (!state.summaryOpen) return;
   $('#dayModal').classList.add('hidden');
   state.summaryOpen = false;
   state.day++;
   state.dayTime = 0;
   state.closing = false;
+  state.pendingNextDay = false;
   state.spawnStopped = false;
   state.spawnTimer = 1.5;
   resetEventState(rand(18, 30));
@@ -4777,6 +4785,7 @@ function resetStateToNew() {
   state.ownedUniforms = ['classic'];
   state.infiniteMoney = false;
   state.moneyBackup = null;
+  state.pendingNextDay = false;
   state.furniture = [];
   state.staff = [];
   state.stats = { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
@@ -4819,6 +4828,13 @@ function startGame(continueSave) {
   clearFurniture();
   if (save) {
     applySave(save);
+    // If the game was closed on the end-of-day summary, resume on the next day
+    // instead of replaying the last minutes of the finished day.
+    if (state.pendingNextDay) {
+      state.pendingNextDay = false;
+      state.day += 1;
+      state.dayTime = 0;
+    }
     const defs = state.furniture.map((f) => ({ type: f.type, x: f.x, z: f.z }));
     state.furniture = [];
     if (defs.length) {
@@ -5285,7 +5301,8 @@ function updateStartInfo() {
   const data = readSave();
   if (data) {
     const moneyLabel = data.infiniteMoney ? '∞' : fmtMoney(data.money || 0);
-    $('#startSaveInfo').textContent = `Continuar: Dia ${data.day || 1} · ${moneyLabel} · ${(Number(data.reputation) || 2.2).toFixed(1)}★`;
+    const nextDay = (Number(data.day) || 1) + (data.pendingNextDay ? 1 : 0);
+    $('#startSaveInfo').textContent = `Continuar: Dia ${nextDay} · ${moneyLabel} · ${(Number(data.reputation) || 2.2).toFixed(1)}★`;
     $('#newGameBtn').classList.remove('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Continuar';
   } else {
