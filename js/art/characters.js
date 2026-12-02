@@ -497,23 +497,6 @@ function drawWeapon(g, d, facing) {
     px(g, '#3a2416', 16, 15, 3, 1);
     return;
   }
-  if (w === 'bow') {
-    // A yew bow carried at the side. The limbs curve away from the body so the
-    // silhouette stays readable against grass, stone and snow.
-    const wood = '#4a2e1c', woodHi = '#8a6a3a';
-    const limb = [
-      [14, 5], [15, 6], [16, 7], [17, 8], [17, 9], [17, 10], [17, 11],
-      [17, 12], [17, 13], [17, 14], [17, 15], [17, 16], [16, 17], [15, 18],
-      [14, 19], [13, 20], [13, 21],
-    ];
-    for (const [x, y] of limb) px(g, wood, x, y, 2, 2);
-    px(g, woodHi, 16, 8, 1, 3);
-    px(g, woodHi, 16, 17, 1, 3);
-    px(g, '#e8e0cc', 12, 7, 1, 14);
-    px(g, '#c9a44c', 15, 13, 4, 2);
-    px(g, '#e7c77b', 17, 13, 1, 1);
-    return;
-  }
   // Sword sheathed on the back, with a worn leather scabbard and gold chape.
   px(g, '#2a1a12', 4, 18, 12, 4);
   px(g, '#4a2e1c', 5, 17, 10, 2);
@@ -585,17 +568,18 @@ function drawGroundShadow(g, x = 10, pass = false) {
   g.fill();
 }
 
-function drawLeg(g, d, R, x, y, lift = 0) {
-  // Chibi legs are short and stubby. `lift` raises the swinging leg so the
-  // boot clears the floor by a pixel, which is what sells the walk at 3x.
-  const y0 = y - lift;
-  px(g, INK, x, y0, 4, 7);
-  px(g, R.pants.base, x + 1, y0 + 1, 2, 4);
-  px(g, R.pants.hi, x + 1, y0 + 1, 1, 3);
-  px(g, R.pants.lo, x + 2, y0 + 1, 1, 4);
-  px(g, R.boots.base, x + 1, y0 + 5, 3, 2);
-  px(g, R.boots.hi, x + 1, y0 + 5, 3, 1);
-  px(g, R.boots.lo, x + 1, y0 + 6, 3, 1);
+function drawLeg(g, d, R, x, y, lift) {
+  // Chibi legs are short and stubby. `lift` raises the whole leg for a step
+  // (positive = up), so the planted foot stays on the y=26 ground line while
+  // the stepping foot clears it instead of sinking past the sprite edge.
+  const yy = y - lift;
+  px(g, INK, x, yy, 4, 7);
+  px(g, R.pants.base, x + 1, yy + 1, 2, 4);
+  px(g, R.pants.hi, x + 1, yy + 1, 1, 3);
+  px(g, R.pants.lo, x + 2, yy + 1, 1, 4);
+  px(g, R.boots.base, x + 1, yy + 5, 3, 2);
+  px(g, R.boots.hi, x + 1, yy + 5, 3, 1);
+  px(g, R.boots.lo, x + 1, yy + 6, 3, 1);
 }
 
 function drawArm(g, d, R, x, y, swing, sleeve) {
@@ -817,48 +801,50 @@ function drawHead(g, d, R, facing, bob = 0) {
   else drawHeadFront(g, d, R, bob);
 }
 
-// Two-frame walk, 0 idle / 1 left lead / 3 right lead. Frame 2 is kept as a
-// neutral mid-stride for callers that still ask for a fourth pose, but the
-// overworld only alternates 1 and 3, one pose per tile step, GBA style.
+// Walk cycle: 0 idle, 1 left step, 3 right step. The exploration renderer
+// only uses the two step poses, alternating them once per tile. Frame 2 is
+// kept as a neutral passing pose for any older caller.
 function drawHuman(g, d, facing, frame) {
   const f = ((frame | 0) % 4 + 4) % 4;
-  const stride = f === 1 ? 1 : f === 3 ? -1 : 0;
-  const walking = stride !== 0;
-  // One frame rides a pixel higher. At 3x this is a 3px bob that reads as a
-  // step without breaking the pixel grid or rescaling the sprite.
-  const bob = f === 1 ? 1 : 0;
+  const pass = f === 2;
+  const bob = pass ? 1 : 0;
   const top = 10 - bob;
-  const armSwing = stride;
+  const armSwing = f === 1 ? -1 : f === 3 ? 1 : 0;
+  const leftLift = f === 3 ? 1 : 0;
+  const rightLift = f === 1 ? 1 : 0;
+  const leftOut = f === 3 ? 1 : 0;
+  const rightOut = f === 1 ? 1 : 0;
   const R = materials(d);
 
-  drawGroundShadow(g, 10, walking);
+  drawGroundShadow(g, 10, pass);
   drawCape(g, d, R, facing, top, f);
 
   if (facing === 'right') {
-    // The far leg and the near leg cross under the torso; the swinging one is
-    // raised 2px so its boot clearly separates from the planted foot.
-    const backX = stride > 0 ? 5 : stride < 0 ? 10 : 8;
-    const frontX = stride > 0 ? 12 : stride < 0 ? 6 : 9;
-    drawLeg(g, d, R, backX, 20, stride > 0 ? 2 : 0);
-    drawLeg(g, d, R, frontX, 20, stride < 0 ? 2 : 0);
-    drawArm(g, d, R, 5, top + 2 - armSwing, 0, R.top.lo);
+    const backX = f === 1 ? 6 : f === 3 ? 12 : 8;
+    const frontX = f === 1 ? 12 : f === 3 ? 6 : 9;
+    const backLift = f === 3 ? 1 : 0;
+    const frontLift = f === 1 ? 1 : 0;
+    drawLeg(g, d, R, backX, 20 - bob, backLift);
+    drawLeg(g, d, R, frontX, 20 - bob, frontLift);
+    // Arms counter-swing against the legs: the raised foot has the opposite
+    // arm forward, which is what makes a two-pose cycle read naturally.
+    drawArm(g, d, R, 5, top + 2 + armSwing, 0, R.top.lo);
     drawTorsoProfile(g, d, R, top, 6);
     drawSkirtProfile(g, d, R, top);
-    drawArm(g, d, R, 12, top + 2 + armSwing, 0, R.top.base);
+    drawArm(g, d, R, 12, top + 2 - armSwing, 0, R.top.base);
     drawNeck(g, R, bob);
     drawHead(g, d, R, 'right', bob);
     drawWeapon(g, d, 'right');
     return;
   }
 
-  // Front/back views: the lifted foot tucks inward and up, giving the legs a
-  // clear alternating arc instead of a rigid two-pixel shuffle.
-  const leftX = stride > 0 ? 4 : stride < 0 ? 6 : 5;
-  const rightX = stride < 0 ? 12 : stride > 0 ? 10 : 11;
-  drawLeg(g, d, R, leftX, 20, stride < 0 ? 2 : 0);
-  drawLeg(g, d, R, rightX, 20, stride > 0 ? 2 : 0);
-  drawArm(g, d, R, 2, top + 1 - armSwing, 0, R.top.lo);
-  drawArm(g, d, R, 15, top + 1 + armSwing, 0, R.top.lo);
+  // Only the stepping leg shifts outward, so the first step does not pop both
+  // legs into a bow-legged stance. The planted foot stays put; the raised foot
+  // clears the ground and reads as a step together with the arm swing.
+  drawLeg(g, d, R, 5 - leftOut, 20 - bob, leftLift);
+  drawLeg(g, d, R, 11 + rightOut, 20 - bob, rightLift);
+  drawArm(g, d, R, 2, top + 1 + armSwing, 0, R.top.lo);
+  drawArm(g, d, R, 15, top + 1 - armSwing, 0, R.top.lo);
   drawTorso(g, d, R, top, facing === 'up');
   drawSkirt(g, d, R, top);
   drawNeck(g, R, bob);
@@ -967,31 +953,6 @@ function drawPoseWeapon(g, d, pose, lean, top) {
     return;
   }
 
-  if (w === 'bow') {
-    const wood = '#4a2e1c', woodHi = '#8a6a3a';
-    const bx = hx + 4;
-    const by = handY;
-    // Front arm reaches forward; the bow sits just beyond the hand.
-    px(g, o, hx - 1, handY - 1, 6, 3);
-    px(g, d.top, hx - 1, handY - 1, 2, 2);
-    px(g, d.skin, hx + 1, handY, 3, 2);
-    for (let i = -9; i <= 9; i++) {
-      const curve = Math.round(2 - Math.abs(i) * 0.16);
-      px(g, wood, bx + curve, by + i, 2, 1);
-    }
-    px(g, woodHi, bx + 1, by - 7, 1, 3);
-    px(g, woodHi, bx + 1, by + 5, 1, 3);
-    const pull = pose === 'windup' ? -3 : 0;
-    px(g, '#e8e0cc', bx - 4 + pull, by - 8, 1, 17);
-    px(g, gold, bx + 1, by - 1, 3, 2);
-    const tip = pose === 'strike' ? 18 : 17;
-    px(g, steel, bx - 7, by, tip - (bx - 7), 1);
-    px(g, steelHi, tip, by - 1, 1, 3);
-    px(g, '#5a3a22', bx - 7, by + 1, 3, 1);
-    px(g, o, hx, handY, 3, 3);
-    return;
-  }
-
   if (w === 'axe' || w === 'club') {
     const ax = hx + 1;
     px(g, '#5a3a22', ax, 2, 2, 20);
@@ -1090,20 +1051,17 @@ function flipCanvas(src) {
   return c;
 }
 
-export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false, weaponType = null) {
+export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink = false) {
   const def = HUMANS[id];
-  if (!def) return getCharSprite('villager1', facing, frame, pose, blink, weaponType);
-  // Class weapons override the character sheet's default prop (Kael with a
-  // bow or staff, for example) without duplicating the whole sprite.
-  const art = weaponType ? { ...def, weapon: weaponType } : def;
-  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}|${weaponType || ''}`;
+  if (!def) return getCharSprite('villager1', facing, frame, pose, blink);
+  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}`;
   if (cache.has(key)) return cache.get(key);
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.imageSmoothingEnabled = false;
   const paint = (ctx, face) => {
-    if (pose && face === 'right') drawRightPose(ctx, art, pose);
-    else if (pose) drawHuman(ctx, art, face, 0);
-    else drawHuman(ctx, art, face, frame);
+    if (pose && face === 'right') drawRightPose(ctx, def, pose);
+    else if (pose) drawHuman(ctx, def, face, 0);
+    else drawHuman(ctx, def, face, frame);
     if (blink) drawBlink(ctx, def, face);
   };
   if (facing === 'left') {
@@ -1118,10 +1076,10 @@ export function getCharSprite(id, facing = 'down', frame = 0, pose = null, blink
   return c;
 }
 
-function getSilhouette(id, facing, frame, pose = null, blink = false, weaponType = null) {
-  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}|${weaponType || ''}`;
+function getSilhouette(id, facing, frame, pose = null, blink = false) {
+  const key = `${id}|${facing}|${frame}|${pose || ''}|${blink ? 1 : 0}`;
   if (silhouetteCache.has(key)) return silhouetteCache.get(key);
-  const src = getCharSprite(id, facing, frame, pose, blink, weaponType);
+  const src = getCharSprite(id, facing, frame, pose, blink);
   const { c, g } = makeCanvas(SPRITE_W, SPRITE_H);
   g.drawImage(src, 0, 0);
   g.globalCompositeOperation = 'source-atop';
@@ -1135,8 +1093,8 @@ function getSilhouette(id, facing, frame, pose = null, blink = false, weaponType
 // battle-specific sheets; scaleX/scaleY/rot squash the sprite around its feet.
 export function drawCharacter(g, id, x, y, facing = 'down', frame = 0, scale = 3, opts = {}) {
   const spr = opts.flash
-    ? getSilhouette(id, facing, frame, opts.pose, opts.blink, opts.weapon)
-    : getCharSprite(id, facing, frame, opts.pose, opts.blink, opts.weapon);
+    ? getSilhouette(id, facing, frame, opts.pose, opts.blink)
+    : getCharSprite(id, facing, frame, opts.pose, opts.blink);
   const w = ART_W * scale, h = ART_H * scale;
   const dx = Math.round(x - w / 2), dy = Math.round(y - h);
   const transformed = opts.scaleX != null || opts.scaleY != null || opts.rot;

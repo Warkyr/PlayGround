@@ -9,8 +9,8 @@ import {
   renderGround, tileWalkable, drawWaterShimmer, drawTitleBG, THEMES, getCharSprite, isBlinking,
 } from './art.js';
 import {
-  CHAPTERS, ITEMS, ENCOUNTERS, CLASSES, makeMember, levelUpMember, getMap, MAPS,
-  normalizeWeapon, recalcMember, maxOutMember, pointsPerLevel, getQuestTarget,
+  CHAPTERS, ITEMS, ENCOUNTERS, makeMember, levelUpMember, getMap, MAPS,
+  normalizeWeapon, getQuestTarget,
 } from './data.js';
 import { pauseMenu, shopMenu, weaponShopMenu } from './ui-menus.js';
 import { drawMinimap } from './minimap.js';
@@ -104,15 +104,13 @@ function npcPresent(n) { return !n.when || n.when(game); }
 function chestPresent(c) { return !c.when || c.when(game); }
 
 // ------------------------------------------------------------------ state
-function newGame(classId = 'warrior') {
-  const hero = makeMember('kael', 1, CLASSES[classId] ? classId : 'warrior');
+function newGame() {
   game = {
     flags: {}, triggers: {}, chests: {}, seen: {}, visited: {},
-    party: [hero],
+    party: [makeMember('kael', 1)],
     gold: 45,
     inventory: { potion: 3, ether: 1 },
-    weapons: { [hero.weapon]: true },
-    dev: { infiniteGold: false, maxStats: false },
+    weapons: { trainingSword: true },
     chapter: 0,
     chapterLabel: 'Capítulo I',
     quest: 'Encontre Lyra no centro da vila.',
@@ -144,7 +142,6 @@ function loadGame(save) {
     visited: save.visited || {},
     inventory: save.inventory || {},
     weapons: save.weapons || {},
-    dev: { infiniteGold: false, maxStats: false, ...(save.dev || {}) },
     journal: Array.isArray(save.journal) ? save.journal.filter((mission) => mission && typeof mission.text === 'string') : [],
     party: save.party,
     chapter: save.chapter || 0,
@@ -168,18 +165,10 @@ function loadGame(save) {
     m.status = {};
     m.buffs = [];
     m.defending = false;
-    if (!m.skills) m.skills = [];
-    // normalizeWeapon resolves legacy saves without a class (the old data was
-    // tied to a specific character) and fixes any weapon above the level cap.
-    normalizeWeapon(m);
-    if (m.points == null) {
-      // Saves from before stat points existed receive the points they would
-      // have earned on the way to their current level.
-      m.points = Math.max(0, ((m.level || 1) - 1) * pointsPerLevel(m.classId));
-    }
-    recalcMember(m);
     m.hp = clamp(Number(m.hp) || 0, 0, m.maxHp);
     m.mp = clamp(Number(m.mp) || 0, 0, m.maxMp);
+    if (!m.skills) m.skills = [];
+    normalizeWeapon(m);
     if (m.weapon) game.weapons[m.weapon] = true;
   }
   const map = getMap(save.mapId) || MAPS.village;
@@ -204,7 +193,6 @@ function saveGame(silent = true) {
     gold: game.gold,
     inventory: game.inventory,
     weapons: game.weapons || {},
-    dev: game.dev || {},
     chapter: game.chapter,
     quest: game.quest,
     journal: game.journal,
@@ -247,7 +235,7 @@ function setMap(id, x, y, dir = 'up') {
   player = {
     x, y, dir,
     fromX: x, fromY: y,
-    moving: false, t: 1, frame: 0, walkStep: 0,
+    moving: false, t: 1, frame: 0, walkFoot: 3, walkHold: 0,
   };
   groundCanvas = renderGround(map);
   ambientType = map.ambient || 'dust';
@@ -332,10 +320,11 @@ function tryMove(dir) {
   player.y += dy;
   player.moving = true;
   player.t = 0;
-  // Two-frame walk, GBA style: each tile step swaps the leading leg. Tying the
-  // pose to the step instead of a wall clock keeps the feet planted and avoids
-  // the sprite flickering mid-stride.
-  player.walkStep = player.walkStep ? 0 : 1;
+  player.walkHold = 0;
+  // Two-pose walk cycle in the spirit of GBA Pokémon: each tile advances one
+  // step, so the left/right foot alternates exactly once per tile instead of
+  // flickering through a fast four-frame loop.
+  player.walkFoot = player.walkFoot === 1 ? 3 : 1;
   player.stepDuration = STEP_TIME * Math.hypot(dx, dy);
   stepSound++;
   if (stepSound % 2 === 0) audio.sfx('step');
@@ -393,6 +382,7 @@ function checkEncounter() {
 function updateExplore(dt) {
   if (mode !== 'explore' || isBusy() || !player) return;
   if (player.bump > 0) player.bump = Math.max(0, player.bump - dt);
+  if (player.walkHold > 0 && !player.moving) player.walkHold = Math.max(0, player.walkHold - dt);
   if (player.moving) {
     player.t += dt / (player.stepDuration || STEP_TIME);
     dustTimer += dt;
@@ -409,17 +399,17 @@ function updateExplore(dt) {
         });
       }
     }
-    if (player.t < 1) return;
-    player.t = 1;
-    player.moving = false;
-    player.fromX = player.x;
-    player.fromY = player.y;
-    onStepComplete();
-    // Fall through so held input starts the next tile in this same frame.
-    // Previously the loop returned here and the renderer drew one idle frame
-    // between steps, making the two-frame cycle flash with legs together at
-    // every tile boundary.
-    if (mode !== 'explore' || isBusy() || !player) return;
+    if (player.t >= 1) {
+      player.t = 1;
+      player.moving = false;
+      // Bridge the single idle frame between consecutive tiles, otherwise the
+      // two-pose cycle flashes the standing frame on every step boundary.
+      player.walkHold = 0.08;
+      player.fromX = player.x;
+      player.fromY = player.y;
+      onStepComplete();
+    }
+    return;
   }
   const horizontal = Input.isDown('left') ? -1 : Input.isDown('right') ? 1 : 0;
   const vertical = Input.isDown('up') ? -1 : Input.isDown('down') ? 1 : 0;
@@ -495,7 +485,6 @@ const storyCtx = {
     const m = makeMember(id, level);
     m.hp = m.maxHp;
     m.mp = m.maxMp;
-    if (game.dev?.maxStats) maxOutMember(m);
     if (m.weapon) game.weapons[m.weapon] = true;
     game.party.push(m);
     ui.updateHUD(game);
@@ -711,18 +700,18 @@ function drawWorld() {
   }
 
   const pp2 = playerPixel();
-  // Two-frame walk: frame 1 leads with the left foot, frame 3 with the right.
-  // The pose changes exactly when a new tile step starts, so the sprite never
-  // swaps legs halfway through a stride and does not shimmer while standing.
-  const walkingFrame = player.moving ? (player.walkStep ? 3 : 1) : 0;
-  const playerBlink = !player.moving && isBlinking(time, 2.3);
+  // Two-frame walk cycle. The pose is held for the whole tile slide and swaps
+  // on the next step, which keeps the sprite crisp and the cadence readable
+  // (left foot, right foot, left foot…). `walkHold` smooths the tiny gap
+  // between tiles; idle returns to the neutral pose once it expires.
+  const walking = player.moving || player.walkHold > 0;
+  const walkingFrame = walking ? player.walkFoot : 0;
+  const playerBlink = !walking && isBlinking(time, 2.3);
   // Keep the sprite footprint fixed while walking; only the idle pose may breathe.
-  const breathe = player.moving ? 1 : 1 + Math.sin(time * 2.1) * 0.012;
+  const breathe = walking ? 1 : 1 + Math.sin(time * 2.1) * 0.012;
   drawables.push({
     y: pp2.y,
-    draw: () => drawCharacter(g, 'kael', pp2.x, pp2.y, player.dir, walkingFrame, 1, {
-      alpha: 1, blink: playerBlink, scaleY: breathe, weapon: game.party[0]?.weaponType,
-    }),
+    draw: () => drawCharacter(g, 'kael', pp2.x, pp2.y, player.dir, walkingFrame, 1, { alpha: 1, blink: playerBlink, scaleY: breathe }),
   });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
@@ -939,14 +928,6 @@ async function boot() {
 
     if (action === 'continue' && save) {
       if (!loadGame(save)) newGame();
-    } else if (action === 'new') {
-      const picked = await ui.choice('Escolha a classe de Kael', [
-        { label: 'Guerreiro — espada, HP e defesa', value: 'warrior' },
-        { label: 'Arqueiro — arco, velocidade e precisão', value: 'archer' },
-        { label: 'Mago — magia, MP e cura', value: 'mage' },
-      ]);
-      if (!picked) continue;
-      newGame(picked);
     } else {
       newGame();
     }

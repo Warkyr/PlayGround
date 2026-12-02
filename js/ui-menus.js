@@ -3,9 +3,7 @@ import { Input, clamp } from './util.js';
 import { audio } from './audio.js';
 import { ui } from './ui.js';
 import {
-  CHAPTERS, ITEMS, SKILLS, STATUS_INFO, WEAPONS, CLASSES, STAT_KEYS, STAT_LABELS, POINT_VALUE,
-  weaponBonusText, weaponRequirementText, equipWeapon, canEquip, skillListFor,
-  allocateStat, respecMember, maxOutMember,
+  CHAPTERS, ITEMS, SKILLS, STATUS_INFO, WEAPONS, weaponBonusText, equipWeapon,
   getMap, getQuestTarget,
 } from './data.js';
 import { drawMinimap } from './minimap.js';
@@ -18,46 +16,30 @@ let worldFitObserver = null;
 const bar = (cls, pct) => `<div class="bar ${cls}"><i style="width:${clamp(pct, 0, 1) * 100}%"></i></div>`;
 
 function statusHTML(game) {
-  return `<div class="stat-grid">${game.party.map((m, mi) => {
+  return `<div class="stat-grid">${game.party.map((m) => {
     const wpn = WEAPONS[m.weapon];
-    const cls = CLASSES[m.classId] || CLASSES.warrior;
-    const points = m.points || 0;
-    const canAlloc = points > 0;
-    const spent = STAT_KEYS.reduce((n, k) => n + (m.alloc?.[k] || 0), 0);
-    const attr = (stat) => {
-      const bonus = m.alloc?.[stat] || 0;
-      const value = stat === 'hp' ? m.maxHp : stat === 'mp' ? m.maxMp : m[stat];
-      return `<div class="stat-attr${canAlloc ? ' stat-alloc' : ''}" data-alloc data-mi="${mi}" data-stat="${stat}" title="${canAlloc ? `Investir 1 ponto: +${POINT_VALUE[stat]} ${STAT_LABELS[stat]}` : STAT_LABELS[stat]}">
-        ${STAT_LABELS[stat]}<b>${value}${bonus ? `<span class="alloc-bonus">+${bonus}</span>` : ''}</b>${canAlloc ? '<i class="stat-plus">+</i>' : ''}
-      </div>`;
-    };
-    const skillTags = skillListFor(m).map(([sid, lv]) => {
-      const unlocked = m.level >= lv || m.skills.includes(sid);
-      return `<span class="skill-tag ${unlocked ? '' : 'locked'}" title="Desbloqueia no nível ${lv}">${SKILLS[sid]?.name || sid}${unlocked ? '' : ` · Nv ${lv}`}</span>`;
-    }).join('');
     return `<div class="stat-card">
       <div class="sc-head">
-        <div>
-          <div class="sc-name">${m.name}</div>
-          <div class="sc-role"><span class="sc-class" style="--cls:${cls.color}">${cls.icon} ${cls.name}</span> · ${m.role}</div>
-        </div>
+        <div><div class="sc-name">${m.name}</div><div class="sc-role">${m.role}</div></div>
         <div class="sc-lvl">Nv ${m.level}</div>
-      </div>
-      <div class="sc-points ${canAlloc ? 'has' : ''}">
-        ${canAlloc ? `<b>${points}</b> ponto${points > 1 ? 's' : ''} para distribuir` : 'Pontos distribuídos'}
       </div>
       <div class="stat-bars">
         <div class="stat-line"><span>HP</span>${bar('hp', m.hp / m.maxHp)}<b>${m.hp}/${m.maxHp}</b></div>
         <div class="stat-line"><span>MP</span>${bar('mp', m.mp / m.maxMp)}<b>${m.mp}/${m.maxMp}</b></div>
       </div>
-      <div class="stat-attrs">${STAT_KEYS.map(attr).join('')}</div>
+      <div class="stat-attrs">
+        <div class="stat-attr">ATQ<b>${m.atk}</b></div>
+        <div class="stat-attr">DEF<b>${m.def}</b></div>
+        <div class="stat-attr">MAG<b>${m.mag}</b></div>
+        <div class="stat-attr">RES<b>${m.res}</b></div>
+        <div class="stat-attr">VEL<b>${m.spd}</b></div>
+        <div class="stat-attr">SOR<b>${m.lck}</b></div>
+      </div>
       <div class="sc-weapon">
         <span>${wpn ? `${wpn.icon} ${wpn.name}` : 'Sem arma'}</span>
         <b>${weaponBonusText(wpn)}</b>
       </div>
-      ${wpn ? `<div class="sc-weapon-req">${weaponRequirementText(wpn)}</div>` : ''}
-      <div class="sc-skills">${skillTags}</div>
-      ${spent ? `<div class="respec-row clickable" data-respec="${mi}">↺ Redistribuir ${spent} ponto${spent > 1 ? 's' : ''}</div>` : ''}
+      <div class="sc-skills">${m.skills.map((sid) => `<span class="skill-tag">${SKILLS[sid]?.name || sid}</span>`).join('')}</div>
     </div>`;
   }).join('')}</div>`;
 }
@@ -213,9 +195,8 @@ export async function pauseMenu(game, actions = {}) {
 
   // Repaint selection in place. Rebuilding the list on mouseenter detached the
   // row under the pointer and could swallow the click that followed.
-  const focusableRows = () => [...contentEl.querySelectorAll('.item-row.clickable, .stat-attr.stat-alloc, .respec-row.clickable')];
   const paintContentSelection = () => {
-    const rows = focusableRows();
+    const rows = [...contentEl.querySelectorAll('.item-row.clickable')];
     rows.forEach((row, i) => row.classList.toggle('sel', focus === 'content' && i === contentIndex));
     renderNav();
   };
@@ -223,7 +204,8 @@ export async function pauseMenu(game, actions = {}) {
   // Keep the keyboard selection on screen when the panel is scrollable (short
   // landscape phones, small windows).
   const scrollContentSelection = () => {
-    focusableRows()[contentIndex]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const rows = [...contentEl.querySelectorAll('.item-row.clickable')];
+    rows[contentIndex]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
 
   const useItem = async (id) => {
@@ -279,43 +261,6 @@ export async function pauseMenu(game, actions = {}) {
     navBtns.forEach((b, i) => b.classList.toggle('sel', i === tabIndex && focus === 'nav'));
     if (tab === 'status') {
       contentEl.innerHTML = statusHTML(game);
-      const doAlloc = (mi, stat) => {
-        const m = game.party[mi];
-        if (!m || (m.points || 0) <= 0) return;
-        if (!allocateStat(m, stat)) return;
-        audio.sfx('confirm');
-        ui.updateHUD(game);
-        contentIndex = 0;
-        renderContent();
-      };
-      const doRespec = (mi) => {
-        const m = game.party[mi];
-        if (!m) return;
-        const n = respecMember(m);
-        if (!n) return;
-        audio.sfx('confirm');
-        ui.toast(`${m.name}: ${n} ponto${n > 1 ? 's' : ''} devolvido${n > 1 ? 's' : ''}.`, 'gold', '↺');
-        ui.updateHUD(game);
-        contentIndex = 0;
-        renderContent();
-      };
-      // Point allocation is click/tap driven, but the chips are also part of
-      // the content focus order so keyboard/controller players can spend
-      // points without a mouse.
-      contentEl.querySelectorAll('.stat-attr.stat-alloc[data-alloc], [data-respec]').forEach((el) => {
-        if (el.hasAttribute('data-alloc')) {
-          const mi = Number(el.dataset.mi);
-          const stat = el.dataset.stat;
-          el.addEventListener('click', () => doAlloc(mi, stat));
-          contentActions.push({ type: 'alloc', mi, stat });
-        } else {
-          const mi = Number(el.dataset.respec);
-          el.addEventListener('click', () => doRespec(mi));
-          contentActions.push({ type: 'respec', mi });
-        }
-      });
-      const rows = focusableRows();
-      rows.forEach((row, i) => row.classList.toggle('sel', focus === 'content' && i === contentIndex));
     } else if (tab === 'map') {
       contentEl.innerHTML = mapHTML(game);
       const map = getMap(game.mapId);
@@ -379,14 +324,10 @@ export async function pauseMenu(game, actions = {}) {
       row.addEventListener('click', doSave);
       contentActions.push({ type: 'save' });
     } else if (tab === 'system') {
-      const infGold = !!game.dev?.infiniteGold;
       contentEl.innerHTML = `<h3>Sistema</h3>
         <div class="item-list">
           <div class="item-row clickable" data-sys="mute"><div class="item-ico">♪</div><div class="item-name">Som<small>${audio.muted ? 'Desligado' : 'Ligado'}</small></div><div class="item-use">Alternar</div></div>
           <div class="item-row clickable" data-sys="controls"><div class="item-ico">⌨</div><div class="item-name">Controles<small>WASD/setas mover · Espaço interagir · Esc menu</small></div><div class="item-use">Ver</div></div>
-          <div class="sys-divider">FERRAMENTAS DE TESTE</div>
-          <div class="item-row clickable" data-sys="gold"><div class="item-ico">◈</div><div class="item-name">Dinheiro infinito<small>${infGold ? 'Ativo · ouro sempre cheio' : 'Inativo'}</small></div><div class="item-use">${infGold ? 'Desligar' : 'Ligar'}</div></div>
-          <div class="item-row clickable" data-sys="maxstats"><div class="item-ico">✧</div><div class="item-name">Status ao máximo<small>Nível 60, atributos e pontos no teto para todo o grupo.</small></div><div class="item-use">Aplicar</div></div>
           <div class="item-row clickable" data-sys="title"><div class="item-ico">✕</div><div class="item-name">Voltar ao título<small>O progresso não salvo será perdido.</small></div><div class="item-use">Sair</div></div>
         </div>`;
       const rows = [...contentEl.querySelectorAll('[data-sys]')];
@@ -412,24 +353,6 @@ export async function pauseMenu(game, actions = {}) {
 
   const sysAction = async (id) => {
     if (id === 'mute') { const m = audio.toggleMuted(); ui.updateMuteIcon(m); renderContent(); }
-    if (id === 'gold') {
-      game.dev = game.dev || {};
-      game.dev.infiniteGold = !game.dev.infiniteGold;
-      if (game.dev.infiniteGold) game.gold = Math.max(game.gold, 999999);
-      audio.sfx('confirm');
-      ui.toast(game.dev.infiniteGold ? 'Dinheiro infinito ativado.' : 'Dinheiro infinito desativado.', 'gold', '◈');
-      ui.updateHUD(game);
-      renderContent();
-    }
-    if (id === 'maxstats') {
-      game.dev = game.dev || {};
-      game.dev.maxStats = true;
-      for (const m of game.party) maxOutMember(m);
-      audio.sfx('levelup');
-      ui.toast('Status do grupo elevados ao máximo.', 'gold', '✧');
-      ui.updateHUD(game);
-      renderContent();
-    }
     if (id === 'controls') {
       await ui.modal({
         kicker: 'Controles', title: 'Como jogar',
@@ -476,11 +399,8 @@ export async function pauseMenu(game, actions = {}) {
       if (a === 'confirm') {
         const tab = tabs[tabIndex];
         if (tab === 'save') { focus = 'content'; contentIndex = 0; renderContent(); return true; }
-        if (tab === 'items' || tab === 'system' || tab === 'status') {
-          if (tab === 'status' && !contentActions.length) return true;
-          focus = 'content'; contentIndex = 0; renderContent(); return true;
-        }
-        if (tab === 'journal' || tab === 'map') return true;
+        if (tab === 'items' || tab === 'system') { focus = 'content'; contentIndex = 0; renderContent(); return true; }
+        if (tab === 'status' || tab === 'journal' || tab === 'map') return true;
       }
       if (a === 'cancel') { finish('close'); return true; }
       return true;
@@ -504,29 +424,6 @@ export async function pauseMenu(game, actions = {}) {
       if (act.type === 'item') useItem(act.id);
       if (act.type === 'save') doSave();
       if (act.type === 'sys') sysAction(act.id);
-      if (act.type === 'alloc') {
-        const m = game.party[act.mi];
-        if (m && (m.points || 0) > 0) {
-          allocateStat(m, act.stat);
-          audio.sfx('confirm');
-          ui.updateHUD(game);
-          contentIndex = 0;
-          renderContent();
-        }
-      }
-      if (act.type === 'respec') {
-        const m = game.party[act.mi];
-        if (m) {
-          const n = respecMember(m);
-          if (n) {
-            audio.sfx('confirm');
-            ui.toast(`${m.name}: ${n} ponto${n > 1 ? 's' : ''} devolvido${n > 1 ? 's' : ''}.`, 'gold', '↺');
-            ui.updateHUD(game);
-          }
-          contentIndex = 0;
-          renderContent();
-        }
-      }
       return true;
     }
     return true;
@@ -625,32 +522,9 @@ export async function shopMenu(game, stock, title = 'Mercador') {
 export async function weaponShopMenu(game, stock, title = 'Ferreiro') {
   const content = document.createElement('div');
   content.className = 'screen weapon-shop';
-  // Weapons belong to a class now, and the same class may have more than one
-  // member (Kael and Garrick are both warriors). The shop offers anything at
-  // least one party member of that class can eventually wield; equipping picks
-  // the hero first, then the highest-level eligible member.
-  const classMembers = (cls) => game.party.filter((m) => (m.classId || 'warrior') === cls);
-  const candidatesFor = (w) => classMembers(w.class).filter((m) => (m.level || 1) >= (w.level || 1));
-  const bestOwnerFor = (w) => {
-    const cands = candidatesFor(w);
-    if (!cands.length) return null;
-    // The smith hands a weapon to the ally it was forged for when possible
-    // (Garrick's greatswords, Mira's staves), so sharing a class does not mean
-    // the hero hoards every upgrade.
-    if (w.prefer) {
-      const preferred = cands.find((m) => m.id === w.prefer);
-      if (preferred) return preferred;
-    }
-    return cands.slice().sort((a, b) => {
-      if (a.id === 'kael') return -1;
-      if (b.id === 'kael') return 1;
-      return (b.level || 1) - (a.level || 1);
-    })[0];
-  };
-  const equippedBy = (id) => game.party.find((m) => m.weapon === id);
   const ids = stock.filter((id) => {
     const w = WEAPONS[id];
-    return w && classMembers(w.class).length > 0;
+    return w && game.party.some((m) => m.id === w.user);
   });
   let sel = 0;
   let resolve;
@@ -661,7 +535,9 @@ export async function weaponShopMenu(game, stock, title = 'Ferreiro') {
     audio.sfx('cancel');
     resolve();
   };
+  const ownerOf = (w) => game.party.find((m) => m.id === w.user);
   const isOwned = (id) => !!game.weapons?.[id];
+  const isEquipped = (id) => ownerOf(WEAPONS[id])?.weapon === id;
 
   const render = () => {
     content.innerHTML = `
@@ -677,21 +553,15 @@ export async function weaponShopMenu(game, stock, title = 'Ferreiro') {
         <div class="item-list" id="weapon-list">
           ${ids.length ? ids.map((id, i) => {
             const w = WEAPONS[id];
-            const owner = bestOwnerFor(w);
-            const equippedByMember = equippedBy(id);
+            const owner = ownerOf(w);
             const owned = isOwned(id);
-            const equipped = !!equippedByMember;
-            const belowLevel = !owner;
+            const equipped = isEquipped(id);
             const affordable = game.gold >= w.price;
-            const status = equipped ? 'Equipado'
-              : belowLevel ? `Nv ${w.level}`
-              : owned ? 'Equipar'
-              : affordable ? 'Comprar' : 'Sem ouro';
+            const status = equipped ? 'Equipado' : owned ? 'Equipar' : affordable ? 'Comprar' : 'Sem ouro';
             const price = equipped ? 'EM USO' : owned ? 'NA MOCHILA' : `◈ ${w.price}`;
-            const holder = equippedByMember?.name || owner?.name || CLASSES[w.class]?.name || '';
-            return `<div class="item-row clickable weapon-row ${i === sel ? 'sel' : ''} ${belowLevel || (!owned && !affordable) ? 'locked' : ''}" data-shop="${id}" data-i="${i}">
+            return `<div class="item-row clickable weapon-row ${i === sel ? 'sel' : ''} ${!owned && !affordable ? 'locked' : ''}" data-shop="${id}" data-i="${i}">
               <div class="item-ico">${w.icon}</div>
-              <div class="item-name">${w.name}<small>${w.desc}</small><span class="weapon-stat">${holder} · ${weaponBonusText(w)} · ${weaponRequirementText(w)}</span></div>
+              <div class="item-name">${w.name}<small>${w.desc}</small><span class="weapon-stat">${owner?.name || w.user} · ${weaponBonusText(w)}</span></div>
               <div class="item-qty">${price}</div>
               <div class="item-use">${status}</div>
             </div>`;
@@ -722,14 +592,10 @@ export async function weaponShopMenu(game, stock, title = 'Ferreiro') {
   const choose = (id) => {
     const w = WEAPONS[id];
     if (!w) return;
-    const owner = bestOwnerFor(w);
-    if (!owner) {
-      audio.sfx('cancel');
-      ui.toast(`Requer ${CLASSES[w.class]?.name || 'classe'} no nível ${w.level}.`, 'red', '✦');
-      return;
-    }
+    const owner = ownerOf(w);
+    if (!owner) { ui.toast('Esse aliado ainda não está no grupo.', 'red', '✦'); return; }
     if (isOwned(id)) {
-      if (equippedBy(id) === owner) { audio.sfx('cancel'); return; }
+      if (isEquipped(id)) { audio.sfx('cancel'); return; }
       equipWeapon(owner, id);
       audio.sfx('confirm');
       ui.toast(`${owner.name} equipou ${w.name}.`, 'gold', w.icon);
