@@ -1,0 +1,3490 @@
+import * as THREE from 'three';
+import {
+  $, $$, clamp, lerp, damp, rand, pick, dist2, fmtMoney, fmtClock, uid,
+  SAVE_KEY, ROOM, DOOR, PAY,
+  DISHES, DISH_BY_ID, MACHINES, isStationType,
+  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES,
+  UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
+  TABLE_SEATS
+} from './config.js';
+import { sfx } from './sound.js';
+import {
+  renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
+  world, envGroup
+} from './scene.js';
+import {
+  makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial
+} from './mesh.js';
+import {
+  addPlantMesh, buildCounter, buildKitchenDressing, buildFloor, buildWalls,
+  makeTableMesh, makeStationMesh, makeLampMesh, makePlateMesh, makeDish
+} from './models.js';
+import { buildOutdoors } from './city.js';
+import { makeCharacter, setActiveUniform, applyUniformToModel } from './characters.js';
+
+const state = {
+  started: false,
+  running: false,
+  speed: 1,
+  paused: false,
+  muted: false,
+  money: 420,
+  infiniteMoney: false,
+  uniforms: [],
+  uniform: 'default',
+  reputation: 2.2,
+  day: 1,
+  dayTime: 0,
+  dayLength: 120,
+  upgrades: { speed: 0, price: 0, marketing: 0 },
+  furniture: [],
+  staff: [],
+  stats: { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 },
+  dayStats: { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2 },
+  buildMode: false,
+  buildType: null,
+  buildCat: 'machines',
+  menu: { ...DEFAULT_MENU },
+  manageTab: 'build',
+  closing: false,
+  summaryOpen: false,
+  spawnTimer: 2.4,
+  event: null,
+  eventTimer: 28,
+  saveTimer: 0,
+  elapsed: 0
+};
+
+/* ---------------- SAVE / LOAD ---------------- */
+function hasSave() {
+  try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
+}
+function readSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || !Array.isArray(data.furniture)) return null;
+    return data;
+  } catch (e) { return null; }
+}
+function writeSave() {
+  if (!state.started) return;
+  try {
+    const data = {
+      version: 3,
+      money: Math.round(state.money),
+      infiniteMoney: state.infiniteMoney,
+      uniforms: [...state.uniforms],
+      uniform: state.uniform,
+      reputation: state.reputation,
+      day: state.day,
+      dayTime: state.dayTime,
+      upgrades: { ...state.upgrades },
+      menu: { ...state.menu },
+      furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z })),
+      staff: state.staff.map((s) => ({ id: s.id, role: s.role, name: s.name })),
+      stats: { ...state.stats },
+      muted: state.muted,
+      savedAt: Date.now()
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    state.saveTimer = 0;
+  } catch (e) { /* storage can be unavailable in private mode */ }
+}
+function deleteSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+}
+function applySave(data) {
+  state.money = Number.isFinite(data.money) ? data.money : 420;
+  state.infiniteMoney = !!data.infiniteMoney;
+  state.uniforms = Array.isArray(data.uniforms)
+    ? data.uniforms.filter((id) => !!UNIFORM_BY_ID[id])
+    : [];
+  state.uniform = state.uniforms.includes(data.uniform) ? data.uniform : 'default';
+  state.reputation = clamp(Number(data.reputation) || 2.2, 0.5, 5);
+  state.day = Math.max(1, Math.round(data.day || 1));
+  state.dayTime = clamp(Number(data.dayTime) || 0, 0, 0.75);
+  state.upgrades = {
+    speed: clamp(Math.round(data.upgrades?.speed || 0), 0, 5),
+    price: clamp(Math.round(data.upgrades?.price || 0), 0, 5),
+    marketing: clamp(Math.round(data.upgrades?.marketing || 0), 0, 5)
+  };
+  state.stats = {
+    served: data.stats?.served || 0, angry: data.stats?.angry || 0,
+    earned: data.stats?.earned || 0, spent: data.stats?.spent || 0,
+    built: data.stats?.built || 0, hired: data.stats?.hired || 0
+  };
+  state.muted = !!data.muted;
+  // Older saves used a single "stove" type; migrate it to the grill machine.
+  const legacyType = (type) => (type === 'stove' ? 'grill' : type);
+  state.furniture = data.furniture
+    .filter((f) => f && BUILD_ITEMS[legacyType(f.type)] && Number.isFinite(f.x) && Number.isFinite(f.z))
+    .map((f) => ({ id: f.id || uid('f'), type: legacyType(f.type), x: f.x, z: f.z }));
+  state.menu = {};
+  for (const d of DISHES) {
+    state.menu[d.id] = data.menu && data.menu[d.id] !== undefined
+      ? !!data.menu[d.id]
+      : !!DEFAULT_MENU[d.id];
+  }
+  state.staff = (data.staff || [])
+    .filter((s) => s && STAFF_DEFS[s.role])
+    .map((s) => ({ id: s.id || uid('s'), role: s.role, name: s.name || pick(STAFF_NAMES) }));
+}
+
+/* ============================================================
+   NAVIGATION GRID + A* PATHFINDING
+   ============================================================ */
+const NAV = { cell: 0.5, minX: -11.75, maxX: 11.75, minZ: -9.75, maxZ: 11.75 };
+NAV.cols = Math.round((NAV.maxX - NAV.minX) / NAV.cell);
+NAV.rows = Math.round((NAV.maxZ - NAV.minZ) / NAV.cell);
+const NAV_N = NAV.cols * NAV.rows;
+const navStaff = new Uint8Array(NAV_N);
+const navCust = new Uint8Array(NAV_N);
+const navStaffTmp = new Uint8Array(NAV_N);
+const navCustTmp = new Uint8Array(NAV_N);
+const FIXED_BLOCKS = [
+  { x1: -5.5, x2: 5.5, z1: -6.45, z2: -5.0 },     // service counter
+  { x1: -11.75, x2: -10.0, z1: -9.4, z2: -7.9 },   // fridge
+  { x1: 9.7, x2: 11.45, z1: -9.4, z2: -7.8 }       // prep table
+];
+const CUSTOMER_MIN_Z = -4.62;
+
+function cellX(ix) { return NAV.minX + (ix + 0.5) * NAV.cell; }
+function cellZ(iz) { return NAV.minZ + (iz + 0.5) * NAV.cell; }
+function worldToCell(x, z) {
+  return {
+    ix: clamp(Math.floor((x - NAV.minX) / NAV.cell), 0, NAV.cols - 1),
+    iz: clamp(Math.floor((z - NAV.minZ) / NAV.cell), 0, NAV.rows - 1)
+  };
+}
+function inNavBounds(x, z) {
+  return x > NAV.minX + 0.1 && x < NAV.maxX - 0.1 && z > NAV.minZ + 0.1 && z < NAV.maxZ - 0.1;
+}
+function markRect(arr, x, z, hx, hz) {
+  const x1 = x - hx, x2 = x + hx, z1 = z - hz, z2 = z + hz;
+  for (let iz = 0; iz < NAV.rows; iz++) {
+    const cz = cellZ(iz);
+    if (cz < z1 || cz > z2) continue;
+    for (let ix = 0; ix < NAV.cols; ix++) {
+      const cx = cellX(ix);
+      if (cx >= x1 && cx <= x2) arr[iz * NAV.cols + ix] = 1;
+    }
+  }
+}
+function markCircle(arr, x, z, r) {
+  const r2 = r * r;
+  for (let iz = 0; iz < NAV.rows; iz++) {
+    const cz = cellZ(iz);
+    if (Math.abs(cz - z) > r) continue;
+    for (let ix = 0; ix < NAV.cols; ix++) {
+      const cx = cellX(ix);
+      if ((cx - x) ** 2 + (cz - z) ** 2 <= r2) arr[iz * NAV.cols + ix] = 1;
+    }
+  }
+}
+function furnitureHalf(f) {
+  if (f.type === 'table') return [1.06, 1.06];
+  if (isStationType(f.type)) return [1.02, 0.92];
+  if (f.type === 'plant') return [0.52, 0.52];
+  return [0.44, 0.44];
+}
+function buildBlockedArrays(extra) {
+  navStaffTmp.fill(0); navCustTmp.fill(0);
+  for (const b of FIXED_BLOCKS) {
+    markRect(navStaffTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
+    markRect(navCustTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
+  }
+  const all = extra ? state.furniture.concat([extra]) : state.furniture;
+  for (const f of all) {
+    const [hx, hz] = furnitureHalf(f);
+    markRect(navStaffTmp, f.x, f.z, hx, hz);
+    markRect(navCustTmp, f.x, f.z, hx, hz);
+  }
+  for (let iz = 0; iz < NAV.rows; iz++) {
+    if (cellZ(iz) >= CUSTOMER_MIN_Z) continue;
+    for (let ix = 0; ix < NAV.cols; ix++) navCustTmp[iz * NAV.cols + ix] = 1;
+  }
+  return { staff: navStaffTmp, cust: navCustTmp };
+}
+function rebuildNav() {
+  const arrays = buildBlockedArrays(null);
+  navStaff.set(arrays.staff);
+  navCust.set(arrays.cust);
+}
+function blockedCell(ix, iz, mode, arr) {
+  if (ix < 0 || iz < 0 || ix >= NAV.cols || iz >= NAV.rows) return true;
+  return arr[iz * NAV.cols + ix] === 1;
+}
+function blockedWorld(x, z, mode, arr = null) {
+  const { ix, iz } = worldToCell(x, z);
+  if (mode === 'customer' && z < CUSTOMER_MIN_Z) return true;
+  return blockedCell(ix, iz, mode, arr || (mode === 'customer' ? navCust : navStaff));
+}
+function nearestWalkable(ix, iz, arr) {
+  if (!blockedCell(ix, iz, 'staff', arr)) return { ix, iz };
+  for (let r = 1; r < 26; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const nx = ix + dx, nz = iz + dz;
+        if (!blockedCell(nx, nz, 'staff', arr)) return { ix: nx, iz: nz };
+      }
+    }
+  }
+  return null;
+}
+
+class MinHeap {
+  constructor() { this.items = []; }
+  push(idx, f) {
+    const a = this.items;
+    a.push({ idx, f });
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (a[p].f <= a[i].f) break;
+      [a[p], a[i]] = [a[i], a[p]];
+      i = p;
+    }
+  }
+  pop() {
+    const a = this.items;
+    if (!a.length) return null;
+    const top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && a[l].f < a[m].f) m = l;
+        if (r < a.length && a[r].f < a[m].f) m = r;
+        if (m === i) break;
+        [a[m], a[i]] = [a[i], a[m]];
+        i = m;
+      }
+    }
+    return top;
+  }
+  get size() { return this.items.length; }
+}
+
+function findPath(startX, startZ, endX, endZ, mode = 'staff') {
+  const arr = mode === 'customer' ? navCust : navStaff;
+  const s = worldToCell(startX, startZ);
+  const e = worldToCell(endX, endZ);
+  let start = blockedCell(s.ix, s.iz, mode, arr) ? nearestWalkable(s.ix, s.iz, arr) : s;
+  let end = blockedCell(e.ix, e.iz, mode, arr) ? nearestWalkable(e.ix, e.iz, arr) : e;
+  if (!start || !end) return [];
+  if (dist2(cellX(end.ix), cellZ(end.iz), endX, endZ) > 0.9) return [];
+  if (start.ix === end.ix && start.iz === end.iz) return [{ x: endX, z: endZ }];
+
+  const g = new Float32Array(NAV_N).fill(Infinity);
+  const parent = new Int32Array(NAV_N).fill(-1);
+  const closed = new Uint8Array(NAV_N);
+  const open = new MinHeap();
+  const sIdx = start.iz * NAV.cols + start.ix;
+  const eIdx = end.iz * NAV.cols + end.ix;
+  const h = (ix, iz) => {
+    const dx = Math.abs(ix - end.ix), dz = Math.abs(iz - end.iz);
+    return (dx + dz) + (Math.SQRT2 - 2) * Math.min(dx, dz);
+  };
+  g[sIdx] = 0;
+  open.push(sIdx, h(start.ix, start.iz));
+  const dirs = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  let found = false;
+  let guard = 0;
+  while (open.size && guard++ < 12000) {
+    const node = open.pop();
+    if (!node) break;
+    const idx = node.idx;
+    if (closed[idx]) continue;
+    closed[idx] = 1;
+    if (idx === eIdx) { found = true; break; }
+    const ix = idx % NAV.cols, iz = (idx / NAV.cols) | 0;
+    for (const [dx, dz, cost] of dirs) {
+      const nx = ix + dx, nz = iz + dz;
+      if (blockedCell(nx, nz, mode, arr)) continue;
+      if (dx !== 0 && dz !== 0) {
+        if (blockedCell(ix + dx, iz, mode, arr) || blockedCell(ix, iz + dz, mode, arr)) continue;
+      }
+      const nIdx = nz * NAV.cols + nx;
+      if (closed[nIdx]) continue;
+      const ng = g[idx] + cost;
+      if (ng < g[nIdx]) {
+        g[nIdx] = ng;
+        parent[nIdx] = idx;
+        open.push(nIdx, ng + h(nx, nz));
+      }
+    }
+  }
+  if (!found) return [];
+  const cells = [];
+  let cur = eIdx;
+  let safety = 0;
+  while (cur !== -1 && safety++ < 5000) {
+    cells.push({ x: cellX(cur % NAV.cols), z: cellZ((cur / NAV.cols) | 0) });
+    if (cur === sIdx) break;
+    cur = parent[cur];
+  }
+  cells.reverse();
+  cells.push({ x: endX, z: endZ });
+  return smoothPath(cells, mode, arr);
+}
+
+function hasLineOfSight(ax, az, bx, bz, mode, arr) {
+  const d = dist2(ax, az, bx, bz);
+  const steps = Math.max(2, Math.ceil(d / 0.22));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (blockedWorld(lerp(ax, bx, t), lerp(az, bz, t), mode, arr)) return false;
+  }
+  return true;
+}
+function smoothPath(points, mode, arr) {
+  if (points.length <= 2) return points;
+  const out = [points[0]];
+  let i = 0;
+  while (i < points.length - 1) {
+    let j = points.length - 1;
+    while (j > i + 1 && !hasLineOfSight(points[i].x, points[i].z, points[j].x, points[j].z, mode, arr)) j--;
+    out.push(points[j]);
+    i = j;
+  }
+  return out;
+}
+
+function floodReach(startX, startZ, arr) {
+  const s = worldToCell(startX, startZ);
+  const seen = new Uint8Array(NAV_N);
+  const startCell = blockedCell(s.ix, s.iz, 'staff', arr) ? nearestWalkable(s.ix, s.iz, arr) : s;
+  if (!startCell) return seen;
+  const queue = new Int32Array(NAV_N);
+  let head = 0, tail = 0;
+  const sIdx = startCell.iz * NAV.cols + startCell.ix;
+  queue[tail++] = sIdx; seen[sIdx] = 1;
+  while (head < tail) {
+    const idx = queue[head++];
+    const ix = idx % NAV.cols, iz = (idx / NAV.cols) | 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = ix + dx, nz = iz + dz;
+      if (blockedCell(nx, nz, 'staff', arr)) continue;
+      const nIdx = nz * NAV.cols + nx;
+      if (!seen[nIdx]) { seen[nIdx] = 1; queue[tail++] = nIdx; }
+    }
+  }
+  return seen;
+}
+function reachable(seen, x, z) {
+  const c = worldToCell(x, z);
+  return !!seen[c.iz * NAV.cols + c.ix];
+}
+
+function seatWorld(table, seat) {
+  return { x: table.x + seat.x, z: table.z + seat.z };
+}
+function stoveFront(stove) {
+  return { x: stove.x, z: stove.z + 1.35 };
+}
+function tablePlatePos(table, seat) {
+  return { x: table.x + seat.plate[0], z: table.z + seat.plate[1] };
+}
+
+function validateLayout(candidate) {
+  const arrays = buildBlockedArrays(candidate || null);
+  const custSeen = floodReach(DOOR.x, 10.55, arrays.cust);
+  if (!reachable(custSeen, PAY.x, PAY.z)) return { ok: false, reason: 'O caixa precisa ficar acessível.' };
+  const tables = state.furniture.filter((f) => f.type === 'table');
+  if (candidate && candidate.type === 'table') tables.push(candidate);
+  for (const t of tables) {
+    for (const seat of t.mesh ? t.mesh.userData.seats : t.seats) {
+      const p = seatWorld(t, seat);
+      if (!reachable(custSeen, p.x, p.z)) return { ok: false, reason: 'Uma cadeira ficaria sem acesso.' };
+    }
+  }
+  const staffSeen = floodReach(0, -7.0, arrays.staff);
+  if (!reachable(staffSeen, 0, 1.0)) return { ok: false, reason: 'A equipe ficaria presa na cozinha.' };
+  const stations = state.furniture.filter((f) => isStationType(f.type));
+  if (candidate && isStationType(candidate.type)) stations.push(candidate);
+  for (const s of stations) {
+    const p = stoveFront(s);
+    if (!reachable(staffSeen, p.x, p.z)) return { ok: false, reason: 'Uma máquina ficaria sem acesso.' };
+  }
+  return { ok: true, reason: '' };
+}
+
+/* ============================================================
+   FURNITURE + BUILD SYSTEM
+   ============================================================ */
+
+const TABLE_SLOTS = [];
+[-8, -4, 0, 4, 8].forEach((x) => [0, 4, 8].forEach((z) => TABLE_SLOTS.push({ x, z })));
+const STOVE_SLOTS = [-8, -4, 0, 4, 8].map((x) => ({ x, z: -8 }));
+const DECOR_SLOTS = [];
+for (let x = -10; x <= 10; x += 2) for (const z of [-3, 1, 5, 9]) DECOR_SLOTS.push({ x, z });
+
+const interactables = [];
+const furnitureGroup = new THREE.Group();
+world.add(furnitureGroup);
+const buildGroup = new THREE.Group();
+buildGroup.visible = false;
+world.add(buildGroup);
+let buildMarkers = [];
+let ghostGroup = null;
+let ghostType = null;
+let ghostSlot = null;
+let validationCache = new Map();
+
+const ghostMat = new THREE.MeshBasicMaterial({ color: '#74d68d', transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
+const ghostRingMat = new THREE.MeshBasicMaterial({ color: '#74d68d', transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide });
+const markerMatValid = new THREE.MeshBasicMaterial({ color: '#74d68d', transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
+const markerMatBlocked = new THREE.MeshBasicMaterial({ color: '#ff6b5e', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+const markerMatPoor = new THREE.MeshBasicMaterial({ color: '#f5b942', transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
+
+const buildGrid = new THREE.GridHelper(24, 24, '#9ab59f', '#8aa08d');
+buildGrid.position.set(0, 0.028, 1);
+buildGrid.material.transparent = true;
+buildGrid.material.opacity = 0.22;
+buildGrid.material.depthWrite = false;
+buildGroup.add(buildGrid);
+
+function getBuildSlots(type) {
+  if (type === 'table') return TABLE_SLOTS;
+  if (isStationType(type)) return STOVE_SLOTS;
+  return DECOR_SLOTS;
+}
+function isSlotOccupied(type, x, z) {
+  const large = type === 'table' || isStationType(type);
+  for (const f of state.furniture) {
+    const d = dist2(x, z, f.x, f.z);
+    if (large) {
+      if (f.type === 'table' || isStationType(f.type)) { if (d < 2.8) return true; }
+      else if (d < 1.5) return true;
+    } else {
+      if (f.type === 'table' || isStationType(f.type)) { if (d < 2.35) return true; }
+      else if (d < 1.25) return true;
+    }
+  }
+  for (const b of FIXED_BLOCKS) {
+    const cx = clamp(x, b.x1, b.x2), cz = clamp(z, b.z1, b.z2);
+    if (dist2(x, z, cx, cz) < 1.05) return true;
+  }
+  return false;
+}
+function hasFunds(cost) {
+  return state.infiniteMoney || state.money >= cost;
+}
+function spendMoney(cost) {
+  if (state.infiniteMoney) return true;
+  if (state.money < cost) return false;
+  state.money -= cost;
+  return true;
+}
+function validationKey(type, x, z) {
+  return type + ':' + x.toFixed(2) + ':' + z.toFixed(2) + ':' + state.furniture.length + ':' + state.money + ':' + buildCost(type);
+}
+function checkPlacement(type, x, z) {
+  const item = BUILD_ITEMS[type];
+  if (!item) return { ok: false, reason: 'Item inválido.' };
+  const slot = getBuildSlots(type).some((s) => Math.abs(s.x - x) < 0.01 && Math.abs(s.z - z) < 0.01);
+  if (!slot) return { ok: false, reason: 'Posição fora da grade.' };
+  if (isSlotOccupied(type, x, z)) return { ok: false, reason: 'Este espaço já está ocupado.' };
+  const cost = buildCost(type);
+  if (!hasFunds(cost)) return { ok: false, reason: 'Dinheiro insuficiente.' };
+  const key = validationKey(type, x, z);
+  if (validationCache.has(key)) return validationCache.get(key);
+  const candidate = { type, x, z };
+  if (type === 'table') candidate.seats = TABLE_SEATS;
+  const res = validateLayout(candidate);
+  const out = res.ok ? { ok: true, reason: '' } : { ok: false, reason: res.reason };
+  validationCache.set(key, out);
+  return out;
+}
+function nearestSlot(type, x, z) {
+  let best = null, bestD = 1.75;
+  for (const s of getBuildSlots(type)) {
+    const d = dist2(x, z, s.x, s.z);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return best;
+}
+
+function makeFurnitureObject(def) {
+  const f = { id: def.id || uid('f'), type: def.type, x: def.x, z: def.z };
+  let mesh;
+  if (def.type === 'table') {
+    mesh = makeTableMesh();
+    f.seats = TABLE_SEATS.map((s, i) => ({
+      id: i, side: s.side, x: s.x, z: s.z, rot: s.rot, plate: s.plate,
+      customer: null, dish: null, dirty: false, dirtyMesh: null
+    }));
+    f.mesh = mesh;
+    mesh.userData.seats = f.seats;
+  } else if (isStationType(def.type)) {
+    mesh = makeStationMesh(def.type);
+    f.cook = null;
+    f.ready = null;
+    f.readyMesh = null;
+    f.mesh = mesh;
+  } else if (def.type === 'plant') {
+    mesh = addPlantMesh(new THREE.Group(), 0, 0, 1.0);
+  } else {
+    mesh = makeLampMesh();
+  }
+  mesh.position.set(def.x, 0, def.z);
+  if (def.type === 'table' || isStationType(def.type)) f.label = createWorldLabel('stove');
+  mesh.userData.interactive = { kind: def.type, ref: f };
+  mesh.traverse((o) => { if (o.isMesh) { o.userData.interactive = mesh.userData.interactive; } });
+  furnitureGroup.add(mesh);
+  f.mesh = mesh;
+  interactables.push(mesh);
+  return f;
+}
+
+function addFurniture(type, x, z, opts = {}) {
+  const item = BUILD_ITEMS[type];
+  if (!item) return null;
+  const cost = buildCost(type);
+  if (!opts.free) {
+    if (!hasFunds(cost)) { sfx.error(); toast('Dinheiro insuficiente para comprar ' + item.name + '.', 'bad', '💸'); return null; }
+    const check = checkPlacement(type, x, z);
+    if (!check.ok) { sfx.error(); toast(check.reason, 'bad', '🚫'); return null; }
+    spendMoney(cost);
+    state.stats.spent += cost;
+    state.dayStats.spent += cost;
+  }
+  const f = makeFurnitureObject({ type, x, z });
+  state.furniture.push(f);
+  reconcileMenu();
+  rebuildNav();
+  validationCache.clear();
+  if (state.buildMode) refreshBuildMarkers();
+  if (!opts.free) {
+    state.stats.built++;
+    sfx.build();
+    spawnBuildDust(x, z);
+    if (isStationType(type)) {
+      toast(item.name + ' instalada! Ative as receitas no Cardápio.', 'good', item.icon);
+      renderManageBody();
+    } else {
+      toast(item.name + ' adicionada ao restaurante!', 'good', item.icon);
+    }
+    updateHUD(true);
+    writeSave();
+  }
+  return f;
+}
+
+function removeFurnitureObject(f) {
+  if (!f) return;
+  const idx = state.furniture.indexOf(f);
+  if (idx >= 0) state.furniture.splice(idx, 1);
+  const ii = interactables.indexOf(f.mesh);
+  if (ii >= 0) interactables.splice(ii, 1);
+  if (f.mesh) {
+    furnitureGroup.remove(f.mesh);
+    f.mesh.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
+  }
+  if (f.label) disposeLabel(f.label);
+  rebuildNav();
+  validationCache.clear();
+}
+
+function clearFurniture() {
+  for (const f of state.furniture.slice()) removeFurnitureObject(f);
+  state.furniture.length = 0;
+}
+
+const INITIAL_LAYOUT = [
+  { type: 'table', x: -8, z: 0 }, { type: 'table', x: -8, z: 8 },
+  { type: 'table', x: 8, z: 0 }, { type: 'table', x: 8, z: 8 },
+  { type: 'grill', x: -4, z: -8 }, { type: 'oven', x: 4, z: -8 },
+  { type: 'plant', x: -10, z: 4 }, { type: 'plant', x: 10, z: 4 },
+  { type: 'lamp', x: -10, z: -2 }, { type: 'lamp', x: 10, z: -2 }
+];
+function buildInitialFurniture() {
+  for (const def of INITIAL_LAYOUT) {
+    const f = makeFurnitureObject({ ...def });
+    state.furniture.push(f);
+  }
+  reconcileMenu();
+  rebuildNav();
+  validationCache.clear();
+}
+
+function rebuildFurnitureFromState() {
+  for (const f of state.furniture.slice()) removeFurnitureObject(f);
+  state.furniture.length = 0;
+  for (const def of state.furnitureDefs || []) {
+    const f = makeFurnitureObject({ ...def });
+    state.furniture.push(f);
+  }
+  rebuildNav();
+  validationCache.clear();
+}
+
+/* ---------------- BUILD GHOST + MARKERS ---------------- */
+function clearGhost() {
+  if (ghostGroup) {
+    world.remove(ghostGroup);
+    ghostGroup.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
+    ghostGroup = null;
+  }
+  ghostType = null;
+  ghostSlot = null;
+}
+function makeGhost(type) {
+  clearGhost();
+  ghostType = type;
+  let model;
+  if (type === 'table') model = makeTableMesh();
+  else if (isStationType(type)) model = makeStationMesh(type);
+  else if (type === 'plant') { const holder = new THREE.Group(); model = addPlantMesh(holder, 0, 0, 1); }
+  else model = makeLampMesh();
+  ghostGroup = new THREE.Group();
+  ghostGroup.add(model);
+  ghostGroup.traverse((o) => {
+    if (o.isMesh) {
+      o.material = ghostMat;
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.renderOrder = 4;
+    }
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.12, 32), ghostRingMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  ring.renderOrder = 5;
+  ghostGroup.add(ring);
+  ghostGroup.visible = false;
+  world.add(ghostGroup);
+}
+function updateGhost(slot) {
+  if (!ghostGroup || !state.buildType) return;
+  if (!slot) {
+    ghostGroup.visible = false;
+    ghostSlot = null;
+    hideTooltip();
+    return;
+  }
+  ghostGroup.visible = true;
+  ghostGroup.position.set(slot.x, 0, slot.z);
+  ghostSlot = slot;
+  const check = checkPlacement(state.buildType, slot.x, slot.z);
+  ghostMat.color.set(check.ok ? '#74d68d' : '#ff6b5e');
+  ghostRingMat.color.set(check.ok ? '#74d68d' : '#ff6b5e');
+}
+function refreshBuildMarkers() {
+  for (const m of buildMarkers) {
+    buildGroup.remove(m);
+    disposeGeometrySafe(m);
+  }
+  buildMarkers = [];
+  if (!state.buildMode || !state.buildType) return;
+  const type = state.buildType;
+  const slots = getBuildSlots(type);
+  for (const slot of slots) {
+    const check = checkPlacement(type, slot.x, slot.z);
+    let mat = markerMatBlocked;
+    if (check.ok) mat = markerMatValid;
+    else if (check.reason === 'Dinheiro insuficiente.') mat = markerMatPoor;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(slot.x, 0.032, slot.z);
+    m.renderOrder = 2;
+    buildGroup.add(m);
+    buildMarkers.push(m);
+  }
+  // A separate tiny inner dot marks the exact snapping point.
+  for (const slot of slots) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.08, 10), markerMatValid);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(slot.x, 0.04, slot.z);
+    m.renderOrder = 3;
+    buildGroup.add(m);
+    buildMarkers.push(m);
+  }
+}
+
+function enterBuildMode(type) {
+  if (!BUILD_ITEMS[type]) return;
+  state.buildMode = true;
+  state.buildType = type;
+  buildGroup.visible = true;
+  makeGhost(type);
+  refreshBuildMarkers();
+  $('#buildBanner').classList.add('show');
+  $('#bbIcon').textContent = BUILD_ITEMS[type].icon;
+  $('#bbName').textContent = BUILD_ITEMS[type].name;
+  document.body.classList.add('building');
+  sfx.click();
+}
+function exitBuildMode() {
+  state.buildMode = false;
+  state.buildType = null;
+  buildGroup.visible = false;
+  clearGhost();
+  for (const m of buildMarkers) {
+    buildGroup.remove(m);
+    disposeGeometrySafe(m);
+  }
+  buildMarkers = [];
+  $('#buildBanner').classList.remove('show');
+  document.body.classList.remove('building');
+  hideTooltip();
+}
+function placeAtPointer(x, z) {
+  if (!state.buildMode || !state.buildType) return;
+  const slot = nearestSlot(state.buildType, x, z);
+  if (!slot) { sfx.error(); toast('Aproxime o cursor de um espaço da grade.', 'bad', '📍'); return; }
+  const check = checkPlacement(state.buildType, slot.x, slot.z);
+  if (!check.ok) { sfx.error(); toast(check.reason, 'bad', '🚫'); return; }
+  addFurniture(state.buildType, slot.x, slot.z);
+  // One item per visit keeps accidental double purchases away.
+  exitBuildMode();
+}
+
+/* ---------------- SMALL FX ---------------- */
+function spawnBuildDust(x, z) {
+  const group = new THREE.Group();
+  group.position.set(x, 0.08, z);
+  world.add(group);
+  const mats = [makeMat('#d8c7a8', { transparent: true, opacity: 0.7 }), makeMat('#b58c62', { transparent: true, opacity: 0.6 })];
+  for (let i = 0; i < 12; i++) {
+    const m = addSphere(group, rand(0.04, 0.12), mats[i % 2], rand(-0.5, 0.5), rand(0, 0.3), rand(-0.5, 0.5), 5, { cast: false });
+    m.userData.vel = new THREE.Vector3(rand(-0.6, 0.6), rand(0.4, 1.2), rand(-0.6, 0.6));
+    m.userData.life = 0.6;
+  }
+  effects.push({ group, life: 0.8, maxLife: 0.8, type: 'dust' });
+}
+const effects = [];
+
+/* ============================================================
+   RUNTIME ENTITIES
+   ============================================================ */
+const runtime = {
+  actors: [],
+  customers: [],
+  staff: [],
+  orders: [],
+  player: null,
+  customerSeq: 0,
+  staffSeq: 0,
+  orderSeq: 0,
+  effects: [],
+  showcase: []
+};
+
+function applyUniformToAll() {
+  if (runtime.player) applyUniformToModel(runtime.player.root, state.uniform);
+  for (const s of runtime.staff) applyUniformToModel(s.root, state.uniform);
+  for (const a of runtime.showcase) applyUniformToModel(a.root, state.uniform);
+}
+
+function createWorldLabel(kind, extraClass = '') {
+  const el = document.createElement('div');
+  el.className = 'wlabel ' + kind + (extraClass ? ' ' + extraClass : '');
+  el.innerHTML = '<div class="wl-icon">🍽️</div><div class="wl-bar"><i></i></div><div class="wl-txt"></div>';
+  $('#labels').appendChild(el);
+  return {
+    el, icon: el.querySelector('.wl-icon'), bar: el.querySelector('.wl-bar'),
+    fill: el.querySelector('.wl-bar i'), txt: el.querySelector('.wl-txt'),
+    lastIcon: '', lastTxt: '', lastFill: -1, lastTone: '', visible: true
+  };
+}
+function setLabelObj(L, data) {
+  if (!L) return;
+  const icon = data.icon ?? '';
+  const text = data.text ?? '';
+  const fill = data.fill;
+  const tone = data.tone ?? '';
+  if (L.lastIcon !== icon) { L.icon.textContent = icon; L.lastIcon = icon; }
+  if (L.lastTxt !== text) { L.txt.textContent = text; L.lastTxt = text; }
+  if (fill == null) {
+    if (L.bar.style.display !== 'none') L.bar.style.display = 'none';
+  } else {
+    if (L.bar.style.display === 'none') L.bar.style.display = '';
+    const pct = Math.round(clamp(fill, 0, 1) * 100);
+    if (L.lastFill !== pct) { L.fill.style.width = pct + '%'; L.lastFill = pct; }
+  }
+  if (L.lastTone !== tone) {
+    L.fill.className = tone;
+    L.lastTone = tone;
+  }
+  L.el.classList.toggle('tiny', data.tiny === true);
+}
+function setLabel(actor, data) { setLabelObj(actor.label, data); }
+const projectVec = new THREE.Vector3();
+function positionLabelAt(L, x, z, height, onScreen) {
+  if (!L) return;
+  if (!onScreen) {
+    if (L.visible) { L.el.classList.add('off'); L.visible = false; }
+    return;
+  }
+  projectVec.set(x, height, z).project(camera);
+  const w = window.innerWidth, h = window.innerHeight;
+  const px = (projectVec.x * 0.5 + 0.5) * w;
+  const py = (-projectVec.y * 0.5 + 0.5) * h;
+  const visible = projectVec.z < 1 && projectVec.z > -1 && px > -100 && px < w + 100 && py > -50 && py < h + 50;
+  if (!visible) {
+    if (L.visible) { L.el.classList.add('off'); L.visible = false; }
+    return;
+  }
+  L.el.style.left = px.toFixed(1) + 'px';
+  L.el.style.top = py.toFixed(1) + 'px';
+  if (!L.visible) { L.el.classList.remove('off'); L.visible = true; }
+}
+function positionLabel(actor, height, onScreen) {
+  positionLabelAt(actor.label, actor.root.position.x, actor.root.position.z, height, onScreen);
+}
+function disposeLabel(label) {
+  if (label && label.el && label.el.parentNode) label.el.parentNode.removeChild(label.el);
+}
+
+/* ============================================================
+   CHARACTER MODEL
+   ============================================================ */
+/* ============================================================
+   ACTOR BASE + TASK RUNNER
+   ============================================================ */
+function angleLerp(a, b, t) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+class Actor {
+  constructor(kind, model, opts = {}) {
+    this.id = opts.id || uid(kind);
+    this.kind = kind;
+    this.role = opts.role || null;
+    this.root = model;
+    this.x = opts.x || 0;
+    this.z = opts.z || 0;
+    this.baseSpeed = opts.speed || 2.4;
+    this.speed = this.baseSpeed;
+    this.navMode = opts.navMode || 'staff';
+    this.path = [];
+    this.task = null;
+    this.taskLabel = '';
+    this.carry = null;
+    this.seated = false;
+    this.walkPhase = Math.random() * 10;
+    this.moving = false;
+    this.working = false;
+    this.anim = model.userData.anim;
+    this.label = createWorldLabel(kind, opts.labelClass || '');
+    this.root.position.set(this.x, 0, this.z);
+    this.root.rotation.y = opts.rot || 0;
+    this.root.userData.actor = this;
+    this.root.userData.interactive = { kind, ref: this };
+    this.root.traverse((o) => { if (o.isMesh) o.userData.interactive = this.root.userData.interactive; });
+    this.blob = makeBlobShadow(kind === 'customer' ? 0.9 : 0.82);
+    this.blob.position.y = 0.018;
+    this.root.add(this.blob);
+    world.add(this.root);
+    interactables.push(this.root);
+    runtime.actors.push(this);
+  }
+  setPosition(x, z) {
+    this.x = x; this.z = z;
+    this.root.position.x = x; this.root.position.z = z;
+  }
+  faceDir(dx, dz, dt, force = false) {
+    if (!dx && !dz) return;
+    const target = Math.atan2(dx, dz);
+    this.root.rotation.y = force ? target : angleLerp(this.root.rotation.y, target, Math.min(1, dt * 10));
+  }
+  update(dt) {
+    updateTask(this, dt);
+    this.animate(dt);
+    // Keep the blob glued to the floor while the body bobs or sits.
+    if (this.blob) this.blob.position.y = 0.018 - this.root.position.y;
+  }
+  animate(dt) {
+    const a = this.anim;
+    if (!a) return;
+    if (this.seated) {
+      this.root.position.y = damp(this.root.position.y, -0.13, 12, dt);
+      a.leftLeg.rotation.x = damp(a.leftLeg.rotation.x, -1.25, 12, dt);
+      a.rightLeg.rotation.x = damp(a.rightLeg.rotation.x, -1.25, 12, dt);
+      a.leftArm.rotation.x = damp(a.leftArm.rotation.x, 0.2, 8, dt);
+      a.rightArm.rotation.x = damp(a.rightArm.rotation.x, 0.2, 8, dt);
+      a.body.position.y = Math.sin(state.elapsed * 1.8 + this.walkPhase) * 0.008;
+      return;
+    }
+    if (this.moving) {
+      const swing = Math.sin(this.walkPhase) * 0.65;
+      a.leftLeg.rotation.x = damp(a.leftLeg.rotation.x, swing, 18, dt);
+      a.rightLeg.rotation.x = damp(a.rightLeg.rotation.x, -swing, 18, dt);
+      a.leftArm.rotation.x = damp(a.leftArm.rotation.x, -swing * 0.8, 18, dt);
+      a.rightArm.rotation.x = damp(a.rightArm.rotation.x, swing * 0.8, 18, dt);
+      this.root.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.035;
+      a.body.position.y = 0;
+    } else if (this.working) {
+      const t = state.elapsed * 11 + this.walkPhase;
+      a.leftArm.rotation.x = damp(a.leftArm.rotation.x, -0.7 + Math.sin(t) * 0.5, 12, dt);
+      a.rightArm.rotation.x = damp(a.rightArm.rotation.x, -0.7 + Math.cos(t) * 0.5, 12, dt);
+      a.leftLeg.rotation.x = damp(a.leftLeg.rotation.x, 0, 10, dt);
+      a.rightLeg.rotation.x = damp(a.rightLeg.rotation.x, 0, 10, dt);
+      this.root.position.y = damp(this.root.position.y, 0, 10, dt);
+      a.body.position.y = Math.sin(t * 0.5) * 0.015;
+    } else {
+      a.leftArm.rotation.x = damp(a.leftArm.rotation.x, Math.sin(state.elapsed * 1.4 + this.walkPhase) * 0.03, 5, dt);
+      a.rightArm.rotation.x = damp(a.rightArm.rotation.x, -Math.sin(state.elapsed * 1.4 + this.walkPhase) * 0.03, 5, dt);
+      a.leftLeg.rotation.x = damp(a.leftLeg.rotation.x, 0, 8, dt);
+      a.rightLeg.rotation.x = damp(a.rightLeg.rotation.x, 0, 8, dt);
+      this.root.position.y = damp(this.root.position.y, 0, 8, dt);
+      a.body.position.y = Math.sin(state.elapsed * 1.7 + this.walkPhase) * 0.008;
+    }
+  }
+  remove() {
+    cancelTask(this, true);
+    if (this.carry) dropCarry(this, false);
+    disposeLabel(this.label);
+    // Free the per-character merged buffers; shared cached geometry is skipped.
+    this.root.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
+    const ii = interactables.indexOf(this.root);
+    if (ii >= 0) interactables.splice(ii, 1);
+    const ai = runtime.actors.indexOf(this);
+    if (ai >= 0) runtime.actors.splice(ai, 1);
+    if (this.root.parent) this.root.parent.remove(this.root);
+  }
+}
+
+function startTask(actor, steps, opts = {}) {
+  cancelTask(actor, true);
+  actor.task = {
+    steps, i: 0, step: null, progress: 0,
+    label: opts.label || '', onDone: opts.onDone || null, onCancel: opts.onCancel || null,
+    data: opts.data || {}
+  };
+  beginTaskStep(actor);
+}
+function beginTaskStep(actor) {
+  const t = actor.task;
+  if (!t) return;
+  if (t.i >= t.steps.length) {
+    const done = t.onDone;
+    actor.task = null;
+    actor.taskLabel = '';
+    actor.moving = false;
+    actor.working = false;
+    if (done) done(actor);
+    return;
+  }
+  const step = t.steps[t.i];
+  t.step = step;
+  t.progress = 0;
+  actor.taskLabel = step.label || t.label;
+  if (step.type === 'do') {
+    step.fn(actor);
+    t.i++;
+    beginTaskStep(actor);
+    return;
+  }
+  if (step.type === 'move' || step.type === 'direct') {
+    const target = typeof step.target === 'function' ? step.target(actor) : step.target;
+    if (!target) { failTask(actor, step.failMessage || 'Caminho indisponível.'); return; }
+    if (step.type === 'direct') {
+      actor.path = [{ x: target.x, z: target.z }];
+    } else {
+      actor.path = findPath(actor.x, actor.z, target.x, target.z, step.mode || actor.navMode);
+      if (!actor.path.length) {
+        if (dist2(actor.x, actor.z, target.x, target.z) < 1.0) actor.path = [{ x: target.x, z: target.z }];
+        else { failTask(actor, step.failMessage || 'Caminho bloqueado.'); return; }
+      }
+    }
+    actor.speed = step.speed || actor.baseSpeed;
+    actor.moving = true;
+    actor.working = false;
+    return;
+  }
+  if (step.type === 'work') {
+    actor.moving = false;
+    actor.working = true;
+    if (step.onStart) step.onStart(actor);
+    return;
+  }
+  if (step.type === 'wait') {
+    actor.moving = false;
+    actor.working = false;
+    return;
+  }
+  // unknown step -> skip
+  t.i++;
+  beginTaskStep(actor);
+}
+function failTask(actor, message) {
+  cancelTask(actor, true);
+  if (message && (actor.kind === 'player' || actor.kind === 'staff')) toast(message, 'bad', '🚧');
+}
+function cancelTask(actor, silent = false) {
+  const t = actor.task;
+  if (!t) { actor.moving = false; actor.working = false; return; }
+  if (t.step && t.step.onCancel) t.step.onCancel(actor);
+  if (t.onCancel) t.onCancel(actor);
+  actor.task = null;
+  actor.path = [];
+  actor.taskLabel = '';
+  actor.moving = false;
+  actor.working = false;
+}
+function updateTask(actor, dt) {
+  const t = actor.task;
+  if (!t) return;
+  const step = t.step;
+  if (!step) return;
+  if (step.abort && step.abort(actor)) {
+    cancelTask(actor, true);
+    return;
+  }
+  if (step.type === 'move' || step.type === 'direct') {
+    if (!actor.path.length) {
+      actor.moving = false;
+      t.i++; beginTaskStep(actor); return;
+    }
+    let remaining = actor.speed * dt;
+    while (remaining > 0 && actor.path.length) {
+      const target = actor.path[0];
+      const dx = target.x - actor.x, dz = target.z - actor.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.0001) { actor.path.shift(); continue; }
+      const move = Math.min(remaining, d);
+      actor.x += (dx / d) * move;
+      actor.z += (dz / d) * move;
+      actor.faceDir(dx, dz, dt);
+      actor.walkPhase += move * 6.2;
+      remaining -= move;
+      if (move >= d - 0.0001) actor.path.shift();
+    }
+    actor.root.position.x = actor.x;
+    actor.root.position.z = actor.z;
+    if (!actor.path.length) {
+      actor.moving = false;
+      t.i++; beginTaskStep(actor);
+    }
+    return;
+  }
+  if (step.type === 'work') {
+    t.progress += dt / Math.max(0.05, step.duration || 1);
+    if (step.onTick) step.onTick(actor, clamp(t.progress, 0, 1));
+    if (t.progress >= 1) {
+      if (step.onEnd) step.onEnd(actor);
+      t.i++; beginTaskStep(actor);
+    }
+    return;
+  }
+  if (step.type === 'wait') {
+    t.progress += dt;
+    if (step.onTick) step.onTick(actor, clamp(t.progress / Math.max(0.05, step.duration || 1), 0, 1));
+    if (t.progress >= (step.duration || 1)) {
+      if (step.onEnd) step.onEnd(actor);
+      t.i++; beginTaskStep(actor);
+    }
+  }
+}
+function taskProgress(actor) {
+  if (!actor.task) return null;
+  const step = actor.task.step;
+  if (!step || (step.type !== 'work' && step.type !== 'wait')) return null;
+  return clamp(actor.task.progress / Math.max(0.05, step.duration || 1), 0, 1);
+}
+
+/* ============================================================
+   GAME ENTITY HELPERS
+   ============================================================ */
+function ambience() {
+  return state.furniture.filter((f) => f.type === 'plant' || f.type === 'lamp').length;
+}
+function screenPos(x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(camera);
+  return {
+    x: (v.x * 0.5 + 0.5) * window.innerWidth,
+    y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+    visible: v.z > -1 && v.z < 1
+  };
+}
+function floatText(x, y, z, text, cls = '') {
+  const p = screenPos(x, y, z);
+  if (!p.visible) return;
+  const el = document.createElement('div');
+  el.className = 'float-text ' + cls;
+  el.textContent = text;
+  el.style.left = p.x + 'px';
+  el.style.top = p.y + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1550);
+}
+function floatAtActor(actor, text, cls = '') {
+  floatText(actor.root.position.x, 2.35, actor.root.position.z, text, cls);
+}
+function addMoney(amount, x, z, label) {
+  state.money += amount;
+  state.stats.earned += amount;
+  state.dayStats.earned += amount;
+  if (x != null) floatText(x, 2.15, z, label || ('+$' + Math.round(amount)), 'gold');
+}
+function orderById(id) { return runtime.orders.find((o) => o.id === id); }
+function removeOrder(order) {
+  if (!order) return;
+  const i = runtime.orders.indexOf(order);
+  if (i >= 0) runtime.orders.splice(i, 1);
+}
+function customerById(id) { return runtime.customers.find((c) => c.id === id); }
+function tableById(id) { return state.furniture.find((f) => f.type === 'table' && f.id === id); }
+function stationById(id) { return state.furniture.find((f) => isStationType(f.type) && f.id === id); }
+function stationForDish(dishId) { return DISH_BY_ID[dishId]?.station || null; }
+function stationCount(type) { return state.furniture.filter((f) => f.type === type).length; }
+function canMakeDish(dishId) {
+  const station = stationForDish(dishId);
+  return !!station && stationCount(station) > 0;
+}
+function enabledDishes() {
+  return DISHES.filter((d) => state.menu[d.id] && canMakeDish(d.id));
+}
+// Keep the menu honest whenever the kitchen changes (or a save is loaded).
+function reconcileMenu() {
+  let any = false;
+  for (const d of DISHES) {
+    if (!canMakeDish(d.id)) state.menu[d.id] = false;
+    if (state.menu[d.id]) any = true;
+  }
+  if (!any) {
+    const fallback = DISHES.find((d) => canMakeDish(d.id));
+    if (fallback) state.menu[fallback.id] = true;
+  }
+}
+function findWaitingOrder() {
+  return runtime.orders.filter((o) => o.status === 'waiting').sort((a, b) => a.createdAt - b.createdAt)[0] || null;
+}
+function findWaitingOrderForStation(station) {
+  return runtime.orders
+    .filter((o) => o.status === 'waiting' && stationForDish(o.dishId) === station.type)
+    .sort((a, b) => a.createdAt - b.createdAt)[0] || null;
+}
+function findIdleStation(dishId, exclude = null) {
+  const need = stationForDish(dishId);
+  if (!need) return null;
+  return state.furniture.find((f) => f.type === need && f !== exclude && !f.cook && !f.ready) || null;
+}
+function findReadyFor(order) {
+  const need = stationForDish(order.dishId);
+  return state.furniture.find((f) => f.type === need && f.ready && f.ready.orderId === order.id) || null;
+}
+function anyReadyDish() {
+  return state.furniture.find((f) => isStationType(f.type) && f.ready) || null;
+}
+function cookDuration(order, actor) {
+  const dish = DISH_BY_ID[order.dishId];
+  let t = dish.time * UPGRADES.speed.effect(state.upgrades.speed);
+  if (actor && actor.role === 'cook') t *= 0.82;
+  if (actor && actor.kind === 'player') t *= 0.94;
+  if (isEventActive('blackout')) t *= 1.4;
+  return Math.max(1.2, t);
+}
+function priceFor(dishId) {
+  return DISH_BY_ID[dishId].price * UPGRADES.price.effect(state.upgrades.price);
+}
+function updateTableDirty(table) {
+  if (!table || !table.seats) return;
+  table.dirty = table.seats.some((s) => s.dirty);
+}
+function makeTableDirtyPlate(table, seat) {
+  if (seat.dirtyMesh) return;
+  const plate = makePlateMesh(true);
+  plate.position.set(seat.plate[0], 0.875, seat.plate[1]);
+  plate.rotation.y = rand(-0.4, 0.4);
+  table.mesh.add(plate);
+  seat.dirtyMesh = plate;
+  seat.dirty = true;
+  updateTableDirty(table);
+}
+function cleanTable(table, silent = false) {
+  if (!table || !table.seats) return;
+  for (const seat of table.seats) {
+    if (seat.dirtyMesh) {
+      table.mesh.remove(seat.dirtyMesh);
+      seat.dirtyMesh.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
+      seat.dirtyMesh = null;
+    }
+    seat.dirty = false;
+  }
+  updateTableDirty(table);
+  if (!silent) {
+    sfx.clean();
+    floatText(table.x, 1.5, table.z, '✨', 'star');
+  }
+}
+function freeSeat(seat) { if (seat) seat.customer = null; }
+function tableHasCustomers(table) {
+  return table.seats.some((s) => s.customer);
+}
+function findFreeSeat() {
+  const candidates = [];
+  for (const table of state.furniture) {
+    if (table.type !== 'table' || table.dirty) continue;
+    for (const seat of table.seats) {
+      if (!seat.customer) candidates.push({ table, seat });
+    }
+  }
+  if (!candidates.length) return null;
+  // Favour tables that already have a guest (feels lively), but keep variety.
+  const occupiedTables = candidates.filter((c) => tableHasCustomers(c.table));
+  return pick(occupiedTables.length && Math.random() < 0.35 ? occupiedTables : candidates);
+}
+function cleanPoint(table) {
+  const free = table.seats.filter((s) => !s.customer);
+  const seat = free.length ? pick(free) : table.seats[0];
+  return seatWorld(table, seat);
+}
+function seatFacingRotation(table, seat) {
+  return Math.atan2(-seat.x, -seat.z);
+}
+
+/* ---------------- ORDERS / COOKING ---------------- */
+function claimOrder(order, stove, actor) {
+  order.status = 'cooking';
+  order.cookBy = actor.id;
+  order.stoveId = stove.id;
+  stove.cook = { orderId: order.id, progress: 0, by: actor.id };
+}
+function releaseCookingOrder(order) {
+  if (!order) return;
+  for (const f of state.furniture) {
+    if (isStationType(f.type) && f.cook && f.cook.orderId === order.id) f.cook = null;
+  }
+  if (order.status === 'cooking') {
+    order.status = 'waiting';
+    order.cookBy = null;
+    order.stoveId = null;
+  }
+}
+function finishCook(order, stove, actor) {
+  if (!order || !runtime.orders.includes(order)) return;
+  order.status = 'ready';
+  order.cookBy = null;
+  stove.cook = null;
+  const dish = makeDish(order.dishId);
+  const anchor = stove.mesh.userData.readyAnchor || new THREE.Vector3(0, 1.1, 0.12);
+  dish.position.copy(anchor);
+  dish.rotation.y = rand(-0.3, 0.3);
+  stove.mesh.add(dish);
+  stove.ready = { orderId: order.id, mesh: dish };
+  sfx.ding();
+  floatText(stove.x, 2.0, stove.z, 'Pedido pronto!', 'gold');
+}
+function attachCarry(actor, order, mesh) {
+  actor.carry = { orderId: order.id, mesh };
+  if (mesh.parent) mesh.parent.remove(mesh);
+  mesh.position.set(0.32, 0.98, 0.3);
+  mesh.rotation.set(0, 0, 0);
+  mesh.scale.setScalar(0.9);
+  actor.root.add(mesh);
+}
+function dropCarry(actor, returnOrder = false) {
+  if (!actor || !actor.carry) return;
+  const order = orderById(actor.carry.orderId);
+  const mesh = actor.carry.mesh;
+  if (mesh && mesh.parent) mesh.parent.remove(mesh);
+  if (mesh) mesh.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
+  actor.carry = null;
+  if (returnOrder && order && runtime.orders.includes(order)) {
+    order.status = 'waiting';
+    order.deliverBy = null;
+  }
+}
+function pickupDishFromStove(stove, actor) {
+  if (!stove || !stove.ready) return null;
+  const order = orderById(stove.ready.orderId);
+  const mesh = stove.ready.mesh;
+  stove.ready = null;
+  if (!order || !runtime.orders.includes(order)) {
+    if (mesh) { if (mesh.parent) mesh.parent.remove(mesh); }
+    return null;
+  }
+  order.status = 'delivering';
+  order.deliverBy = actor.id;
+  attachCarry(actor, order, mesh);
+  return order;
+}
+function serveDishToCustomer(actor, customer, silent = false) {
+  if (!customer || customer.state !== 'waiting') {
+    if (actor && actor.carry) dropCarry(actor, false);
+    return false;
+  }
+  const order = customer.order;
+  if (!order) return false;
+  order.status = 'served';
+  removeOrder(order);
+  const dishMesh = actor && actor.carry && actor.carry.orderId === order.id ? actor.carry.mesh : null;
+  if (actor && actor.carry) actor.carry = null;
+  if (dishMesh) {
+    if (dishMesh.parent) dishMesh.parent.remove(dishMesh);
+    dishMesh.position.set(customer.seat.plate[0], 0.875, customer.seat.plate[1]);
+    dishMesh.rotation.set(0, rand(-0.4, 0.4), 0);
+    dishMesh.scale.setScalar(1);
+    customer.table.mesh.add(dishMesh);
+    customer.seat.dish = dishMesh;
+  }
+  customer.dishId = order.dishId;
+  customer.satisfaction = clamp(customer.patience / customer.maxPatience, 0, 1);
+  customer.order = null;
+  customer.state = 'eating';
+  customer.eatTimer = rand(6.5, 11.5);
+  if (!silent) {
+    sfx.serve();
+    floatAtActor(customer, pick(['😋', 'Bom apetite!', '❤️', 'Perfeito!']), 'star');
+  }
+  return true;
+}
+function cancelCustomerOrder(customer) {
+  if (!customer) return;
+  const order = customer.order;
+  customer.order = null;
+  if (!order) return;
+  releaseCookingOrder(order);
+  for (const f of state.furniture) {
+    if (isStationType(f.type) && f.ready && f.ready.orderId === order.id) {
+      if (f.ready.mesh && f.ready.mesh.parent) f.ready.mesh.parent.remove(f.ready.mesh);
+      f.ready = null;
+    }
+  }
+  for (const a of runtime.actors) {
+    if (a.carry && a.carry.orderId === order.id) dropCarry(a, false);
+  }
+  removeOrder(order);
+}
+
+/* ============================================================
+   CUSTOMER
+   ============================================================ */
+class Customer extends Actor {
+  constructor(seatInfo) {
+    const style = {
+      skin: pick(SKIN_COLORS), shirt: pick(SHIRT_COLORS), pants: pick(PANTS_COLORS),
+      hair: pick(HAIR_COLORS), hairStyle: pick(['short', 'short', 'bun', 'long', 'cap', 'curly']),
+      scale: rand(0.9, 1.04)
+    };
+    super('customer', makeCharacter('customer', style), {
+      x: DOOR.x, z: DOOR.outsideZ, speed: rand(2.0, 2.35), navMode: 'customer', rot: Math.PI
+    });
+    this.table = seatInfo.table;
+    this.seat = seatInfo.seat;
+    this.seat.customer = this.id;
+    this.state = 'entering';
+    this.decideTimer = 0;
+    this.patience = 0;
+    this.maxPatience = 38 + state.reputation * 2.5;
+    this.satisfaction = 0.5;
+    this.eatTimer = 0;
+    this.order = null;
+    this.dishId = null;
+    this.paid = false;
+    this.leaving = false;
+    this.takeOrderAssigned = null;
+    this.root.rotation.y = Math.PI;
+    runtime.customers.push(this);
+    this.enterRestaurant();
+  }
+  enterRestaurant() {
+    const seatPos = seatWorld(this.table, this.seat);
+    startTask(this, [
+      { type: 'direct', target: { x: DOOR.x, z: 10.85 }, speed: 2.1, label: 'Entrando...' },
+      { type: 'move', target: seatPos, mode: 'customer', label: 'Indo à mesa...' },
+      { type: 'do', fn: () => this.sitDown() }
+    ], { label: 'Entrando...' });
+  }
+  sitDown() {
+    if (!runtime.customers.includes(this)) return;
+    this.state = 'deciding';
+    this.seated = true;
+    this.setPosition(this.table.x + this.seat.x, this.table.z + this.seat.z);
+    this.root.rotation.y = seatFacingRotation(this.table, this.seat);
+    this.decideTimer = rand(3.4, 6.2) * (1 - clamp((state.reputation - 2) * 0.025, 0, 0.15));
+    sfx.tone(1568, 0.07, 'sine', 0.035);
+    sfx.tone(2093, 0.09, 'sine', 0.025, 0.05);
+  }
+  placeOrder() {
+    if (this.state !== 'deciding' || !runtime.customers.includes(this)) return;
+    const options = enabledDishes();
+    if (!options.length) { this.leaveAngry(); return; }
+    const dish = pick(options);
+    const order = {
+      id: uid('o'),
+      customerId: this.id,
+      tableId: this.table.id,
+      seatId: this.seat.id,
+      dishId: dish.id,
+      status: 'waiting',
+      createdAt: state.elapsed,
+      cookBy: null,
+      deliverBy: null,
+      stoveId: null
+    };
+    runtime.orders.push(order);
+    this.order = order;
+    this.state = 'waiting';
+    this.maxPatience = 38 + state.reputation * 2.5;
+    this.patience = this.maxPatience;
+    this.takeOrderAssigned = null;
+    sfx.tone(880, 0.06, 'triangle', 0.035);
+  }
+  update(dt) {
+    super.update(dt);
+    if (!state.running || state.summaryOpen) return;
+    if (this.state === 'deciding') {
+      this.decideTimer -= dt;
+      if (this.decideTimer <= 0) this.placeOrder();
+    } else if (this.state === 'waiting') {
+      this.patience -= dt;
+      if (this.patience <= 0) this.leaveAngry();
+    } else if (this.state === 'eating') {
+      this.eatTimer -= dt;
+      if (this.eatTimer <= 0) this.finishEating();
+    }
+  }
+  leaveAngry() {
+    if (this.leaving || !runtime.customers.includes(this)) return;
+    this.leaving = true;
+    this.state = 'angry';
+    this.seated = false;
+    this.root.position.y = 0;
+    cancelTask(this, true);
+    cancelCustomerOrder(this);
+    freeSeat(this.seat);
+    this.seat.dish = null;
+    this.table.dirty = this.table.seats.some((s) => s.dirty);
+    state.reputation = clamp(state.reputation - 0.11, 0.5, 5);
+    state.stats.angry++;
+    state.dayStats.angry++;
+    sfx.angry();
+    floatAtActor(this, '😤', 'bad');
+    toast('Um cliente foi embora sem ser atendido. Reputação caiu.', 'bad', '😤');
+    this.walkOut();
+  }
+  finishEating() {
+    if (!runtime.customers.includes(this)) return;
+    this.state = 'paying';
+    this.seated = false;
+    this.root.position.y = 0;
+    if (this.seat.dish) {
+      if (this.seat.dish.parent) this.seat.dish.parent.remove(this.seat.dish);
+      this.seat.dish = null;
+    }
+    makeTableDirtyPlate(this.table, this.seat);
+    freeSeat(this.seat);
+    const pay = PAY;
+    startTask(this, [
+      { type: 'move', target: pay, mode: 'customer', label: 'Indo pagar...' },
+      {
+        type: 'wait', duration: 1.1, label: 'Pagando...',
+        onEnd: () => this.payBill()
+      },
+      { type: 'move', target: { x: DOOR.x, z: 10.9 }, mode: 'customer', label: 'Saindo...' },
+      { type: 'direct', target: { x: DOOR.x, z: DOOR.outsideZ + 1.4 }, speed: 2.2, label: 'Até logo!' },
+      { type: 'do', fn: () => removeCustomer(this) }
+    ], { label: 'Pagando...' });
+  }
+  payBill() {
+    if (this.paid) return;
+    this.paid = true;
+    const base = priceFor(this.dishId);
+    const critic = isEventActive('critic');
+    const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1);
+    const total = Math.max(1, Math.round(base + tip));
+    addMoney(total, this.root.position.x, this.root.position.z, '+$' + total);
+    state.stats.served++;
+    state.dayStats.served++;
+    state.reputation = clamp(state.reputation + 0.022 + 0.038 * this.satisfaction + (critic ? 0.03 : 0), 0.5, 5);
+    sfx.cash();
+    floatAtActor(this, critic ? '🎩 Crítico encantado!' : pick(['⭐', '★ Reputação!', 'Obrigado!']), 'star');
+    this.dishId = null;
+  }
+  walkOut() {
+    startTask(this, [
+      { type: 'move', target: { x: DOOR.x, z: 10.9 }, mode: 'customer', label: 'Saindo...' },
+      { type: 'direct', target: { x: DOOR.x, z: DOOR.outsideZ + 1.6 }, speed: 2.2, label: 'Até logo!' },
+      { type: 'do', fn: () => removeCustomer(this) }
+    ], { label: 'Saindo...' });
+  }
+  remove() {
+    freeSeat(this.seat);
+    const i = runtime.customers.indexOf(this);
+    if (i >= 0) runtime.customers.splice(i, 1);
+    super.remove();
+  }
+}
+function removeCustomer(c) {
+  if (!c) return;
+  freeSeat(c.seat);
+  if (c.order) cancelCustomerOrder(c);
+  c.remove();
+}
+
+/* ============================================================
+   STAFF AI
+   ============================================================ */
+class Staff extends Actor {
+  constructor(role, name) {
+    const def = STAFF_DEFS[role];
+    const style = {
+      role,
+      skin: pick(SKIN_COLORS),
+      shirt: role === 'cook' ? '#efe4cf' : '#3d6a74',
+      pants: '#303b44',
+      hair: pick(HAIR_COLORS),
+      hairStyle: pick(['short', 'short', 'bun', 'long'])
+    };
+    const x = role === 'cook' ? rand(-3.2, 3.2) : rand(-1.5, 2.5);
+    const z = role === 'cook' ? -6.8 : -3.6;
+    super('staff', makeCharacter('staff', style), {
+      x, z, speed: def.speed, navMode: 'staff', role, rot: Math.PI, labelClass: 'staff'
+    });
+    this.name = name;
+    this.def = def;
+    this.decideTimer = rand(0.3, 1.1);
+    this.wanderTimer = rand(5, 11);
+    this.currentTable = null;
+    this.stateText = 'Ocioso';
+  }
+  update(dt) {
+    super.update(dt);
+    if (!state.running || state.summaryOpen) return;
+    if (!this.task) {
+      this.decideTimer -= dt;
+      this.wanderTimer -= dt;
+      if (this.decideTimer <= 0) {
+        this.decideTimer = rand(0.45, 0.9);
+        this.think();
+      }
+    }
+  }
+  think() {
+    if (state.closing && runtime.orders.length === 0 && !state.furniture.some((f) => f.type === 'table' && f.dirty)) return;
+    if (this.role === 'waiter') {
+      const delivery = this.findDeliveryJob();
+      if (delivery) { this.deliverTask(delivery.order, delivery.stove, delivery.customer); return; }
+      const dirty = this.findDirtyTable();
+      if (dirty) { this.cleanTask(dirty); return; }
+      const cookJob = this.findCookJob();
+      if (cookJob) { this.cookTask(cookJob.order, cookJob.stove); return; }
+      const deciding = this.findDecidingCustomer();
+      if (deciding) { this.takeOrderTask(deciding); return; }
+    } else {
+      const cookJob = this.findCookJob();
+      if (cookJob) { this.cookTask(cookJob.order, cookJob.stove); return; }
+    }
+    if (this.wanderTimer <= 0) {
+      this.wanderTimer = rand(7, 14);
+      this.wander();
+    }
+  }
+  findCookJob() {
+    const waiting = runtime.orders
+      .filter((o) => o.status === 'waiting')
+      .sort((a, b) => a.createdAt - b.createdAt);
+    for (const order of waiting) {
+      const stove = findIdleStation(order.dishId);
+      if (stove) return { order, stove };
+    }
+    return null;
+  }
+  findDirtyTable() {
+    return state.furniture.find((f) => f.type === 'table' && f.dirty && !f.cleanAssigned && !tableHasCustomers(f)) || null;
+  }
+  findDeliveryJob() {
+    for (const stove of state.furniture) {
+      if (!isStationType(stove.type) || !stove.ready) continue;
+      const order = orderById(stove.ready.orderId);
+      if (!order) continue;
+      const customer = customerById(order.customerId);
+      if (customer && customer.state === 'waiting') return { order, stove, customer };
+    }
+    return null;
+  }
+  findDecidingCustomer() {
+    return runtime.customers.find((c) => c.state === 'deciding' && !c.takeOrderAssigned) || null;
+  }
+  wander() {
+    const points = this.role === 'cook'
+      ? [{ x: -3, z: -6.7 }, { x: 3, z: -6.7 }, { x: 0, z: -7.2 }, { x: -5.5, z: -6.8 }, { x: 5.5, z: -6.8 }]
+      : [{ x: 0, z: -3.2 }, { x: -4, z: 2 }, { x: 4, z: 2 }, { x: -2, z: 6 }, { x: 2, z: 6 }, { x: 5, z: -3 }];
+    const target = pick(points);
+    startTask(this, [{ type: 'move', target, mode: 'staff', label: 'Ocioso', speed: this.baseSpeed * 0.72 }], {
+      label: 'Ocioso'
+    });
+  }
+  cookTask(order, stove) {
+    const alive = () => runtime.orders.includes(order) && customerById(order.customerId);
+    startTask(this, [
+      { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo à máquina', abort: () => !alive() },
+      {
+        type: 'work', duration: cookDuration(order, this), label: 'Cozinhando',
+        onStart: (a) => { if (runtime.orders.includes(order) && order.status === 'waiting') claimOrder(order, stove, a); },
+        onTick: (a, p) => { if (stove.cook) stove.cook.progress = p; },
+        onEnd: (a) => { if (runtime.orders.includes(order)) finishCook(order, stove, a); },
+        abort: () => !alive() || order.status !== 'cooking',
+        onCancel: () => { if (order.status === 'cooking') releaseCookingOrder(order); }
+      }
+    ], {
+      label: 'Cozinhando',
+      onCancel: () => { if (order.status === 'cooking') releaseCookingOrder(order); }
+    });
+  }
+  deliverTask(order, stove, customer) {
+    const alive = () => runtime.orders.includes(order) && customer.state === 'waiting' && customer.order === order;
+    startTask(this, [
+      {
+        type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Pegando prato',
+        abort: () => !alive() || !stove.ready || stove.ready.orderId !== order.id
+      },
+      { type: 'do', fn: (a) => { if (alive() && stove.ready && stove.ready.orderId === order.id) pickupDishFromStove(stove, a); } },
+      { type: 'move', target: () => seatWorld(customer.table, customer.seat), mode: 'staff', label: 'Servindo', abort: () => !alive() },
+      {
+        type: 'work', duration: 0.42, label: 'Servindo...', abort: () => !alive(),
+        onEnd: (a) => { if (alive()) serveDishToCustomer(a, customer); }
+      }
+    ], {
+      label: 'Servindo',
+      onCancel: (a) => { if (a.carry) dropCarry(a, true); }
+    });
+  }
+  cleanTask(table) {
+    table.cleanAssigned = this.id;
+    this.currentTable = table;
+    startTask(this, [
+      { type: 'move', target: () => cleanPoint(table), mode: 'staff', label: 'Indo limpar', abort: () => !table.dirty },
+      {
+        type: 'work', duration: 1.7, label: 'Limpando mesa', abort: () => !table.dirty,
+        onEnd: () => { cleanTable(table); }
+      }
+    ], {
+      label: 'Limpando',
+      onDone: () => { if (table.cleanAssigned === this.id) table.cleanAssigned = null; this.currentTable = null; },
+      onCancel: () => { if (table.cleanAssigned === this.id) table.cleanAssigned = null; this.currentTable = null; }
+    });
+  }
+  takeOrderTask(customer) {
+    customer.takeOrderAssigned = this.id;
+    startTask(this, [
+      { type: 'move', target: () => seatWorld(customer.table, customer.seat), mode: 'staff', label: 'Anotando pedido', abort: () => customer.state !== 'deciding' },
+      {
+        type: 'work', duration: 0.85, label: 'Anotando pedido', abort: () => customer.state !== 'deciding',
+        onEnd: () => { if (customer.state === 'deciding') customer.decideTimer = 0.02; }
+      }
+    ], {
+      label: 'Anotando',
+      onDone: () => { customer.takeOrderAssigned = null; },
+      onCancel: () => { customer.takeOrderAssigned = null; }
+    });
+  }
+}
+
+function payroll() {
+  return state.staff.reduce((sum, s) => sum + (STAFF_DEFS[s.role]?.salary || 0), 0);
+}
+function hireStaff(role) {
+  const def = STAFF_DEFS[role];
+  if (!def) return;
+  const count = state.staff.filter((s) => s.role === role).length;
+  if (count >= 3) { toast('Limite de 3 ' + (role === 'waiter' ? 'garçons' : 'cozinheiros') + ' atingido.', 'bad', '👥'); return; }
+  if (!hasFunds(def.cost)) { sfx.error(); toast('Dinheiro insuficiente para contratar.', 'bad', '💸'); return; }
+  spendMoney(def.cost);
+  state.stats.spent += def.cost;
+  state.dayStats.spent += def.cost;
+  const used = new Set(state.staff.map((s) => s.name));
+  const available = STAFF_NAMES.filter((n) => !used.has(n));
+  const name = pick(available.length ? available : STAFF_NAMES);
+  const rec = { id: uid('s'), role, name };
+  state.staff.push(rec);
+  const s = new Staff(role, name);
+  s.id = rec.id;
+  runtime.staff.push(s);
+  state.stats.hired++;
+  sfx.hire();
+  spawnBuildDust(s.x, s.z);
+  toast(def.name + ' ' + name + ' contratado(a)! Salário: $' + def.salary + '/dia.', 'good', def.icon);
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+}
+function fireStaff(staff, silent = false) {
+  if (!staff) return;
+  for (const t of state.furniture) {
+    if (t.cleanAssigned === staff.id) t.cleanAssigned = null;
+  }
+  for (const c of runtime.customers) {
+    if (c.takeOrderAssigned === staff.id) c.takeOrderAssigned = null;
+  }
+  for (const o of runtime.orders.slice()) {
+    if (o.cookBy === staff.id) { releaseCookingOrder(o); }
+    if (o.deliverBy === staff.id) { o.status = 'waiting'; o.deliverBy = null; }
+  }
+  if (staff.carry) dropCarry(staff, true);
+  cancelTask(staff, true);
+  const si = state.staff.findIndex((s) => s.id === staff.id);
+  if (si >= 0) state.staff.splice(si, 1);
+  const ri = runtime.staff.indexOf(staff);
+  if (ri >= 0) runtime.staff.splice(ri, 1);
+  staff.remove();
+  if (!silent) {
+    sfx.click();
+    toast(staff.name + ' foi dispensado(a).', 'bad', '👋');
+    renderManageBody();
+    updateHUD(true);
+    writeSave();
+  }
+}
+
+/* ============================================================
+   PLAYER CHEF
+   ============================================================ */
+class Player extends Actor {
+  constructor() {
+    super('player', makeCharacter('player', {
+      skin: pick(SKIN_COLORS), hair: pick(HAIR_COLORS), shirt: '#f1e8d6', pants: '#2c3330'
+    }), { x: 0, z: 5.6, speed: 3.05, navMode: 'staff', rot: Math.PI, labelClass: 'player' });
+    this.role = 'player';
+    this.queue = [];
+    this.name = 'Chef';
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.34, 0.48, 24),
+      new THREE.MeshBasicMaterial({ color: '#ffd479', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.02;
+    this.root.add(ring);
+    this.ring = ring;
+    const chevron = new THREE.Mesh(
+      new THREE.ConeGeometry(0.12, 0.2, 4),
+      new THREE.MeshStandardMaterial({ color: '#ffd479', emissive: '#e8a638', emissiveIntensity: 0.6, roughness: 0.4 })
+    );
+    chevron.rotation.x = Math.PI;
+    chevron.position.y = 2.62;
+    this.root.add(chevron);
+    this.chevron = chevron;
+  }
+  update(dt) {
+    super.update(dt);
+    if (!state.running || state.summaryOpen) return;
+    if (!this.task && this.queue.length) {
+      const next = this.queue.shift();
+      next();
+    }
+    this.chevron.position.y = 2.62 + Math.sin(state.elapsed * 3) * 0.08;
+    this.ring.material.opacity = 0.4 + Math.sin(state.elapsed * 2.5) * 0.12;
+    if (this.carry) {
+      const order = orderById(this.carry.orderId);
+      const customer = order ? customerById(order.customerId) : null;
+      if (!order || !customer || customer.state !== 'waiting') {
+        dropCarry(this, false);
+        toast('O pedido foi cancelado — prato descartado.', 'bad', '🍽️');
+      }
+    }
+  }
+  request(fn) {
+    if (!this.task) { fn(); return; }
+    if (this.queue.length < 1) {
+      this.queue.push(fn);
+      toast('Comando adicionado à fila do chef.', 'gold', '⏳');
+    } else {
+      toast('O chef já está ocupado. Aguarde um instante.', 'bad', '⏳');
+    }
+  }
+  serveCustomer(customer) {
+    if (!customer || !runtime.customers.includes(customer)) return;
+    if (customer.state === 'deciding') { this.takeOrder(customer); return; }
+    if (customer.state !== 'waiting') {
+      if (customer.state === 'eating') toast('Esse cliente já está comendo.', 'gold', '😋');
+      else if (customer.state === 'paying') toast('Esse cliente está pagando a conta.', 'gold', '💳');
+      else toast('Esse cliente já está de saída.', 'gold', '🚶');
+      return;
+    }
+    const order = customer.order;
+    if (!order) return;
+    if (this.carry) {
+      if (this.carry.orderId === order.id) {
+        this.request(() => this.deliverCarried(customer));
+      } else {
+        toast('Você já está carregando outro prato.', 'bad', '🍽️');
+      }
+      return;
+    }
+    const ready = findReadyFor(order);
+    if (ready) { this.request(() => this.pickAndServe(ready, customer)); return; }
+    if (anyReadyDish()) { toast('Há um prato pronto, mas ele pertence a outro cliente.', 'gold', '🍽️'); return; }
+    const stove = findIdleStation(order.dishId);
+    if (!stove) {
+      const need = MACHINES[stationForDish(order.dishId)];
+      toast((need ? need.name : 'A estação') + ' está ocupada. Contrate um cozinheiro!', 'bad', need?.icon || '🔥');
+      return;
+    }
+    this.request(() => this.cookAndServe(order, stove, customer));
+  }
+  deliverCarried(customer) {
+    const alive = () => customer.state === 'waiting' && this.carry;
+    startTask(this, [
+      { type: 'move', target: () => seatWorld(customer.table, customer.seat), mode: 'staff', label: 'Servindo', abort: () => !alive() },
+      {
+        type: 'work', duration: 0.35, label: 'Servindo...', abort: () => !alive(),
+        onEnd: () => { if (alive()) serveDishToCustomer(this, customer); }
+      }
+    ], { label: 'Servindo', onCancel: () => { if (this.carry) dropCarry(this, true); } });
+  }
+  pickAndServe(stove, customer) {
+    const alive = () => customer.state === 'waiting' && customer.order;
+    startTask(this, [
+      {
+        type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Pegando prato',
+        abort: () => !alive() || !stove.ready || stove.ready.orderId !== customer.order.id
+      },
+      { type: 'do', fn: (a) => { if (alive() && stove.ready && stove.ready.orderId === customer.order.id) pickupDishFromStove(stove, a); } },
+      { type: 'move', target: () => seatWorld(customer.table, customer.seat), mode: 'staff', label: 'Servindo', abort: () => !alive() },
+      {
+        type: 'work', duration: 0.35, label: 'Servindo...', abort: () => !alive(),
+        onEnd: (a) => { if (alive()) serveDishToCustomer(a, customer); }
+      }
+    ], { label: 'Servindo', onCancel: (a) => { if (a.carry) dropCarry(a, true); } });
+  }
+  cookAndServe(order, stove, customer) {
+    const alive = () => runtime.orders.includes(order) && customer.state === 'waiting' && customer.order === order;
+    startTask(this, [
+      { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo à máquina', abort: () => !alive() },
+      {
+        type: 'work', duration: cookDuration(order, this), label: 'Cozinhando',
+        onStart: (a) => { if (alive() && order.status === 'waiting') claimOrder(order, stove, a); },
+        onTick: (a, p) => { if (stove.cook) stove.cook.progress = p; },
+        onEnd: (a) => { if (alive()) finishCook(order, stove, a); },
+        abort: () => !alive() || order.status !== 'cooking',
+        onCancel: () => { if (order.status === 'cooking') releaseCookingOrder(order); }
+      },
+      {
+        type: 'do', fn: (a) => {
+          if (alive() && stove.ready && stove.ready.orderId === order.id) pickupDishFromStove(stove, a);
+        }
+      },
+      { type: 'move', target: () => seatWorld(customer.table, customer.seat), mode: 'staff', label: 'Servindo', abort: () => !alive() },
+      {
+        type: 'work', duration: 0.35, label: 'Servindo...', abort: () => !alive(),
+        onEnd: (a) => { if (alive()) serveDishToCustomer(a, customer); }
+      }
+    ], {
+      label: 'Servindo',
+      onCancel: (a) => {
+        if (order.status === 'cooking') releaseCookingOrder(order);
+        if (a.carry) dropCarry(a, true);
+      }
+    });
+  }
+  cookAtStove(stove) {
+    if (!stove || !isStationType(stove.type)) return;
+    if (stove.cook) { toast('Esta máquina já está preparando um pedido.', 'gold', '🔥'); return; }
+    if (stove.ready) {
+      const order = orderById(stove.ready.orderId);
+      if (!order) { stove.ready = null; return; }
+      this.request(() => {
+        startTask(this, [
+          { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Pegando prato' },
+          { type: 'do', fn: (a) => { if (stove.ready) { pickupDishFromStove(stove, a); toast('Prato na mão! Clique no cliente para servir.', 'gold', '🍽️'); } } }
+        ], { label: 'Pegando prato' });
+      });
+      return;
+    }
+    const order = findWaitingOrderForStation(stove);
+    if (!order) {
+      const recipe = MACHINES[stove.type]?.tag || 'desta máquina';
+      toast('Nenhum pedido de ' + recipe + ' na fila. Ajuste o cardápio!', 'gold', '📝');
+      return;
+    }
+    const alive = () => runtime.orders.includes(order) && order.status === 'waiting';
+    this.request(() => {
+      startTask(this, [
+        { type: 'move', target: () => stoveFront(stove), mode: 'staff', label: 'Indo à máquina', abort: () => !alive() },
+        {
+          type: 'work', duration: cookDuration(order, this), label: 'Cozinhando',
+          onStart: (a) => { if (alive()) claimOrder(order, stove, a); },
+          onTick: (a, p) => { if (stove.cook) stove.cook.progress = p; },
+          onEnd: (a) => { if (runtime.orders.includes(order)) finishCook(order, stove, a); },
+          abort: () => !runtime.orders.includes(order) || order.status !== 'cooking',
+          onCancel: () => { if (order.status === 'cooking') releaseCookingOrder(order); }
+        },
+        {
+          type: 'do', fn: (a) => {
+            if (stove.ready) {
+              pickupDishFromStove(stove, a);
+              const customer = customerById(order.customerId);
+              toast('Prato na mão! Clique em ' + (customer ? 'um cliente' : 'um cliente') + ' para servir.', 'gold', '🍽️');
+            }
+          }
+        }
+      ], {
+        label: 'Cozinhando',
+        onCancel: (a) => { if (order.status === 'cooking') releaseCookingOrder(order); if (a.carry) dropCarry(a, true); }
+      });
+    });
+  }
+  takeOrder(customer) {
+    if (customer.state !== 'deciding') return;
+    this.request(() => {
+      const alive = () => customer.state === 'deciding';
+      startTask(this, [
+        { type: 'move', target: () => seatWorld(customer.table, customer.seat), mode: 'staff', label: 'Anotando pedido', abort: () => !alive() },
+        {
+          type: 'work', duration: 0.7, label: 'Anotando pedido', abort: () => !alive(),
+          onEnd: () => { if (alive()) { customer.decideTimer = 0.02; toast('Pedido anotado!', 'good', '📝'); } }
+        }
+      ], { label: 'Anotando' });
+    });
+  }
+  clean(table) {
+    if (!table.dirty) { toast('Esta mesa já está limpa.', 'gold', '✨'); return; }
+    this.request(() => {
+      startTask(this, [
+        { type: 'move', target: () => cleanPoint(table), mode: 'staff', label: 'Indo limpar', abort: () => !table.dirty },
+        {
+          type: 'work', duration: 1.8, label: 'Limpando mesa', abort: () => !table.dirty,
+          onEnd: () => cleanTable(table)
+        }
+      ], { label: 'Limpando' });
+    });
+  }
+  walkTo(x, z) {
+    this.request(() => {
+      startTask(this, [{ type: 'move', target: { x, z }, mode: 'staff', label: 'Andando' }], { label: 'Andando' });
+    });
+  }
+}
+
+/* ============================================================
+   RANDOM EVENTS
+   ============================================================ */
+const RANDOM_EVENTS = [
+  {
+    id: 'rush', name: 'Hora do rush', icon: '🔥', tone: 'gold', duration: 32, weight: 3,
+    desc: 'Clientes chegam quase duas vezes mais rápido. Cozinha em ritmo de festa!'
+  },
+  {
+    id: 'critic', name: 'Crítico gastronômico', icon: '🎩', tone: 'gold', duration: 36, weight: 2,
+    desc: 'Gorjetas +60% e cada cliente atendido rende reputação extra.'
+  },
+  {
+    id: 'supplier', name: 'Promoção do fornecedor', icon: '🚚', tone: 'good', duration: 45, weight: 2,
+    desc: 'Máquinas, mesas e decoração custam 25% menos durante a promoção.'
+  },
+  {
+    id: 'blackout', name: 'Queda de energia', icon: '💡', tone: 'bad', duration: 26, weight: 2,
+    desc: 'As máquinas preparam pratos 40% mais devagar. Segure a clientela!'
+  },
+  {
+    id: 'word', name: 'Boca a boca', icon: '🗣️', tone: 'good', instant: true, weight: 2,
+    desc: 'A fama cresce de repente e novos clientes aparecem.'
+  },
+  {
+    id: 'tip', name: 'Gorjeta inesperada', icon: '💵', tone: 'gold', instant: true, weight: 2,
+    desc: 'Um cliente generoso deixou uma gorjeta caprichada no balcão.'
+  }
+];
+
+const eventCardEl = $('#eventCard');
+const evIconEl = $('#evIcon');
+const evNameEl = $('#evName');
+const evTimeEl = $('#evTime');
+const evDescEl = $('#evDesc');
+const evFillEl = $('#evFill');
+const eventCardCache = { show: null, icon: '', name: '', desc: '', tone: '', time: -1, fill: -1 };
+
+function isEventActive(id) {
+  return !!(state.event && state.event.id === id && state.event.timeLeft > 0);
+}
+function buildCost(type) {
+  const item = BUILD_ITEMS[type];
+  if (!item) return 0;
+  return isEventActive('supplier') ? Math.round(item.cost * 0.75) : item.cost;
+}
+function updateEventCard() {
+  if (!eventCardEl) return;
+  const ev = state.event;
+  const show = !!ev;
+  if (eventCardCache.show !== show) {
+    eventCardEl.classList.toggle('show', show);
+    eventCardCache.show = show;
+  }
+  if (!ev) return;
+  if (eventCardCache.icon !== ev.icon) { evIconEl.textContent = ev.icon; eventCardCache.icon = ev.icon; }
+  if (eventCardCache.name !== ev.name) { evNameEl.textContent = ev.name; eventCardCache.name = ev.name; }
+  if (eventCardCache.desc !== ev.desc) { evDescEl.textContent = ev.desc; eventCardCache.desc = ev.desc; }
+  if (eventCardCache.tone !== ev.tone) { eventCardEl.dataset.tone = ev.tone || ''; eventCardCache.tone = ev.tone; }
+  const time = Math.max(0, Math.ceil(ev.timeLeft));
+  if (eventCardCache.time !== time) { evTimeEl.textContent = time + 's'; eventCardCache.time = time; }
+  const fill = Math.round(clamp(ev.timeLeft / Math.max(1, ev.duration), 0, 1) * 100);
+  if (eventCardCache.fill !== fill) { evFillEl.style.width = fill + '%'; eventCardCache.fill = fill; }
+}
+function pickRandomEvent() {
+  const total = RANDOM_EVENTS.reduce((sum, ev) => sum + ev.weight, 0);
+  let roll = Math.random() * total;
+  for (const ev of RANDOM_EVENTS) {
+    roll -= ev.weight;
+    if (roll <= 0) return ev;
+  }
+  return RANDOM_EVENTS[0];
+}
+function applyInstantEvent(def) {
+  if (def.id === 'word') {
+    state.reputation = clamp(state.reputation + 0.16, 0.5, 5);
+    let spawned = 0;
+    for (let i = 0; i < 2; i++) if (trySpawnCustomer()) spawned++;
+    sfx.ding();
+    const arrivals = spawned ? ' e ' + spawned + ' cliente' + (spawned === 1 ? '' : 's') + ' chegaram' : '';
+    toast('Boca a boca! Reputação +0,16' + arrivals + '.', 'good', def.icon);
+  } else if (def.id === 'tip') {
+    const bonus = Math.round(rand(45, 95));
+    addMoney(bonus, null, null);
+    sfx.cash();
+    toast('Gorjeta inesperada: +' + fmtMoney(bonus) + ' no caixa!', 'gold', def.icon);
+  }
+}
+function triggerRandomEvent() {
+  if (!state.started || state.closing || state.summaryOpen || state.spawnStopped) return;
+  const def = pickRandomEvent();
+  if (def.instant) {
+    applyInstantEvent(def);
+    state.eventTimer = rand(48, 88);
+    return;
+  }
+  state.event = { ...def, timeLeft: def.duration };
+  if (def.tone === 'bad') sfx.error(); else sfx.ding();
+  toast(def.name + ' — ' + def.desc, def.tone, def.icon);
+  if (def.id === 'supplier') renderManageBody();
+  updateEventCard();
+}
+function resetEventState(nextTimer = rand(50, 90)) {
+  state.event = null;
+  state.eventTimer = nextTimer;
+  updateEventCard();
+}
+function clearActiveEvent() {
+  const wasSupplier = isEventActive('supplier');
+  state.event = null;
+  state.eventTimer = rand(50, 90);
+  updateEventCard();
+  if (wasSupplier) renderManageBody();
+  if (state.started) toast('O evento terminou. O ritmo normal voltou.', 'gold', '🎲');
+}
+function updateRandomEvents(dt) {
+  if (state.closing || state.summaryOpen) {
+    if (state.event) resetEventState(rand(20, 32));
+    return;
+  }
+  if (state.event) {
+    state.event.timeLeft -= dt;
+    if (state.event.timeLeft <= 0) clearActiveEvent();
+    return;
+  }
+  state.eventTimer -= dt;
+  if (state.eventTimer > 0) return;
+  if (state.spawnStopped) { state.eventTimer = 8; return; }
+  triggerRandomEvent();
+}
+
+/* ============================================================
+   SPAWNING / DAY CYCLE / GAME LOOP
+   ============================================================ */
+function nextSpawnDelay() {
+  const repFactor = clamp((state.reputation - 1.5) * 0.8, 0, 4);
+  const marketing = UPGRADES.marketing.effect(state.upgrades.marketing);
+  const base = clamp(9.4 - repFactor, 3.8, 10.5);
+  let delay = clamp((base / marketing) * rand(0.78, 1.22), 3.2, 16);
+  if (isEventActive('rush')) delay = Math.max(1.8, delay * 0.55);
+  return delay;
+}
+function trySpawnCustomer() {
+  if (!state.started || state.closing || state.spawnStopped) return false;
+  if (runtime.customers.length >= 10) return false;
+  const seat = findFreeSeat();
+  if (!seat) return false;
+  new Customer(seat);
+  sfx.tone(1318, 0.07, 'sine', 0.03);
+  sfx.tone(1760, 0.09, 'sine', 0.022, 0.05);
+  return true;
+}
+
+function updateGame(dt) {
+  if (!state.running || state.summaryOpen) return;
+  updateRandomEvents(dt);
+  if (!state.closing) {
+    state.dayTime += dt / state.dayLength;
+    if (state.dayTime >= 0.84 && !state.spawnStopped) {
+      state.spawnStopped = true;
+      toast('Últimas mesas do dia — atenda quem já está no salão.', 'gold', '🌙');
+    }
+    if (state.dayTime >= 1) {
+      state.dayTime = 1;
+      state.closing = true;
+      state.spawnStopped = true;
+      $('#closingChip').classList.add('show');
+      sfx.tone(392, 0.35, 'sine', 0.05);
+      sfx.tone(523, 0.45, 'sine', 0.04, 0.12);
+    }
+    if (!state.spawnStopped) {
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        const spawned = trySpawnCustomer();
+        state.spawnTimer = spawned ? nextSpawnDelay() : 2.4;
+      }
+    }
+  }
+  for (const c of runtime.customers.slice()) c.update(dt);
+  for (const s of runtime.staff.slice()) s.update(dt);
+  if (runtime.player) runtime.player.update(dt);
+  for (const f of state.furniture) {
+    if (f.type === 'table') updateTableDirty(f);
+    if (isStationType(f.type) && f.cook) {
+      f.steamTimer = (f.steamTimer || 0) - dt;
+      if (f.steamTimer <= 0) {
+        f.steamTimer = rand(0.18, 0.38);
+        spawnSteam(f.x + rand(-0.5, 0.5), 1.35, f.z + rand(-0.25, 0.25));
+      }
+    }
+  }
+  state.saveTimer += dt;
+  if (state.saveTimer > 8) writeSave();
+  if (state.closing && runtime.customers.length === 0 && !state.summaryOpen) endDay();
+}
+
+function endDay() {
+  if (state.summaryOpen) return;
+  state.summaryOpen = true;
+  state.running = false;
+  state.closing = true;
+  resetEventState(rand(20, 32));
+  const salaries = payroll();
+  state.dayStats.salaries = salaries;
+  let note = salaries > 0 ? 'A equipe recebeu seus salários. Amanhã é um novo dia!' : 'Sem folha de pagamento hoje. Um novo dia começa amanhã!';
+  if (salaries > 0) {
+    if (state.infiniteMoney) {
+      note = 'Modo de teste: os salários foram cobertos automaticamente. Amanhã é um novo dia!';
+    } else if (state.money >= salaries) {
+      state.money -= salaries;
+    } else {
+      const missing = salaries - state.money;
+      state.money = 0;
+      const victim = runtime.staff[runtime.staff.length - 1];
+      if (victim) {
+        const name = victim.name;
+        fireStaff(victim, true);
+        note = 'Faltaram $' + Math.round(missing) + ' para os salários. ' + name + ' pediu demissão.';
+      } else {
+        note = 'O caixa não cobriu todos os salários. A equipe ficou insatisfeita.';
+        state.reputation = clamp(state.reputation - 0.1, 0.5, 5);
+      }
+    }
+  }
+  const repDelta = state.reputation - state.dayStats.repStart;
+  const repPct = clamp(state.reputation / 5, 0, 1) * 100;
+  $('#dayKicker').textContent = 'Fim do expediente';
+  $('#dayTitle').textContent = 'Dia ' + state.day + ' concluído';
+  $('#bigStars').style.width = repPct.toFixed(1) + '%';
+  $('#repChange').textContent = (repDelta >= 0 ? '+' : '') + repDelta.toFixed(2) + ' reputação';
+  $('#repChange').style.color = repDelta >= 0 ? 'var(--sage)' : 'var(--red)';
+  $('#sumServed').textContent = state.dayStats.served;
+  $('#sumRevenue').textContent = fmtMoney(state.dayStats.earned);
+  $('#sumSalaries').textContent = fmtMoney(salaries);
+  $('#sumAngry').textContent = state.dayStats.angry;
+  $('#dayNote').textContent = note;
+  $('#dayModal').classList.remove('hidden');
+  sfx.day();
+  updateHUD(true);
+  writeSave();
+}
+
+function nextDay() {
+  $('#dayModal').classList.add('hidden');
+  state.summaryOpen = false;
+  state.day++;
+  state.dayTime = 0;
+  state.closing = false;
+  state.spawnStopped = false;
+  state.spawnTimer = 1.5;
+  resetEventState(rand(18, 30));
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  state.running = true;
+  state.speed = 1;
+  state.paused = false;
+  $('#closingChip').classList.remove('show');
+  for (const f of state.furniture) {
+    if (f.type === 'table') cleanTable(f, true);
+    if (isStationType(f.type)) { f.cook = null; if (f.ready) { if (f.ready.mesh && f.ready.mesh.parent) f.ready.mesh.parent.remove(f.ready.mesh); f.ready = null; } }
+  }
+  for (const c of runtime.customers.slice()) removeCustomer(c);
+  for (const o of runtime.orders.slice()) removeOrder(o);
+  for (const s of runtime.staff) {
+    cancelTask(s, true);
+    s.setPosition(s.role === 'cook' ? rand(-3, 3) : rand(-1.5, 2.5), s.role === 'cook' ? -6.8 : -3.6);
+  }
+  if (runtime.player) {
+    cancelTask(runtime.player, true);
+    if (runtime.player.carry) dropCarry(runtime.player, false);
+    runtime.player.setPosition(0, 5.6);
+  }
+  setSpeed(1);
+  updateHUD(true);
+  renderAllPanels();
+  writeSave();
+  toast('Dia ' + state.day + ' começou! Bom serviço.', 'good', '☀️');
+  sfx.tone(523, 0.16, 'sine', 0.07);
+  sfx.tone(784, 0.25, 'sine', 0.06, 0.1);
+}
+
+/* ============================================================
+   LABELS / EFFECTS
+   ============================================================ */
+function updateLabels() {
+  if (!state.started) {
+    for (const a of runtime.actors) if (a.label) positionLabelAt(a.label, 0, 0, 0, false);
+    for (const f of state.furniture) if (f.label) positionLabelAt(f.label, f.x, f.z, 1.5, false);
+    return;
+  }
+  for (const c of runtime.customers) {
+    let icon = '🚶', text = 'Chegando', fill = null, tone = '';
+    if (c.state === 'deciding') {
+      icon = '💭'; text = 'Escolhendo...'; fill = clamp(1 - c.decideTimer / 6, 0, 1); tone = 'good';
+    } else if (c.state === 'waiting') {
+      icon = DISH_BY_ID[c.order?.dishId || c.dishId || 'burger']?.icon || '🍽️';
+      text = 'Aguardando ' + Math.max(0, Math.ceil(c.patience)) + 's';
+      fill = c.patience / c.maxPatience;
+      tone = fill > 0.5 ? 'good' : fill > 0.25 ? 'warn' : 'bad';
+    } else if (c.state === 'eating') {
+      icon = '😋'; text = 'Comendo';
+    } else if (c.state === 'paying') {
+      icon = '💳'; text = 'Pagando';
+    } else if (c.state === 'angry') {
+      icon = '😤'; text = 'Indo embora';
+    }
+    setLabel(c, { icon, text, fill, tone, tiny: c.state === 'eating' });
+    positionLabel(c, c.seated ? 2.02 : 2.38, true);
+  }
+  for (const s of runtime.staff) {
+    const p = taskProgress(s);
+    setLabel(s, {
+      icon: s.role === 'cook' ? '👨‍🍳' : '🤵',
+      text: s.taskLabel || 'Ocioso',
+      fill: p, tone: 'good'
+    });
+    positionLabel(s, 2.4, true);
+  }
+  if (runtime.player) {
+    const p = taskProgress(runtime.player);
+    setLabel(runtime.player, {
+      icon: runtime.player.carry ? '🍽️' : '👨‍🍳',
+      text: runtime.player.carry ? 'Prato na mão' : (runtime.player.taskLabel || 'Chef'),
+      fill: p, tone: 'good'
+    });
+    positionLabel(runtime.player, 2.72, true);
+  }
+  for (const f of state.furniture) {
+    if (!f.label) continue;
+    if (isStationType(f.type)) {
+      if (f.cook) {
+        setLabelObj(f.label, { icon: '🔥', text: 'Preparando', fill: f.cook.progress, tone: 'warn' });
+        positionLabelAt(f.label, f.x, f.z, 2.1, true);
+      } else if (f.ready) {
+        setLabelObj(f.label, { icon: '✅', text: 'Pronto!', fill: null });
+        positionLabelAt(f.label, f.x, f.z, 2.1, true);
+      } else {
+        positionLabelAt(f.label, f.x, f.z, 2.1, false);
+      }
+    } else if (f.type === 'table') {
+      if (f.dirty) {
+        setLabelObj(f.label, { icon: '🧹', text: 'Limpar mesa', fill: null });
+        positionLabelAt(f.label, f.x, f.z, 1.55, true);
+      } else {
+        positionLabelAt(f.label, f.x, f.z, 1.55, false);
+      }
+    }
+  }
+}
+
+// One steam geometry for every particle; each puff shares a single material
+// so opacity is updated once and allocations drop to almost nothing.
+const STEAM_GEO = new THREE.SphereGeometry(0.07, 6, 5);
+STEAM_GEO.userData.shared = true;
+function spawnSteam(x, y, z) {
+  if (effects.length > 40) return;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  world.add(g);
+  const mat = new THREE.MeshBasicMaterial({ color: '#fff3dd', transparent: true, opacity: 0.26, depthWrite: false });
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(STEAM_GEO, mat);
+    m.scale.setScalar(rand(0.6, 1.3));
+    m.position.set(rand(-0.1, 0.1), rand(0, 0.15), rand(-0.1, 0.1));
+    m.userData.vel = new THREE.Vector3(rand(-0.1, 0.1), rand(0.35, 0.7), rand(-0.1, 0.1));
+    m.userData.grow = rand(0.6, 1.4);
+    g.add(m);
+  }
+  effects.push({ group: g, mat, life: 1.1, maxLife: 1.1, type: 'steam' });
+}
+function disposeEffect(e) {
+  world.remove(e.group);
+  const mats = new Set();
+  e.group.traverse((o) => {
+    if (!o.isMesh) return;
+    disposeGeometrySafe(o);
+    if (o.material) mats.add(o.material);
+  });
+  if (e.mat) mats.add(e.mat);
+  for (const m of mats) m.dispose();
+}
+function updateEffects(dt) {
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const e = effects[i];
+    e.life -= dt;
+    const fade = Math.max(0, e.life / e.maxLife);
+    if (e.type === 'steam') {
+      if (e.mat) e.mat.opacity = 0.26 * fade;
+      for (const m of e.group.children) {
+        m.position.addScaledVector(m.userData.vel, dt);
+        m.scale.addScalar(dt * m.userData.grow);
+      }
+    } else if (e.type === 'dust') {
+      for (const m of e.group.children) {
+        if (!m.userData.vel) continue;
+        m.position.addScaledVector(m.userData.vel, dt);
+        m.userData.vel.y -= dt * 0.5;
+        m.material.opacity = Math.max(0, 0.6 * fade);
+        m.scale.multiplyScalar(Math.max(0.94, 1 - dt * 0.9));
+      }
+    }
+    if (e.life <= 0) {
+      disposeEffect(e);
+      effects.splice(i, 1);
+    }
+  }
+}
+
+/* ============================================================
+   START / RESET
+   ============================================================ */
+function resetRuntime() {
+  for (const c of runtime.customers.slice()) c.remove();
+  for (const s of runtime.staff.slice()) s.remove();
+  if (runtime.player) runtime.player.remove();
+  for (const a of runtime.showcase.slice()) a.remove();
+  runtime.customers = [];
+  runtime.staff = [];
+  runtime.orders = [];
+  runtime.player = null;
+  runtime.showcase = [];
+  runtime.actors = [];
+  for (const e of effects) disposeEffect(e);
+  effects.length = 0;
+  $('#labels').innerHTML = '';
+}
+function resetStateToNew() {
+  state.money = 420;
+  state.infiniteMoney = false;
+  state.uniforms = [];
+  state.uniform = 'default';
+  state.reputation = 2.2;
+  state.day = 1;
+  state.dayTime = 0;
+  state.upgrades = { speed: 0, price: 0, marketing: 0 };
+  state.menu = { ...DEFAULT_MENU };
+  state.furniture = [];
+  state.staff = [];
+  state.stats = { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2 };
+  state.closing = false;
+  state.spawnStopped = false;
+  state.spawnTimer = 1.2;
+  state.summaryOpen = false;
+  state.saveTimer = 0;
+}
+function buildShowcase() {
+  const tables = state.furniture.filter((f) => f.type === 'table');
+  tables.slice(0, 3).forEach((t, i) => {
+    const seat = t.seats[(i + 1) % 4];
+    seat.customer = 'showcase';
+    const a = new Actor('customer', makeCharacter('customer', {
+      skin: pick(SKIN_COLORS), shirt: pick(SHIRT_COLORS), pants: pick(PANTS_COLORS),
+      hair: pick(HAIR_COLORS), hairStyle: pick(['short', 'bun', 'long', 'cap', 'curly']),
+      scale: rand(0.92, 1.03)
+    }), { x: t.x + seat.x, z: t.z + seat.z, navMode: 'customer', rot: seatFacingRotation(t, seat) });
+    a.seated = true;
+    a.root.position.y = -0.13;
+    a.label.el.style.display = 'none';
+    a.showcase = true;
+    runtime.showcase.push(a);
+  });
+  const w = new Actor('staff', makeCharacter('staff', {
+    role: 'waiter', skin: pick(SKIN_COLORS), shirt: '#3d6a74', pants: '#303b44', hair: pick(HAIR_COLORS)
+  }), { x: -1.4, z: -3.5, navMode: 'staff', rot: Math.PI, role: 'waiter' });
+  w.label.el.style.display = 'none';
+  w.showcase = true;
+  runtime.showcase.push(w);
+}
+
+function startGame(continueSave) {
+  const save = continueSave ? readSave() : null;
+  $('#helpModal').classList.add('hidden');
+  $('#dayModal').classList.add('hidden');
+  resetRuntime();
+  clearFurniture();
+  if (save) {
+    applySave(save);
+    const defs = state.furniture.map((f) => ({ type: f.type, x: f.x, z: f.z }));
+    state.furniture = [];
+    if (defs.length) {
+      for (const d of defs) state.furniture.push(makeFurnitureObject(d));
+      rebuildNav();
+    } else {
+      buildInitialFurniture();
+    }
+  } else {
+    resetStateToNew();
+    buildInitialFurniture();
+  }
+  reconcileMenu();
+  validationCache.clear();
+  setActiveUniform(state.uniform);
+  runtime.player = new Player();
+  for (const rec of state.staff) {
+    const s = new Staff(rec.role, rec.name);
+    s.id = rec.id;
+    runtime.staff.push(s);
+  }
+  state.started = true;
+  state.running = true;
+  state.speed = 1;
+  state.paused = false;
+  state.summaryOpen = false;
+  state.closing = false;
+  state.spawnStopped = false;
+  state.spawnTimer = 1.2;
+  resetEventState(rand(24, 38));
+  state.saveTimer = 0;
+  state.dayStartRep = state.reputation;
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  if (!save) state.dayTime = 0;
+  resetCameraView(false);
+  setSpeed(1);
+  $('#closingChip').classList.remove('show');
+  $('#pauseChip').classList.remove('show');
+  $('#startScreen').classList.add('leaving');
+  document.body.classList.add('playing');
+  setTimeout(() => { if (state.started) $('#startScreen').classList.add('hidden'); }, 720);
+  updateHUD(true);
+  renderAllPanels();
+  writeSave();
+  sfx.muted = state.muted;
+  sfx.ensure();
+  sfx.click();
+  if (save) toast('Bem-vindo de volta! Dia ' + state.day + ', ' + fmtClock(state.dayTime) + '.', 'gold', '👋');
+  else toast('Bem-vindo! Monte sua cozinha e escolha o cardápio no menu Gerenciar.', 'gold', '👨‍🍳');
+}
+
+/* ============================================================
+   UI / HUD
+   ============================================================ */
+const hudCache = { money: null, rep: null, day: null, clock: null, speed: null, muted: null, objective: null };
+function toast(text, kind = '', icon = '') {
+  const box = $('#toasts');
+  while (box.children.length >= 4) box.removeChild(box.firstChild);
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  if (icon) {
+    const i = document.createElement('span');
+    i.className = 't-ico';
+    i.textContent = icon;
+    el.appendChild(i);
+  }
+  const span = document.createElement('span');
+  span.textContent = text;
+  el.appendChild(span);
+  box.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 380);
+  }, 3400);
+}
+function getObjective() {
+  if (!state.started) return { title: 'Abra as portas', desc: 'Comece o dia e atenda seus primeiros clientes.', progress: 0 };
+  if (state.stats.served === 0) {
+    return { title: 'Sirva seu primeiro cliente', desc: 'Clique em um cliente com pedido: o chef cozinha na máquina certa e serve.', progress: 0 };
+  }
+  if (!state.staff.some((s) => s.role === 'waiter')) {
+    return { title: 'Contrate um garçom', desc: 'Garçons servem pratos e limpam mesas automaticamente.', progress: 0.15 };
+  }
+  if (state.furniture.filter((f) => f.type === 'table').length < 5) {
+    return { title: 'Expanda o salão', desc: 'Construa uma nova mesa para receber mais clientes.', progress: 0.35 };
+  }
+  if (enabledDishes().length < 4) {
+    return { title: 'Amplie o cardápio', desc: 'Instale novas máquinas e ative receitas em Gerenciar → Cardápio.', progress: 0.5 };
+  }
+  if (state.reputation < 3) {
+    return { title: 'Alcance 3 estrelas', desc: 'Atenda rápido e mantenha a paciência dos clientes.', progress: clamp(state.reputation / 3, 0, 0.95) };
+  }
+  if (state.day < 3) {
+    return { title: 'Sobreviva ao terceiro dia', desc: 'Equilibre salários, melhorias e uma clientela feliz.', progress: clamp(state.day / 3, 0, 0.9) };
+  }
+  return { title: 'Torne-se 5 estrelas', desc: 'Reputação máxima, equipe afiada e um salão lotado.', progress: clamp(state.reputation / 5, 0, 0.99) };
+}
+function updateHUD(force = false) {
+  const money = state.infiniteMoney ? '∞' : fmtMoney(Math.round(state.money));
+  if (force || hudCache.money !== money) {
+    $('#moneyVal').textContent = money;
+    hudCache.money = money;
+  }
+  const rep = clamp(state.reputation, 0, 5);
+  if (force || hudCache.rep !== rep) {
+    $('#starFill').style.width = (rep / 5 * 100).toFixed(1) + '%';
+    $('#starNum').textContent = rep.toFixed(1);
+    hudCache.rep = rep;
+  }
+  const dayTxt = 'Dia ' + state.day;
+  const clock = fmtClock(state.dayTime);
+  if (force || hudCache.day !== dayTxt) { $('#dayVal').textContent = dayTxt; hudCache.day = dayTxt; }
+  if (force || hudCache.clock !== clock) { $('#clockVal').textContent = clock; hudCache.clock = clock; }
+  const sp = state.speed;
+  if (force || hudCache.speed !== sp) {
+    $$('.speed-btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.speed) === sp));
+    hudCache.speed = sp;
+  }
+  if (force || hudCache.muted !== state.muted) {
+    $('#soundBtn').textContent = state.muted ? '🔇' : '🔊';
+    $('#soundBtn').classList.toggle('muted', state.muted);
+    hudCache.muted = state.muted;
+  }
+  const showPause = state.started && state.paused && !state.summaryOpen;
+  $('#pauseChip').classList.toggle('show', showPause);
+  const obj = getObjective();
+  const key = obj.title + '|' + obj.desc + '|' + obj.progress.toFixed(2);
+  if (force || hudCache.objective !== key) {
+    $('#objTitle').textContent = obj.title;
+    $('#objDesc').textContent = obj.desc;
+    $('#objBar').style.width = (obj.progress * 100).toFixed(1) + '%';
+    hudCache.objective = key;
+  }
+  // Keep the build banner in sync when money changes.
+  if (state.buildMode && state.buildType) {
+    const poor = !hasFunds(buildCost(state.buildType));
+    $('#bbName').textContent = BUILD_ITEMS[state.buildType].name;
+    $('#buildBanner').classList.toggle('poor', poor);
+  }
+  updateEventCard();
+}
+
+function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selected, extra, data }) {
+  return `<button type="button" class="card${disabled ? ' disabled' : ''}${selected ? ' selected' : ''}" ${data || ''}>
+    <div class="card-top">
+      <div class="card-ico">${icon}</div>
+      <div style="min-width:0"><div class="card-name">${name}</div>${sub ? `<div class="card-sub">${sub}</div>` : ''}</div>
+    </div>
+    ${tag ? `<span class="card-tag">${tag}</span>` : ''}
+    <div class="card-desc">${desc}</div>
+    ${extra || ''}
+    <div class="card-bottom"><span class="price${price === 'Grátis' ? ' free' : ''}">${price}</span><span class="card-buy">${button}</span></div>
+  </button>`;
+}
+
+const BUILD_CATS = [
+  { id: 'machines', icon: '🍳', label: 'Máquinas', tip: 'Coloque máquinas na cozinha; cada uma prepara receitas específicas.' },
+  { id: 'dining', icon: '🍽️', label: 'Salão', tip: 'Mesas recebem clientes e geram receita.' },
+  { id: 'decor', icon: '🪴', label: 'Decoração', tip: 'Decoração aumenta o charme e as gorjetas.' }
+];
+function renderBuildContent() {
+  const counts = {};
+  for (const f of state.furniture) counts[f.type] = (counts[f.type] || 0) + 1;
+  const cat = BUILD_CATS.find((c) => c.id === state.buildCat) || BUILD_CATS[0];
+  const items = Object.values(BUILD_ITEMS).filter((item) => item.cat === cat.id);
+  const html = items.map((item) => {
+    const count = counts[item.id] || 0;
+    const cost = buildCost(item.id);
+    const poor = !hasFunds(cost);
+    const promo = isEventActive('supplier') && cost !== item.cost;
+    const sub = isStationType(item.id)
+      ? `${count} instalada${count === 1 ? '' : 's'}`
+      : `${count} no restaurante`;
+    return cardHTML({
+      icon: item.icon, name: item.name,
+      sub,
+      desc: item.desc,
+      price: fmtMoney(cost),
+      button: poor ? 'Sem caixa' : (isStationType(item.id) ? 'Instalar' : 'Construir'),
+      tag: promo ? 'PROMO -25%' : item.tag, disabled: poor,
+      data: `data-build="${item.id}"`
+    });
+  }).join('');
+  return `<p class="manage-section-note">${cat.tip} Escolha um item e clique em um espaço verde do restaurante. Depois de instalar, ative as receitas em <b>Cardápio</b>.</p>
+    <div class="build-cats manage-build-cats" role="tablist">
+      ${BUILD_CATS.map((c) => `<button class="cat-chip${c.id === cat.id ? ' active' : ''}" data-cat="${c.id}" role="tab">${c.icon} ${c.label}</button>`).join('')}
+    </div>
+    <div class="manage-grid">${html || '<div class="manage-empty">Nada nesta categoria.</div>'}</div>`;
+}
+
+function switchBuildCat(cat) {
+  state.buildCat = cat;
+  renderManageBody();
+  sfx.click();
+}
+
+/* ---------------- MENU / RECIPES ---------------- */
+function recipeCardHTML(d) {
+  const enabled = !!state.menu[d.id];
+  const locked = !canMakeDish(d.id);
+  const machine = MACHINES[d.station];
+  const stationLabel = locked ? 'sem ' + machine.name : machine.name;
+  return `<button type="button" class="recipe-card${enabled && !locked ? ' active' : ''}${locked ? ' locked' : ''}"
+    data-recipe="${d.id}"
+    title="${locked ? 'Instale uma ' + machine.name + ' para servir esta receita' : 'Ativar ou tirar do cardápio'}">
+    <div class="rc-ico">${d.icon}</div>
+    <div class="rc-main">
+      <div class="rc-name">${d.name}<span class="rc-station">${stationLabel}</span></div>
+      <div class="rc-meta">${fmtMoney(priceFor(d.id))} · ${d.time}s de preparo</div>
+    </div>
+    <span class="rc-toggle"><i></i></span>
+  </button>`;
+}
+function renderMenuContent() {
+  const active = enabledDishes().length;
+  return `<p class="manage-section-note">Escolha o que a casa serve. Clientes só pedem receitas ativas e cada receita precisa da máquina correspondente. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
+    <div class="recipe-grid">${DISHES.map(recipeCardHTML).join('')}</div>`;
+}
+function toggleRecipe(id) {
+  const d = DISH_BY_ID[id];
+  if (!d) return;
+  if (!canMakeDish(id)) {
+    const machine = MACHINES[d.station];
+    sfx.error();
+    toast('Instale uma ' + machine.name + ' antes de servir ' + d.name + '.', 'bad', machine.icon);
+    return;
+  }
+  if (state.menu[id]) {
+    if (enabledDishes().length <= 1) {
+      toast('Deixe pelo menos uma receita no cardápio.', 'gold', '📜');
+      return;
+    }
+    state.menu[id] = false;
+    toast(d.name + ' saiu do cardápio.', 'gold', d.icon);
+  } else {
+    state.menu[id] = true;
+    toast(d.name + ' entrou no cardápio!', 'good', d.icon);
+  }
+  sfx.click();
+  renderManageBody();
+  writeSave();
+}
+
+/* ---------------- UPGRADES ---------------- */
+function upgradeCost(key) {
+  const up = UPGRADES[key];
+  return Math.round(up.base * Math.pow(1.55, state.upgrades[key]));
+}
+function renderUpgradesContent() {
+  const html = Object.values(UPGRADES).map((up) => {
+    const lvl = state.upgrades[up.id];
+    const max = lvl >= up.max;
+    const cost = upgradeCost(up.id);
+    const poor = !hasFunds(cost);
+    const pips = Array.from({ length: up.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
+    return cardHTML({
+      icon: up.icon, name: up.name,
+      sub: up.effectText(lvl) + (lvl === 0 ? ' · nível inicial' : ''),
+      desc: up.desc,
+      price: max ? 'Máximo' : fmtMoney(cost),
+      button: max ? 'Nível máx.' : (poor ? 'Sem caixa' : 'Melhorar'),
+      disabled: max || poor,
+      selected: false,
+      extra: `<div class="lvl-pips">${pips}</div>`,
+      data: `data-upgrade="${up.id}"`
+    });
+  }).join('');
+  return `<p class="manage-section-note">Melhorias valem para o restaurante inteiro e ficam guardadas no salvamento.</p>
+    <div class="manage-grid">${html}</div>`;
+}
+
+/* ---------------- TEAM ---------------- */
+function renderTeamContent() {
+  const hireCards = Object.values(STAFF_DEFS).map((def) => {
+    const count = state.staff.filter((s) => s.role === def.id).length;
+    const poor = !hasFunds(def.cost);
+    return cardHTML({
+      icon: def.icon, name: 'Contratar ' + def.name,
+      sub: `${count}/3 contratados · $${def.salary}/dia`,
+      desc: def.desc,
+      price: fmtMoney(def.cost),
+      button: count >= 3 ? 'Limite' : (poor ? 'Sem caixa' : 'Contratar'),
+      disabled: count >= 3 || poor,
+      data: `data-hire="${def.id}"`
+    });
+  }).join('');
+  let staffList = '';
+  if (!state.staff.length) {
+    staffList = '<div class="manage-empty">Nenhum funcionário ainda. Contrate um garçom para automatizar o salão.</div>';
+  } else {
+    staffList = state.staff.map((s) => {
+      const def = STAFF_DEFS[s.role];
+      return `<div class="staff-row">
+        <div class="staff-avatar">${def.icon}</div>
+        <div class="staff-meta"><div class="staff-name">${s.name}</div><div class="staff-role">${def.name} · $${def.salary}/dia</div></div>
+        <button type="button" class="fire-btn" data-fire="${s.id}" title="Dispensar">✕</button>
+      </div>`;
+    }).join('');
+  }
+  return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
+    <div class="manage-grid">${hireCards}</div>
+    <div class="manage-team-list">${staffList}</div>`;
+}
+
+/* ---------------- UNIFORMS / TEST TOOLS ---------------- */
+function renderUniformsContent() {
+  const current = UNIFORM_BY_ID[state.uniform];
+  const cards = UNIFORMS.map((u) => {
+    const owned = state.uniforms.includes(u.id);
+    const equipped = state.uniform === u.id;
+    const poor = !owned && !hasFunds(u.cost);
+    const swatches = `<div class="uniform-swatches">
+      <i style="background:${u.shirt}" title="Camisa"></i>
+      <i style="background:${u.apron}" title="Avental"></i>
+      <i style="background:${u.pants}" title="Calça"></i>
+    </div>`;
+    return cardHTML({
+      icon: u.icon, name: u.name,
+      sub: equipped ? 'Equipado agora' : (owned ? 'Comprado' : 'Uniforme da equipe'),
+      desc: u.desc,
+      price: owned ? 'Comprado' : fmtMoney(u.cost),
+      button: equipped ? 'Equipado' : (owned ? 'Equipar' : (poor ? 'Sem caixa' : 'Comprar')),
+      disabled: !owned && poor,
+      selected: equipped,
+      extra: swatches,
+      data: `data-uniform="${u.id}"`
+    });
+  }).join('');
+  const resetBtn = state.uniform !== 'default'
+    ? '<button type="button" class="uniform-reset" data-uniform="default">↩ Voltar ao uniforme padrão</button>'
+    : '';
+  return `<p class="manage-section-note">Personalize o visual do chef e de toda a equipe. O uniforme equipado vale para o salão inteiro e fica salvo. ${current ? 'Equipado: <b>' + current.name + '</b>.' : 'Uniforme padrão equipado.'}</p>
+    <div class="manage-grid">${cards}</div>
+    ${resetBtn}
+    <div class="test-tools">
+      <div class="test-tools-title">Ferramentas de teste</div>
+      <div class="test-tool${state.infiniteMoney ? ' on' : ''}">
+        <div class="tt-main">
+          <div class="tt-title">🧪 Dinheiro infinito</div>
+          <div class="tt-desc">Modo de teste: compras, melhorias e salários não descontam do caixa. O progresso continua sendo salvo normalmente.</div>
+        </div>
+        <button type="button" class="switch${state.infiniteMoney ? ' on' : ''}" data-test-money role="switch" aria-checked="${state.infiniteMoney}" title="Ativar ou desativar dinheiro infinito"><i></i></button>
+      </div>
+    </div>`;
+}
+
+function selectUniform(id) {
+  if (id === 'default') {
+    state.uniform = 'default';
+    setActiveUniform(state.uniform);
+    applyUniformToAll();
+    sfx.click();
+    toast('Uniforme padrão equipado.', 'gold', '👕');
+    updateHUD(true);
+    renderManageBody();
+    writeSave();
+    return;
+  }
+  const u = UNIFORM_BY_ID[id];
+  if (!u) return;
+  const owned = state.uniforms.includes(id);
+  if (!owned) {
+    if (!hasFunds(u.cost)) { sfx.error(); toast('Dinheiro insuficiente para este uniforme.', 'bad', '💸'); return; }
+    spendMoney(u.cost);
+    state.stats.spent += u.cost;
+    state.dayStats.spent += u.cost;
+    state.uniforms.push(id);
+    sfx.hire();
+    toast('Uniforme ' + u.name + ' comprado e equipado!', 'good', u.icon);
+  } else {
+    sfx.click();
+    toast('Uniforme ' + u.name + ' equipado.', 'gold', u.icon);
+  }
+  state.uniform = id;
+  setActiveUniform(state.uniform);
+  applyUniformToAll();
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+}
+
+function toggleInfiniteMoney() {
+  state.infiniteMoney = !state.infiniteMoney;
+  sfx.click();
+  toast(state.infiniteMoney
+    ? 'Dinheiro infinito ativado para testes.'
+    : 'Dinheiro infinito desativado.', state.infiniteMoney ? 'good' : 'gold', '🧪');
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+}
+
+/* ---------------- MANAGE MODAL ---------------- */
+function renderManageBody() {
+  const body = $('#manageBody');
+  if (!body || $('#manageModal').classList.contains('hidden')) return;
+  $$('.manage-tab').forEach((b) => b.classList.toggle('active', b.dataset.mtab === state.manageTab));
+  if (state.manageTab === 'build') body.innerHTML = renderBuildContent();
+  else if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
+  else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
+  else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformsContent();
+  else body.innerHTML = renderTeamContent();
+}
+function switchManageTab(tab) {
+  state.manageTab = tab;
+  renderManageBody();
+  sfx.click();
+}
+let manageWasRunning = false;
+function openManage(tab) {
+  if (tab) state.manageTab = tab;
+  if (state.buildMode) exitBuildMode();
+  $('#manageModal').classList.remove('hidden');
+  if (state.started && !state.paused && !state.summaryOpen) {
+    manageWasRunning = true;
+    setSpeed(0);
+  } else {
+    manageWasRunning = false;
+  }
+  renderManageBody();
+  sfx.click();
+}
+function closeManage() {
+  $('#manageModal').classList.add('hidden');
+  if (manageWasRunning) {
+    manageWasRunning = false;
+    if (state.started && !state.summaryOpen) setSpeed(1);
+  }
+}
+function renderAllPanels() {
+  renderManageBody();
+}
+
+function buyUpgrade(key) {
+  const up = UPGRADES[key];
+  const lvl = state.upgrades[key];
+  if (lvl >= up.max) { toast('Esta melhoria já está no nível máximo.', 'gold', '⭐'); return; }
+  const cost = upgradeCost(key);
+  if (!hasFunds(cost)) { sfx.error(); toast('Dinheiro insuficiente para esta melhoria.', 'bad', '💸'); return; }
+  spendMoney(cost);
+  state.upgrades[key]++;
+  state.stats.spent += cost;
+  state.dayStats.spent += cost;
+  sfx.hire();
+  toast(up.name + ' melhorado para o nível ' + state.upgrades[key] + '!', 'good', up.icon);
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+}
+
+function setSpeed(speed) {
+  state.speed = speed;
+  state.paused = speed === 0;
+  $$('.speed-btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.speed) === speed));
+  $('#pauseChip').classList.toggle('show', state.started && state.paused && !state.summaryOpen);
+  hudCache.speed = speed;
+  if (speed > 0 && state.started) sfx.click();
+}
+function togglePause() {
+  if (!state.started || state.summaryOpen) return;
+  setSpeed(state.paused ? 1 : 0);
+}
+function toggleSound() {
+  state.muted = !state.muted;
+  sfx.muted = state.muted;
+  if (!state.muted) { sfx.ensure(); sfx.click(); }
+  updateHUD(true);
+  writeSave();
+}
+function updateStartInfo() {
+  const data = readSave();
+  if (data) {
+    const moneyLabel = data.infiniteMoney ? '∞' : fmtMoney(data.money || 0);
+    $('#startSaveInfo').textContent = `Continuar: Dia ${data.day || 1} · ${moneyLabel} · ${(Number(data.reputation) || 2.2).toFixed(1)}★`;
+    $('#newGameBtn').classList.remove('hidden');
+    $('#playBtn').querySelector('.play-txt').textContent = 'Continuar';
+  } else {
+    $('#startSaveInfo').textContent = 'Um novo restaurante espera por você.';
+    $('#newGameBtn').classList.add('hidden');
+    $('#playBtn').querySelector('.play-txt').textContent = 'Jogar';
+  }
+}
+
+/* ============================================================
+   INTERACTION / INPUT
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const hoverRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.5, 0.66, 30),
+  new THREE.MeshBasicMaterial({ color: '#ffd479', transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false })
+);
+hoverRing.rotation.x = -Math.PI / 2;
+hoverRing.position.y = 0.045;
+hoverRing.visible = false;
+world.add(hoverRing);
+const keys = {};
+const pointerState = { down: false, button: 0, startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false, dragging: null, touch: false, touches: new Map(), pinch: null };
+let hovered = null;
+let hoverCheckTimer = 0;
+
+function setPointerNDC(x, y) {
+  pointerNDC.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+}
+function getGroundPoint(x, y) {
+  setPointerNDC(x, y);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const out = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(groundPlane, out) ? out : null;
+}
+function pickInteractive(x, y) {
+  setPointerNDC(x, y);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(interactables, true);
+  let first = null;
+  let actor = null;
+  let actorRank = Infinity;
+  const rank = { customer: 0, staff: 1, player: 2 };
+  for (const hit of hits) {
+    let o = hit.object;
+    while (o && !o.userData.interactive) o = o.parent;
+    if (!o || !o.userData.interactive) continue;
+    const info = o.userData.interactive;
+    if (!first) first = info;
+    const r = rank[info.kind];
+    if (r != null && r < actorRank) { actor = info; actorRank = r; }
+  }
+  return actor || first;
+}
+const ttEl = $('#hintTooltip');
+function showTooltip(text, sub, x, y) {
+  if (!ttEl.firstChild) {
+    ttEl.innerHTML = '<b></b><span class="tt-sub"></span>';
+  }
+  ttEl.querySelector('b').textContent = text;
+  const subEl = ttEl.querySelector('.tt-sub');
+  subEl.textContent = sub || '';
+  subEl.style.display = sub ? '' : 'none';
+  ttEl.style.left = x + 'px';
+  ttEl.style.top = y + 'px';
+  ttEl.classList.add('show');
+}
+function hideTooltip() { ttEl.classList.remove('show'); }
+
+function tooltipFor(kind, ref) {
+  if (!ref) return null;
+  if (kind === 'customer') {
+    if (ref.state === 'waiting') {
+      const dish = DISH_BY_ID[ref.order?.dishId];
+      return { text: 'Servir ' + (dish ? dish.name : 'pedido'), sub: 'Clique: chef cozinha e serve' };
+    }
+    if (ref.state === 'deciding') return { text: 'Anotar pedido', sub: 'Cliente está escolhendo' };
+    if (ref.state === 'eating') return { text: 'Cliente comendo', sub: 'Aguarde a conta' };
+    if (ref.state === 'paying') return { text: 'Pagando a conta', sub: 'O caixa agradece' };
+    return { text: 'Cliente', sub: 'Saindo do restaurante' };
+  }
+  if (kind === 'table') {
+    if (ref.dirty) return { text: 'Limpar mesa', sub: 'Pratos sujos bloqueiam novos clientes' };
+    const waiting = ref.seats.map((s) => customerById(s.customer)).find((c) => c && c.state === 'waiting');
+    if (waiting) return { text: 'Servir cliente', sub: 'Há um pedido aguardando nesta mesa' };
+    const deciding = ref.seats.map((s) => customerById(s.customer)).find((c) => c && c.state === 'deciding');
+    if (deciding) return { text: 'Anotar pedido', sub: 'Cliente está escolhendo' };
+    const busy = ref.seats.some((s) => s.customer);
+    return { text: busy ? 'Mesa ocupada' : 'Mesa livre', sub: busy ? 'Clientes estão aqui' : 'Aguardando clientes' };
+  }
+  if (isStationType(kind)) {
+    const machine = MACHINES[kind];
+    if (ref.cook) return { text: 'Preparando...', sub: Math.round((ref.cook.progress || 0) * 100) + '% concluído' };
+    if (ref.ready) return { text: 'Pegar prato', sub: 'Clique para levar ao cliente' };
+    const order = findWaitingOrderForStation(ref);
+    return {
+      text: 'Cozinhar na ' + machine.name,
+      sub: order
+        ? DISH_BY_ID[order.dishId].icon + ' ' + DISH_BY_ID[order.dishId].name
+        : 'Sem pedidos de ' + machine.tag + ' na fila'
+    };
+  }
+  if (kind === 'staff') {
+    return { text: ref.name, sub: (STAFF_DEFS[ref.role]?.name || 'Funcionário') + ' · ' + (ref.taskLabel || 'Ocioso') };
+  }
+  if (kind === 'player') return { text: 'Chef', sub: ref.taskLabel || (ref.carry ? 'Carregando um prato' : 'Pronto para agir') };
+  if (kind === 'plant') return { text: 'Vaso de planta', sub: '+charme e satisfação' };
+  if (kind === 'lamp') return { text: 'Luminária', sub: '+charme e satisfação' };
+  return null;
+}
+
+function updateHover(x, y) {
+  if (!state.started || state.summaryOpen) {
+    hovered = null;
+    hoverRing.visible = false;
+    hideTooltip();
+    return;
+  }
+  if (state.buildMode) {
+    const p = getGroundPoint(x, y);
+    if (p) {
+      const slot = nearestSlot(state.buildType, p.x, p.z);
+      updateGhost(slot);
+      if (slot) {
+        const check = checkPlacement(state.buildType, slot.x, slot.z);
+        showTooltip(
+          check.ok ? 'Construir ' + BUILD_ITEMS[state.buildType].name : 'Posição inválida',
+          check.ok ? 'Clique para confirmar' : check.reason,
+          x, y
+        );
+      } else {
+        hideTooltip();
+      }
+    } else {
+      updateGhost(null);
+      hideTooltip();
+    }
+    hoverRing.visible = false;
+    renderer.domElement.style.cursor = 'crosshair';
+    return;
+  }
+  const hit = pickInteractive(x, y);
+  if (!hit) {
+    hovered = null;
+    hoverRing.visible = false;
+    hideTooltip();
+    renderer.domElement.style.cursor = pointerState.dragging ? 'grabbing' : 'grab';
+    return;
+  }
+  hovered = hit;
+  const info = tooltipFor(hit.kind, hit.ref);
+  if (info) showTooltip(info.text, info.sub, x, y);
+  else hideTooltip();
+  renderer.domElement.style.cursor = 'pointer';
+  const ref = hit.ref;
+  if (hit.kind === 'customer' || hit.kind === 'staff' || hit.kind === 'player') {
+    hoverRing.position.set(ref.root.position.x, 0.045, ref.root.position.z);
+    hoverRing.scale.setScalar(0.85);
+  } else if (ref && ref.x != null) {
+    hoverRing.position.set(ref.x, 0.045, ref.z);
+    hoverRing.scale.setScalar(hit.kind === 'table' || isStationType(hit.kind) ? 1.5 : 0.7);
+  }
+  hoverRing.visible = true;
+}
+
+function handleClick(x, y) {
+  if (!state.started || state.summaryOpen) return;
+  if (state.buildMode) {
+    const p = getGroundPoint(x, y);
+    if (p) placeAtPointer(p.x, p.z);
+    return;
+  }
+  const hit = pickInteractive(x, y);
+  if (hit) {
+    const { kind, ref } = hit;
+    if (kind === 'customer') {
+      if (runtime.player) runtime.player.serveCustomer(ref);
+    } else if (kind === 'table') {
+      if (ref.dirty) {
+        if (runtime.player) runtime.player.clean(ref);
+      } else {
+        const waiting = ref.seats.map((s) => customerById(s.customer)).find((c) => c && c.state === 'waiting');
+        if (waiting && runtime.player) runtime.player.serveCustomer(waiting);
+        else {
+          const deciding = ref.seats.map((s) => customerById(s.customer)).find((c) => c && c.state === 'deciding');
+          if (deciding && runtime.player) runtime.player.serveCustomer(deciding);
+          else toast('Esta mesa está ' + (ref.seats.some((s) => s.customer) ? 'ocupada, mas sem pedidos prontos.' : 'livre. Aguardando clientes.'), 'gold', '🍽️');
+        }
+      }
+    } else if (isStationType(kind)) {
+      if (runtime.player) runtime.player.cookAtStove(ref);
+    } else if (kind === 'staff') {
+      toast(ref.name + ' · ' + (STAFF_DEFS[ref.role]?.name || '') + ' · ' + (ref.taskLabel || 'Ocioso'), 'gold', STAFF_DEFS[ref.role]?.icon || '👥');
+    } else if (kind === 'player') {
+      toast('Chef · ' + (ref.taskLabel || (ref.carry ? 'Carregando um prato' : 'Pronto para agir')), 'gold', '👨‍🍳');
+    } else if (kind === 'plant' || kind === 'lamp') {
+      toast('Decoração do salão: aumenta o charme e as gorjetas.', 'gold', kind === 'plant' ? '🪴' : '💡');
+    }
+    return;
+  }
+  const p = getGroundPoint(x, y);
+  if (p && runtime.player && p.x > ROOM.minX && p.x < ROOM.maxX && p.z > ROOM.minZ && p.z < ROOM.maxZ) {
+    runtime.player.walkTo(p.x, p.z);
+  }
+}
+
+function updateCamera(dt) {
+  if (state.started) {
+    let dx = 0, dz = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) dz -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) dz += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+    if (dx || dz) {
+      const len = Math.hypot(dx, dz);
+      dx /= len; dz /= len;
+      const fx = -Math.sin(camRig.yaw), fz = -Math.cos(camRig.yaw);
+      const rx = Math.cos(camRig.yaw), rz = -Math.sin(camRig.yaw);
+      const speed = 8.2;
+      camRig.goal.x += (fx * dz + rx * dx) * speed * dt;
+      camRig.goal.z += (fz * dz + rz * dx) * speed * dt;
+      camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
+      camRig.goal.z = clamp(camRig.goal.z, -4, 14);
+    }
+    if (keys['KeyQ']) camRig.goalYaw -= 1.7 * dt;
+    if (keys['KeyE']) camRig.goalYaw += 1.7 * dt;
+  }
+  camRig.yaw = damp(camRig.yaw, camRig.goalYaw, 12, dt);
+  camRig.pitch = damp(camRig.pitch, camRig.goalPitch, 12, dt);
+  camRig.dist = damp(camRig.dist, camRig.goalDist, 8, dt);
+  camRig.target.x = damp(camRig.target.x, camRig.goal.x, 8, dt);
+  camRig.target.y = damp(camRig.target.y, camRig.goal.y, 8, dt);
+  camRig.target.z = damp(camRig.target.z, camRig.goal.z, 8, dt);
+  placeCamera();
+}
+
+function setupInput() {
+  const el = renderer.domElement;
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('pointerdown', (e) => {
+    if (!state.started) return;
+    el.setPointerCapture?.(e.pointerId);
+    pointerState.down = true;
+    pointerState.button = e.button;
+    pointerState.startX = e.clientX; pointerState.startY = e.clientY;
+    pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
+    pointerState.moved = false;
+    pointerState.touch = e.pointerType === 'touch';
+    pointerState.dragging = (e.button === 2 || e.button === 1) ? (e.button === 2 ? 'orbit' : 'pan') : null;
+    if (e.pointerType === 'touch') {
+      pointerState.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointerState.touches.size >= 2) {
+        const pts = [...pointerState.touches.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pointerState.pinch = { dist: Math.max(dist, 1), base: camRig.goalDist };
+        pointerState.dragging = null;
+        pointerState.moved = true;
+      } else {
+        pointerState.dragging = 'pan';
+      }
+    }
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!state.started) return;
+    const dx = e.clientX - pointerState.lastX;
+    const dy = e.clientY - pointerState.lastY;
+    if (e.pointerType === 'touch' && pointerState.touches.has(e.pointerId)) {
+      pointerState.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointerState.pinch && pointerState.touches.size >= 2) {
+        const pts = [...pointerState.touches.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (dist > 1) {
+          camRig.goalDist = clamp(pointerState.pinch.base * (pointerState.pinch.dist / dist), camRig.minDist, camRig.maxDist);
+        }
+        pointerState.moved = true;
+        pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
+        return;
+      }
+    }
+    if (pointerState.down && (Math.abs(e.clientX - pointerState.startX) > 5 || Math.abs(e.clientY - pointerState.startY) > 5)) {
+      pointerState.moved = true;
+      if (pointerState.touch) pointerState.dragging = 'pan';
+    }
+    if (pointerState.down && pointerState.dragging) {
+      if (pointerState.dragging === 'orbit') {
+        camRig.goalYaw -= dx * 0.006;
+        camRig.goalPitch = clamp(camRig.goalPitch + dy * 0.004, 0.55, 1.18);
+      } else {
+        const fx = -Math.sin(camRig.yaw), fz = -Math.cos(camRig.yaw);
+        const rx = Math.cos(camRig.yaw), rz = -Math.sin(camRig.yaw);
+        const scale = 0.018 * (camRig.dist / 29);
+        camRig.goal.x -= (rx * dx - fx * dy) * scale;
+        camRig.goal.z -= (rz * dx - fz * dy) * scale;
+        camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
+        camRig.goal.z = clamp(camRig.goal.z, -4, 14);
+      }
+    }
+    pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
+    updateHover(e.clientX, e.clientY);
+  });
+  el.addEventListener('pointerup', (e) => {
+    if (!state.started) return;
+    const wasMoved = pointerState.moved;
+    const wasPinch = !!pointerState.pinch;
+    if (e.pointerType === 'touch') {
+      pointerState.touches.delete(e.pointerId);
+      if (pointerState.touches.size < 2) pointerState.pinch = null;
+    }
+    pointerState.down = pointerState.touches.size > 0;
+    if (!pointerState.down) pointerState.dragging = null;
+    pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
+    el.releasePointerCapture?.(e.pointerId);
+    if (!wasMoved && !wasPinch && (e.button === 0 || pointerState.touch)) {
+      handleClick(e.clientX, e.clientY);
+      updateHover(e.clientX, e.clientY);
+    }
+  });
+  el.addEventListener('pointercancel', (e) => {
+    pointerState.touches.delete(e.pointerId);
+    if (pointerState.touches.size < 2) pointerState.pinch = null;
+    pointerState.down = pointerState.touches.size > 0;
+    pointerState.dragging = null;
+  });
+  el.addEventListener('pointerleave', () => {
+    pointerState.down = false;
+    pointerState.dragging = null;
+    pointerState.touches.clear();
+    pointerState.pinch = null;
+    hovered = null;
+    hoverRing.visible = false;
+    hideTooltip();
+  });
+  el.addEventListener('wheel', (e) => {
+    if (!state.started) return;
+    e.preventDefault();
+    camRig.goalDist = clamp(camRig.goalDist + e.deltaY * 0.018, camRig.minDist, camRig.maxDist);
+  }, { passive: false });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    keys[e.code] = true;
+    if (e.code === 'Escape') {
+      if (!$('#manageModal').classList.contains('hidden')) closeManage();
+      else if (state.buildMode) exitBuildMode();
+      else if (!$('#helpModal').classList.contains('hidden')) closeHelp();
+    }
+    if (e.code === 'KeyP') { e.preventDefault(); togglePause(); }
+    if (e.code === 'Digit0') setSpeed(0);
+    if (e.code === 'Digit1') setSpeed(1);
+    if (e.code === 'Digit2') setSpeed(2);
+    if (e.code === 'KeyB' && state.started) openManage('build');
+    if (e.code === 'KeyM' && state.started) openManage();
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; pointerState.down = false; pointerState.dragging = null; });
+  window.addEventListener('beforeunload', () => { if (state.started) writeSave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state.started) writeSave(); });
+}
+
+/* ============================================================
+   UI WIRING / BOOT
+   ============================================================ */
+let helpWasRunning = false;
+function openHelp() {
+  $('#helpModal').classList.remove('hidden');
+  if (state.started && !state.paused && !state.summaryOpen) {
+    helpWasRunning = true;
+    setSpeed(0);
+  } else {
+    helpWasRunning = false;
+  }
+}
+function closeHelp() {
+  $('#helpModal').classList.add('hidden');
+  if (helpWasRunning) {
+    helpWasRunning = false;
+    if (state.started && !state.summaryOpen) setSpeed(1);
+  }
+}
+
+function setupUI() {
+  $('#playBtn').addEventListener('click', () => {
+    sfx.ensure();
+    startGame(hasSave());
+  });
+  $('#newGameBtn').addEventListener('click', () => {
+    deleteSave();
+    startGame(false);
+  });
+  $('#helpBtn').addEventListener('click', openHelp);
+  $$('[data-close]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.close;
+    if (id === 'helpModal') closeHelp();
+    else if (id === 'manageModal') closeManage();
+    else $('#' + id)?.classList.add('hidden');
+  }));
+  $('#resetSaveBtn').addEventListener('click', () => {
+    deleteSave();
+    closeHelp();
+    if (state.started) startGame(false);
+    else updateStartInfo();
+    toast('Progresso apagado. Um novo restaurante foi aberto.', 'gold', '🧹');
+  });
+  $$('.speed-btn').forEach((b) => b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))));
+  $('#soundBtn').addEventListener('click', toggleSound);
+  $('#manageBtn').addEventListener('click', () => openManage());
+  $('#manageModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeManage(); });
+  $('#nextDayBtn').addEventListener('click', nextDay);
+  $('#bbCancel').addEventListener('click', exitBuildMode);
+  $$('.manage-tab').forEach((b) => b.addEventListener('click', () => switchManageTab(b.dataset.mtab)));
+  $('#manageBody').addEventListener('click', (e) => {
+    const cat = e.target.closest('[data-cat]');
+    if (cat) { switchBuildCat(cat.dataset.cat); return; }
+    const build = e.target.closest('[data-build]');
+    if (build) { closeManage(); enterBuildMode(build.dataset.build); return; }
+    const recipe = e.target.closest('[data-recipe]');
+    if (recipe) { toggleRecipe(recipe.dataset.recipe); return; }
+    const upgrade = e.target.closest('[data-upgrade]');
+    if (upgrade) { buyUpgrade(upgrade.dataset.upgrade); return; }
+    const hire = e.target.closest('[data-hire]');
+    if (hire) { hireStaff(hire.dataset.hire); return; }
+    const uniform = e.target.closest('[data-uniform]');
+    if (uniform) { selectUniform(uniform.dataset.uniform); return; }
+    const testMoney = e.target.closest('[data-test-money]');
+    if (testMoney) { toggleInfiniteMoney(); return; }
+    const fire = e.target.closest('[data-fire]');
+    if (fire) {
+      const staff = runtime.staff.find((s) => s.id === fire.dataset.fire);
+      if (staff) fireStaff(staff);
+      else {
+        state.staff = state.staff.filter((s) => s.id !== fire.dataset.fire);
+        renderManageBody(); updateHUD(true); writeSave();
+      }
+    }
+  });
+  window.addEventListener('pointerdown', () => sfx.ensure(), { once: true });
+}
+
+function buildEnvironment() {
+  buildOutdoors();
+  buildFloor();
+  buildWalls();
+  buildCounter();
+  buildKitchenDressing();
+  // The room never moves, so batch it into a handful of material groups.
+  mergeStaticByMaterial(envGroup);
+}
+function freezeStaticGroup(group) {
+  group.updateMatrixWorld(true);
+  group.traverse((o) => { o.matrixAutoUpdate = false; });
+}
+
+let lastFrameTime = performance.now();
+let orbitTime = 0;
+let labelTimer = 0;
+let hudTimer = 0;
+
+// Adaptive resolution keeps the frame rate smooth on weaker GPUs without
+// touching the crisp UI. The renderer starts at the sharpest tier and steps
+// down only after sustained slow frames, then climbs back when there is room.
+const renderQuality = (() => {
+  const max = Math.min(window.devicePixelRatio || 1, 1.5);
+  const tiers = max >= 1.45 ? [1, 1.25, 1.5] : max >= 1.2 ? [0.9, 1, 1.2] : [0.85, 0.95, 1];
+  return {
+    ratios: tiers.map((v) => Math.min(v, max)).filter((v, i, a) => a.indexOf(v) === i),
+    level: 0,
+    emaDt: 1 / 60,
+    timer: 0,
+    cooldown: 7,
+    lowWindows: 0,
+    shadowTimer: 0
+  };
+})();
+renderQuality.level = renderQuality.ratios.length - 1;
+function applyRenderScale() {
+  renderer.setPixelRatio(renderQuality.ratios[renderQuality.level]);
+}
+// Shadows only need refreshing while actors move; 30 Hz is plenty and halves
+// the cost of the shadow pass.
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
+
+function frame(now) {
+  const rawDt = Math.min(1, Math.max(0, (now - lastFrameTime) / 1000));
+  const realDt = Math.min(0.05, rawDt);
+  lastFrameTime = now;
+  state.elapsed += realDt;
+  renderQuality.shadowTimer += rawDt;
+  if (renderQuality.shadowTimer >= 1 / 30) {
+    renderQuality.shadowTimer = 0;
+    renderer.shadowMap.needsUpdate = true;
+  }
+  renderQuality.cooldown = Math.max(0, renderQuality.cooldown - rawDt);
+  if (state.started && !document.hidden) {
+    // Clamp outliers (tab stalls, shader compiles) so one long frame does not
+    // trigger a permanent resolution drop.
+    const frameDt = Math.min(0.1, rawDt);
+    renderQuality.emaDt += (frameDt - renderQuality.emaDt) * 0.045;
+    renderQuality.timer += rawDt;
+    if (renderQuality.timer >= 2.2 && renderQuality.cooldown <= 0) {
+      renderQuality.timer = 0;
+      const fps = 1 / Math.max(0.001, renderQuality.emaDt);
+      renderQuality.lowWindows = fps < 42 ? renderQuality.lowWindows + 1 : 0;
+      if (renderQuality.lowWindows >= 2 && renderQuality.level > 0) {
+        renderQuality.level--;
+        renderQuality.lowWindows = 0;
+        applyRenderScale();
+        renderQuality.cooldown = 5;
+      } else if (fps > 56 && renderQuality.level < renderQuality.ratios.length - 1) {
+        renderQuality.level++;
+        renderQuality.lowWindows = 0;
+        applyRenderScale();
+        renderQuality.cooldown = 9;
+      }
+    }
+  }
+
+  // Labels move in screen space; 30 Hz is indistinguishable from 60 Hz here
+  // and avoids a layout write for every actor on every frame.
+  labelTimer += realDt;
+  const tickLabels = labelTimer >= 0.033;
+  if (tickLabels) labelTimer = 0;
+  hudTimer += realDt;
+  const tickHud = hudTimer >= 0.1;
+  if (tickHud) hudTimer = 0;
+  if (state.started) {
+    if (state.running && !state.paused && !state.summaryOpen) {
+      updateGame(realDt * state.speed);
+    }
+    updateCamera(realDt);
+    if (tickLabels) updateLabels();
+    updateEffects(realDt);
+    if (tickHud) updateHUD(false);
+  } else {
+    orbitTime += realDt;
+    camRig.goalYaw = CAM_VIEW.yaw + Math.sin(orbitTime * 0.12) * 0.34;
+    camRig.goalDist = cameraFitDist() + Math.sin(orbitTime * 0.075) * 1.1;
+    updateCamera(realDt);
+    for (const a of runtime.showcase) a.animate(realDt);
+    if (tickHud) updateHUD(false);
+  }
+  renderer.render(scene, camera);
+}
+
+function initGame() {
+  buildEnvironment();
+  freezeStaticGroup(envGroup);
+  buildInitialFurniture();
+  buildShowcase();
+  rebuildNav();
+  setupInput();
+  setupUI();
+  updateStartInfo();
+  renderAllPanels();
+  setSpeed(1);
+  updateHUD(true);
+  resetCameraView(true);
+  renderer.setAnimationLoop(frame);
+  window.__gameReady = true;
+  window.__game = {
+    state, runtime, camRig, camera, renderer, scene, THREE, renderQuality,
+    startGame, nextDay, setSpeed, trySpawnCustomer, addFurniture, hireStaff, fireStaff,
+    rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
+    updateGame, endDay,
+    pickInteractive, getGroundPoint, interactables, placeCamera,
+    get tables() { return state.furniture.filter((f) => f.type === 'table'); },
+    get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
+    get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
+    toggleRecipe, openManage, closeManage, reconcileMenu, enabledDishes,
+    triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
+    get orders() { return runtime.orders; },
+    get customers() { return runtime.customers; },
+    get staff() { return runtime.staff; }
+  };
+}
+
+initGame();
+

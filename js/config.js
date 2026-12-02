@@ -1,0 +1,156 @@
+// Pure game data, tuning values and small helpers.
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
+const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+const fmtMoney = (n) => '$' + Math.round(n).toLocaleString('en-US');
+const fmtClock = (f) => {
+  const total = 11 * 60 + Math.floor(clamp(f, 0, 1) * 12 * 60);
+  const h = Math.floor(total / 60) % 24;
+  const m = total % 60;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+};
+let uidCounter = 1;
+const uid = (p = 'id') => p + '_' + (uidCounter++) + '_' + Math.floor(Math.random() * 9999);
+
+const SAVE_KEY = 'sabor-e-cia-save-v1';
+const ROOM = { minX: -12, maxX: 12, minZ: -10, maxZ: 12, wallH: 3.35 };
+const DOOR = { x: 0, z: 11.15, outsideZ: 13.4 };
+const PAY = { x: 3.3, z: -4.55 };
+const KITCHEN = { minZ: -9.4, maxZ: -5.2 };
+
+const DISHES = [
+  { id: 'burger', name: 'Burger da casa', icon: '🍔', price: 18, time: 5.2, station: 'grill' },
+  { id: 'pizza', name: 'Pizza margherita', icon: '🍕', price: 21, time: 6.2, station: 'oven' },
+  { id: 'salad', name: 'Salada fresca', icon: '🥗', price: 15, time: 4.2, station: 'prep' },
+  { id: 'cake', name: 'Bolo de cenoura', icon: '🍰', price: 13, time: 3.6, station: 'oven' },
+  { id: 'coffee', name: 'Café coado', icon: '☕', price: 9, time: 2.8, station: 'coffee' }
+];
+const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
+
+/* Machines are the heart of the kitchen: each one only prepares the recipes
+   that belong to it. Place them and then pick which recipes go on the menu. */
+const MACHINES = {
+  grill: {
+    id: 'grill', name: 'Grelha', icon: '🔥', cost: 340, cat: 'machines', zone: 'kitchen',
+    desc: 'Chapa quente para burgers suculentos.', tag: 'Burger', rep: 0.8
+  },
+  oven: {
+    id: 'oven', name: 'Forno a lenha', icon: '🍕', cost: 460, cat: 'machines', zone: 'kitchen',
+    desc: 'Assa pizzas e bolos com sabor de casa.', tag: 'Pizza · Bolo', rep: 0.9
+  },
+  prep: {
+    id: 'prep', name: 'Ilha de preparo', icon: '🥗', cost: 260, cat: 'machines', zone: 'kitchen',
+    desc: 'Bancada fresca para montar saladas.', tag: 'Salada', rep: 0.5
+  },
+  coffee: {
+    id: 'coffee', name: 'Cafeteira', icon: '☕', cost: 220, cat: 'machines', zone: 'kitchen',
+    desc: 'Café passado na hora para fechar a refeição.', tag: 'Café', rep: 0.4
+  }
+};
+const STATION_TYPES = Object.keys(MACHINES);
+const isStationType = (type) => STATION_TYPES.includes(type);
+const stationName = (id) => MACHINES[id]?.name || 'máquina';
+
+const BUILD_ITEMS = {
+  table: {
+    id: 'table', name: 'Mesa de 4 lugares', icon: '🍽️', cost: 140, cat: 'dining',
+    desc: 'Adiciona 4 lugares e deixa o salão mais aconchegante.', tag: '+4 lugares', rep: 1.2, zone: 'dining'
+  },
+  ...MACHINES,
+  plant: {
+    id: 'plant', name: 'Vaso de planta', icon: '🪴', cost: 70, cat: 'decor',
+    desc: 'Charme natural: aumenta a satisfação e as gorjetas.', tag: '+charme', rep: 1.4, zone: 'decor'
+  },
+  lamp: {
+    id: 'lamp', name: 'Luminária de pé', icon: '💡', cost: 90, cat: 'decor',
+    desc: 'Luz quente e acolhedora para o salão.', tag: '+charme', rep: 1.1, zone: 'decor'
+  }
+};
+const DEFAULT_MENU = { burger: true, pizza: true, salad: false, cake: false, coffee: false };
+
+const UPGRADES = {
+  speed: {
+    id: 'speed', name: 'Cozinha Turbo', icon: '🔥', desc: 'Reduz o tempo de preparo dos pratos.',
+    max: 5, base: 260, effect: (l) => 1 - l * 0.1, effectText: (l) => `-${l * 10}% tempo`
+  },
+  price: {
+    id: 'price', name: 'Menu Premium', icon: '📜', desc: 'Pratos mais elaborados valem mais.',
+    max: 5, base: 300, effect: (l) => 1 + l * 0.12, effectText: (l) => `+${l * 12}% valor`
+  },
+  marketing: {
+    id: 'marketing', name: 'Marketing de bairro', icon: '📣', desc: 'Atrai mais clientes para cada dia.',
+    max: 5, base: 220, effect: (l) => 1 + l * 0.15, effectText: (l) => `+${l * 15}% clientes`
+  }
+};
+
+const STAFF_DEFS = {
+  waiter: {
+    id: 'waiter', name: 'Garçom', icon: '🤵', cost: 170, salary: 35,
+    desc: 'Serve pratos prontos, limpa mesas e ajuda a tirar pedidos.', speed: 2.45
+  },
+  cook: {
+    id: 'cook', name: 'Cozinheiro', icon: '👨‍🍳', cost: 240, salary: 55,
+    desc: 'Prepara pedidos 18% mais rápido e mantém a cozinha fluindo.', speed: 2.3
+  }
+};
+
+const STAFF_NAMES = ['Ana', 'Bia', 'Caio', 'Duda', 'Enzo', 'Flora', 'Gabi', 'Hugo', 'Iara', 'João',
+  'Kika', 'Léo', 'Malu', 'Nina', 'Otto', 'Pipa', 'Rui', 'Sol', 'Téo', 'Vivi'];
+
+const TABLE_SEATS = [
+  { side: 'n', x: 0, z: -1.55, rot: 0, plate: [0, -0.5] },
+  { side: 's', x: 0, z: 1.55, rot: Math.PI, plate: [0, 0.5] },
+  { side: 'e', x: 1.55, z: 0, rot: -Math.PI / 2, plate: [0.5, 0] },
+  { side: 'w', x: -1.55, z: 0, rot: Math.PI / 2, plate: [-0.5, 0] }
+];
+
+// Five purchasable uniforms. Colours are applied to the chef and every staff
+// member, so the whole restaurant changes its look at once.
+const SHIRT_COLORS = ['#4f7d86', '#a9553f', '#6d8f5d', '#c58b3f', '#6e6a9e', '#a34d68', '#4d6b9c', '#b76d3e', '#7b8f8a', '#c4a44a'];
+const PANTS_COLORS = ['#3f4854', '#5b4636', '#2f3d4a', '#594b58', '#3d4f42', '#4a3e33'];
+const SKIN_COLORS = ['#e8b48d', '#d69a6c', '#b9794f', '#8f5d3c', '#f0c5a1'];
+const HAIR_COLORS = ['#3a2417', '#171310', '#a56a32', '#d6b070', '#6d4a2f', '#8c8c8c'];
+
+const UNIFORMS = [
+  {
+    id: 'bistro', name: 'Bistrô Francês', icon: '🇫🇷', cost: 240,
+    shirt: '#f4efe2', pants: '#2b3242', apron: '#334b6b',
+    desc: 'Camisa creme e avental azul-marinho com acabamento de bistrô.'
+  },
+  {
+    id: 'trattoria', name: 'Trattoria', icon: '🇮🇹', cost: 320,
+    shirt: '#f6ead2', pants: '#3a2e28', apron: '#7d2f2a',
+    desc: 'Tons de vinho e creme inspirados nas cozinhas italianas.'
+  },
+  {
+    id: 'sushi', name: 'Sushi Bar', icon: '🍣', cost: 420,
+    shirt: '#e9eef0', pants: '#1f2a30', apron: '#233b43',
+    desc: 'Visual minimalista em azul-petróleo para uma casa japonesa.'
+  },
+  {
+    id: 'diner', name: 'Diner Retrô', icon: '🍔', cost: 520,
+    shirt: '#f7e3b8', pants: '#2e3a4a', apron: '#b23a3a',
+    desc: 'Cores vintage de lanchonete americana dos anos 50.'
+  },
+  {
+    id: 'premium', name: 'Chef Premium', icon: '⭐', cost: 680,
+    shirt: '#202624', pants: '#141918', apron: '#c9a24a',
+    desc: 'Preto e dourado para um chef de alta gastronomia.'
+  }
+];
+const UNIFORM_BY_ID = Object.fromEntries(UNIFORMS.map((u) => [u.id, u]));
+
+export {
+  $, $$, clamp, lerp, damp, rand, randInt, pick, dist2, fmtMoney, fmtClock, uid,
+  SAVE_KEY, ROOM, DOOR, PAY, KITCHEN,
+  DISHES, DISH_BY_ID, MACHINES, STATION_TYPES, isStationType, stationName,
+  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES,
+  UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
+  TABLE_SEATS
+};
