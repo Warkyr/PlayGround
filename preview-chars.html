@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Character preview</title>
+<style>
+  html,body{margin:0;background:#fff;color:#2b1a12;font-family:ui-monospace,monospace}
+  #sheet{display:flex;flex-wrap:wrap;gap:14px;padding:18px;width:1180px}
+  figure{margin:0;text-align:center;background:#fff}
+  canvas{display:block;image-rendering:pixelated;background:#fff;border:1px solid #eadfd2}
+  figcaption{font-size:11px;margin-top:4px}
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script type="module">
+import { getCharSprite } from './js/art/characters.js';
+const ids = ['kael','lyra','mira','garrick','villager1','guard'];
+const facings = ['down','right','up'];
+const sheet = document.getElementById('sheet');
+for (const id of ids) {
+  for (const facing of facings) {
+    const src = getCharSprite(id, facing, 0);
+    const fig = document.createElement('figure');
+    const cv = document.createElement('canvas');
+    const S = 5;
+    cv.width = src.width * S; cv.height = src.height * S;
+    const g = cv.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = '#fff'; g.fillRect(0,0,cv.width,cv.height);
+    g.drawImage(src, 0, 0, cv.width, cv.height);
+    const cap = document.createElement('figcaption');
+    cap.textContent = `${id} · ${facing}`;
+    fig.append(cv, cap);
+    sheet.append(fig);
+  }
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
