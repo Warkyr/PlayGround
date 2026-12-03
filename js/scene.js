@@ -24,7 +24,8 @@ container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#cdd4cc');
-scene.fog = new THREE.Fog('#d9d4c5', 54, 145);
+const baseFog = new THREE.Fog('#d9d4c5', 54, 145);
+scene.fog = baseFog;
 
 // A proper gradient sky with a soft sun glow instead of a flat fill. It is a
 // single unlit draw call, so the extra atmosphere costs almost nothing.
@@ -76,7 +77,8 @@ scene.add(sky);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const roomEnv = new RoomEnvironment();
 const envRT = pmrem.fromScene(roomEnv, 0.04);
-scene.environment = envRT.texture;
+const environmentTexture = envRT.texture;
+scene.environment = environmentTexture;
 roomEnv.dispose();
 pmrem.dispose();
 
@@ -174,10 +176,12 @@ const fill = new THREE.DirectionalLight('#b9d2e8', 0.28);
 fill.position.set(-12, 9, -10);
 scene.add(fill);
 
+const pointLights = [];
 function addPointLight(x, y, z, color, intensity, distance) {
   const l = new THREE.PointLight(color, intensity, distance, 1.8);
   l.position.set(x, y, z);
   scene.add(l);
+  pointLights.push(l);
   return l;
 }
 addPointLight(-6.5, 2.5, 4.5, '#ffbd73', 15, 12);
@@ -185,8 +189,38 @@ addPointLight(6.5, 2.5, 4.5, '#ffbd73', 15, 12);
 addPointLight(0, 2.7, -6.2, '#ffe0b3', 12, 10);
 addPointLight(0, 2.3, 9.5, '#ffc98d', 10, 9);
 
+/* Two explicit visual profiles. "quality" turns every expensive feature on
+   (image-based reflections, all point lights, sky gradient, fog, soft 4K
+   shadows); "performance" strips the scene down to one directional light and
+   no shadows/reflections so the fragment shader stays cheap. */
+function applySceneQuality(mode) {
+  const performance = mode === 'performance';
+  scene.environment = performance ? null : environmentTexture;
+  sky.visible = !performance;
+  scene.fog = performance ? null : baseFog;
+  for (const light of pointLights) light.visible = !performance;
+  fill.visible = !performance;
+  // Compensate the removed interior lights with a slightly brighter ambient
+  // so the performance profile is still readable, just flatter.
+  hemi.intensity = performance ? 0.98 : 0.86;
+  ambient.intensity = performance ? 0.26 : 0.13;
+  renderer.shadowMap.enabled = !performance;
+  sun.castShadow = !performance;
+  if (sun.shadow.map) {
+    sun.shadow.map.dispose();
+    sun.shadow.map = null;
+  }
+  if (!performance) {
+    const limit = renderer.capabilities.maxTextureSize || 2048;
+    const res = Math.min(limit, Math.min(window.innerWidth, window.innerHeight) < 720 ? 2048 : 4096);
+    sun.shadow.mapSize.set(res, res);
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
+  renderer.shadowMap.needsUpdate = !performance;
+  renderer.toneMappingExposure = performance ? 1 : 0.98;
+}
 
 export {
   renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
-  world, envGroup, hemi, ambient, sun, sunTarget, shadowRes, addPointLight
+  world, envGroup, hemi, ambient, sun, sunTarget, shadowRes, addPointLight, applySceneQuality
 };

@@ -11,9 +11,9 @@ import {
 import { sfx } from './sound.js';
 import {
   renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
-  world, envGroup, sun
+  world, envGroup, applySceneQuality
 } from './scene.js';
-import { drawSign } from './textures.js';
+import { drawSign, applyTextureQuality } from './textures.js';
 import {
   makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial
 } from './mesh.js';
@@ -920,7 +920,8 @@ function spawnBuildDust(x, z) {
   group.position.set(x, 0.08, z);
   world.add(group);
   const mats = [makeMat('#d8c7a8', { transparent: true, opacity: 0.7 }), makeMat('#b58c62', { transparent: true, opacity: 0.6 })];
-  for (let i = 0; i < 12; i++) {
+  const particles = state.quality === 'performance' ? 5 : 12;
+  for (let i = 0; i < particles; i++) {
     const m = addSphere(group, rand(0.04, 0.12), mats[i % 2], rand(-0.5, 0.5), rand(0, 0.3), rand(-0.5, 0.5), 5, { cast: false });
     m.userData.vel = new THREE.Vector3(rand(-0.6, 0.6), rand(0.4, 1.2), rand(-0.6, 0.6));
     m.userData.life = 0.6;
@@ -2529,12 +2530,14 @@ function updateLabels() {
 const STEAM_GEO = new THREE.SphereGeometry(0.07, 6, 5);
 STEAM_GEO.userData.shared = true;
 function spawnSteam(x, y, z) {
-  if (effects.length > 40) return;
+  const performance = state.quality === 'performance';
+  if (effects.length > (performance ? 12 : 40)) return;
   const g = new THREE.Group();
   g.position.set(x, y, z);
   world.add(g);
   const mat = new THREE.MeshBasicMaterial({ color: '#fff3dd', transparent: true, opacity: 0.26, depthWrite: false });
-  for (let i = 0; i < 3; i++) {
+  const puffs = performance ? 1 : 3;
+  for (let i = 0; i < puffs; i++) {
     const m = new THREE.Mesh(STEAM_GEO, mat);
     m.scale.setScalar(rand(0.6, 1.3));
     m.position.set(rand(-0.1, 0.1), rand(0, 0.15), rand(-0.1, 0.1));
@@ -3510,8 +3513,8 @@ function syncSettingsUI() {
   const desc = $('#qualityDesc');
   if (desc) {
     desc.textContent = state.quality === 'performance'
-      ? 'Prioriza a fluidez: menos resolução e sem sombras.'
-      : 'Visual mais bonito, com sombras suaves e maior nitidez.';
+      ? 'Máxima fluidez: resolução adaptativa, sem sombras, reflexos ou luzes extras.'
+      : 'Máxima qualidade: resolução até 2x, sombras nítidas, reflexos e iluminação completa.';
   }
 }
 function openSettings() {
@@ -4024,95 +4027,115 @@ let orbitTime = 0;
 let labelTimer = 0;
 let hudTimer = 0;
 
-// Adaptive resolution keeps the frame rate smooth on weaker GPUs without
-// touching the crisp UI. The renderer starts at the sharpest tier and steps
-// down only after sustained slow frames, then climbs back when there is room.
-const renderQuality = (() => {
-  const max = Math.min(window.devicePixelRatio || 1, 1.5);
-  const tiers = max >= 1.45 ? [1, 1.25, 1.5] : max >= 1.2 ? [0.9, 1, 1.2] : [0.85, 0.95, 1];
-  return {
-    ratios: tiers.map((v) => Math.min(v, max)).filter((v, i, a) => a.indexOf(v) === i),
-    level: 0,
-    emaDt: 1 / 60,
-    timer: 0,
-    cooldown: 7,
-    lowWindows: 0,
-    shadowTimer: 0
-  };
-})();
-renderQuality.level = renderQuality.ratios.length - 1;
+/* Two explicit render profiles.
+   - quality: pushes sharpness to the device limit (up to 2x DPR), keeps the
+     PMREM reflections, all point lights, sky, fog and soft 4K shadows.
+   - performance: strips reflections/lights/shadows/fog and runs an adaptive
+     resolution that can drop to half resolution to protect the frame rate.
+   Both profiles keep adapting resolution to what the GPU can actually hold. */
+const QUALITY_DPR_CAP = 2;
+const maxDeviceDpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR_CAP);
+const uniqueRatios = (values) => values
+  .map((v) => Math.min(v, maxDeviceDpr))
+  .filter((v, i, arr) => arr.indexOf(v) === i);
+const QUALITY_RATIOS = uniqueRatios([0.75, 0.9, 1, 1.15, 1.35, 1.6, 2]);
+const PERFORMANCE_RATIOS = [0.5, 0.62, 0.75, 0.88, 1];
+const renderQuality = {
+  mode: 'quality',
+  qualityRatios: QUALITY_RATIOS,
+  performanceRatios: PERFORMANCE_RATIOS,
+  ratios: QUALITY_RATIOS,
+  level: QUALITY_RATIOS.length - 1,
+  emaDt: 1 / 60,
+  timer: 0,
+  cooldown: 6,
+  lowWindows: 0,
+  shadowTimer: 0
+};
 function applyRenderScale() {
-  if (state.quality === 'performance') return;
   renderer.setPixelRatio(renderQuality.ratios[renderQuality.level]);
 }
-// Manual quality switch. "Qualidade" keeps the adaptive high-detail path;
-// "Desempenho" locks a lower pixel ratio and drops the shadow pass entirely.
+let appliedQuality = null;
 function applyQualityMode(mode, { persist = true } = {}) {
-  state.quality = mode === 'performance' ? 'performance' : 'quality';
-  const performance = state.quality === 'performance';
+  const next = mode === 'performance' ? 'performance' : 'quality';
+  state.quality = next;
+  const performance = next === 'performance';
   document.body.classList.toggle('perf-mode', performance);
-  renderer.shadowMap.needsUpdate = true;
-  if (performance) {
-    renderer.shadowMap.enabled = false;
-    sun.castShadow = false;
-    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
-  } else {
-    renderer.shadowMap.enabled = true;
-    sun.castShadow = true;
-    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    renderQuality.level = renderQuality.ratios.length - 1;
+  if (appliedQuality !== next) {
+    appliedQuality = next;
+    renderQuality.mode = next;
+    renderQuality.ratios = performance ? PERFORMANCE_RATIOS : QUALITY_RATIOS;
+    // Quality starts at the sharpest tier; performance starts low and climbs
+    // only while the frame rate stays near the monitor cap.
+    renderQuality.level = performance
+      ? Math.min(2, renderQuality.ratios.length - 1)
+      : renderQuality.ratios.length - 1;
+    renderQuality.emaDt = 1 / 60;
+    renderQuality.timer = 0;
+    renderQuality.cooldown = 6;
+    renderQuality.lowWindows = 0;
+    renderQuality.shadowTimer = 0;
     applyRenderScale();
+    applySceneQuality(next);
+    applyTextureQuality(next);
   }
   syncSettingsUI();
   if (persist) saveSettings();
 }
-// Shadows only need refreshing while actors move; 30 Hz is plenty and halves
-// the cost of the shadow pass.
+// Shadow maps only need refreshing while actors move. Quality mode refreshes
+// them at 45 Hz (smooth enough for a slow isometric camera); performance mode
+// skips the pass entirely.
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
+const QUALITY_SHADOW_STEP = 1 / 45;
 
 function frame(now) {
   const rawDt = Math.min(1, Math.max(0, (now - lastFrameTime) / 1000));
   const realDt = Math.min(0.05, rawDt);
   lastFrameTime = now;
   state.elapsed += realDt;
-  if (state.quality === 'quality') {
+  const qualityMode = state.quality === 'quality';
+  const shadowsMoving = qualityMode && (!state.started || (!state.paused && !state.summaryOpen));
+  if (shadowsMoving) {
     renderQuality.shadowTimer += rawDt;
-    if (renderQuality.shadowTimer >= 1 / 30) {
+    if (renderQuality.shadowTimer >= QUALITY_SHADOW_STEP) {
       renderQuality.shadowTimer = 0;
       renderer.shadowMap.needsUpdate = true;
     }
   }
   renderQuality.cooldown = Math.max(0, renderQuality.cooldown - rawDt);
-  if (state.quality === 'quality' && state.started && !document.hidden) {
+  if (state.started && !document.hidden) {
     // Clamp outliers (tab stalls, shader compiles) so one long frame does not
     // trigger a permanent resolution drop.
     const frameDt = Math.min(0.1, rawDt);
-    renderQuality.emaDt += (frameDt - renderQuality.emaDt) * 0.045;
+    renderQuality.emaDt += (frameDt - renderQuality.emaDt) * 0.05;
     renderQuality.timer += rawDt;
-    if (renderQuality.timer >= 2.2 && renderQuality.cooldown <= 0) {
+    const sampleWindow = qualityMode ? 2.2 : 1.6;
+    if (renderQuality.timer >= sampleWindow && renderQuality.cooldown <= 0) {
       renderQuality.timer = 0;
       const fps = 1 / Math.max(0.001, renderQuality.emaDt);
-      renderQuality.lowWindows = fps < 42 ? renderQuality.lowWindows + 1 : 0;
+      const floor = qualityMode ? 38 : 45;
+      const ceiling = qualityMode ? 52 : 57;
+      renderQuality.lowWindows = fps < floor ? renderQuality.lowWindows + 1 : 0;
       if (renderQuality.lowWindows >= 2 && renderQuality.level > 0) {
         renderQuality.level--;
         renderQuality.lowWindows = 0;
         applyRenderScale();
-        renderQuality.cooldown = 5;
-      } else if (fps > 56 && renderQuality.level < renderQuality.ratios.length - 1) {
+        renderQuality.cooldown = qualityMode ? 5 : 3.5;
+      } else if (fps > ceiling && renderQuality.level < renderQuality.ratios.length - 1) {
         renderQuality.level++;
         renderQuality.lowWindows = 0;
         applyRenderScale();
-        renderQuality.cooldown = 9;
+        renderQuality.cooldown = qualityMode ? 9 : 6;
       }
     }
   }
 
-  // Labels move in screen space; 30 Hz is indistinguishable from 60 Hz here
-  // and avoids a layout write for every actor on every frame.
+  // Labels move in screen space. Quality mode updates them at 30 Hz; the
+  // performance profile halves that to keep DOM work off the frame budget.
   labelTimer += realDt;
-  const tickLabels = labelTimer >= 0.033;
+  const labelStep = qualityMode ? 0.033 : 0.05;
+  const tickLabels = labelTimer >= labelStep;
   if (tickLabels) labelTimer = 0;
   hudTimer += realDt;
   const tickHud = hudTimer >= 0.1;
@@ -4164,7 +4187,7 @@ function initGame() {
     validateLayout, findPath, getBuildSlots, payroll, removeFurnitureObject,
     rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
     updateGame, endDay,
-    pickInteractive, getGroundPoint, interactables, placeCamera,
+    pickInteractive, getGroundPoint, interactables, placeCamera, applyQualityMode,
     get tables() { return state.furniture.filter((f) => f.type === 'table'); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
