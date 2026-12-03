@@ -218,6 +218,14 @@ body.playing #objective{opacity:1;transform:none}
 .manage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(208px,1fr));gap:10px}
 .manage-grid .card{flex:none;min-width:0;height:auto;min-height:158px}
 .manage-section-note{font-size:9.5px;line-height:1.5;color:var(--dim);margin:0 0 10px}
+.exp-grid .card{min-height:238px}
+.exp-reqs{list-style:none;margin:7px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.exp-reqs li{font-size:8.5px;line-height:1.35;color:var(--dim)}
+.exp-reqs li.ok{color:var(--sage)}
+.exp-reqs li.no{color:#e6a58d}
+.exp-unlocks{display:flex;flex-wrap:wrap;gap:3px;margin-top:7px}
+.exp-unlock{font-size:7.5px;font-weight:800;letter-spacing:.2px;color:var(--gold-2);
+  background:rgba(245,185,66,.1);border:1px solid rgba(245,185,66,.18);padding:2px 5px;border-radius:4px}
 .recipe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(246px,1fr));gap:8px}
 .recipe-card{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;text-align:left;
   border:1px solid rgba(255,247,234,.09);background:linear-gradient(160deg,rgba(255,247,234,.06),rgba(255,247,234,.025));
@@ -766,6 +774,7 @@ body.playing #objective{opacity:1;transform:none}
       <button class="manage-tab" data-mtab="upgrades" role="tab">⚡ Melhorias</button>
       <button class="manage-tab" data-mtab="team" role="tab">👥 Equipe</button>
       <button class="manage-tab" data-mtab="uniforms" role="tab">👕 Uniformes</button>
+      <button class="manage-tab" data-mtab="expand" role="tab">🌿 Expandir</button>
     </div>
     <div class="manage-body" id="manageBody"></div>
   </div>

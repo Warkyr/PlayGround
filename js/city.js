@@ -331,13 +331,12 @@ function buildOutdoors() {
   addMenuBoard(g, -4.2, 13.8, 0.24);
 
   addCityPlanter(g, -18.2, 3, 1);
-  addCityPlanter(g, 18.2, 3, 1);
   addCityPlanter(g, -18.2, -6, 1);
-  addCityPlanter(g, 18.2, -6, 1);
   addCityPlanter(g, -5.4, 19.1, 0.85);
   addCityPlanter(g, 5.4, 19.1, 0.85);
 
-  [[-16.6, 13.2], [16.6, 13.2], [-16.6, -13.6], [16.6, -13.6]].forEach(([x, z]) => addCityTree(g, x, z, 1.1));
+  // Keep the east plaza clear for the restaurant expansions.
+  [[-16.6, 13.2], [18.0, 18.9], [-16.6, -13.6], [16.6, -13.6]].forEach(([x, z]) => addCityTree(g, x, z, 1.1));
   for (let x = -48; x <= 48; x += 16) {
     if (Math.abs(x) < 6) continue;
     addCityTree(g, x, 30, 0.95);

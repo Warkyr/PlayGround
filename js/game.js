@@ -4,7 +4,7 @@ import {
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   ROOM, DOOR, PAY,
   DISHES, DISH_BY_ID, MACHINES, isStationType,
-  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES,
+  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS
 } from './config.js';
@@ -18,9 +18,10 @@ import {
   makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial
 } from './mesh.js';
 import {
-  addPlantMesh, buildCounter, buildKitchenDressing, buildFloor, buildWalls,
-  makeTableMesh, makeStationMesh, makeLampMesh, makePlateMesh, makeDish
+  buildCounter, buildKitchenDressing, buildFloor, buildWalls,
+  makeTableMesh, makeStationMesh, makeDecorMesh, makePlateMesh, makeDish
 } from './models.js';
+import { buildExpansionStage, disposeExpansionGroup } from './expansion.js';
 import { buildOutdoors } from './city.js';
 import { makeCharacter, setActiveUniform, applyUniformToModel } from './characters.js';
 
@@ -32,6 +33,7 @@ const state = {
   muted: false,
   quality: 'quality',
   restaurantName: DEFAULT_RESTAURANT_NAME,
+  expansion: 0,
   money: 420,
   infiniteMoney: false,
   uniforms: [],
@@ -76,8 +78,9 @@ function writeSave() {
   if (!state.started) return;
   try {
     const data = {
-      version: 4,
+      version: 5,
       restaurantName: state.restaurantName,
+      expansion: state.expansion,
       money: Math.round(state.money),
       infiniteMoney: state.infiniteMoney,
       uniforms: [...state.uniforms],
@@ -108,6 +111,7 @@ function applySave(data) {
     : [];
   state.uniform = state.uniforms.includes(data.uniform) ? data.uniform : 'default';
   state.reputation = clamp(Number(data.reputation) || 2.2, 0.5, 5);
+  state.expansion = clamp(Math.round(Number(data.expansion) || 0), 0, EXPANSIONS.length);
   state.day = Math.max(1, Math.round(data.day || 1));
   state.dayTime = clamp(Number(data.dayTime) || 0, 0, 0.75);
   state.upgrades = {
@@ -206,7 +210,9 @@ function applyRestaurantName(value, { source = null, persist = true } = {}) {
 /* ============================================================
    NAVIGATION GRID + A* PATHFINDING
    ============================================================ */
-const NAV = { cell: 0.5, minX: -11.75, maxX: 11.75, minZ: -9.75, maxZ: 11.75 };
+// The grid covers the base room plus the east wing so expansions can open
+// new walkable areas without reallocating the pathfinding buffers.
+const NAV = { cell: 0.5, minX: -11.75, maxX: 20.55, minZ: -9.75, maxZ: 17.75 };
 NAV.cols = Math.round((NAV.maxX - NAV.minX) / NAV.cell);
 NAV.rows = Math.round((NAV.maxZ - NAV.minZ) / NAV.cell);
 const NAV_N = NAV.cols * NAV.rows;
@@ -254,14 +260,56 @@ function markCircle(arr, x, z, r) {
     }
   }
 }
+function clearWalkRect(arr, x1, x2, z1, z2) {
+  for (let iz = 0; iz < NAV.rows; iz++) {
+    const cz = cellZ(iz);
+    if (cz < z1 || cz > z2) continue;
+    for (let ix = 0; ix < NAV.cols; ix++) {
+      const cx = cellX(ix);
+      if (cx >= x1 && cx <= x2) arr[iz * NAV.cols + ix] = 0;
+    }
+  }
+}
+// Walkable footprints of each expansion wing. x starts past 12.25 so the
+// base room (up to 11.75) and the wing never touch except at the doorway.
+const EXPANSION_ZONES = {
+  1: [{ x1: 12.25, x2: 20.05, z1: 0.55, z2: 9.45 }],
+  2: [{ x1: 12.25, x2: 20.05, z1: -6.75, z2: 0.55 }],
+  3: [{ x1: 12.25, x2: 20.05, z1: 9.6, z2: 17.3 }]
+};
+function paintWalkable(arr) {
+  arr.fill(1);
+  // Base room.
+  clearWalkRect(arr, NAV.minX, 11.75, NAV.minZ, 11.75);
+  if (state.expansion >= 1) {
+    // Doorway cut into the east half-wall.
+    clearWalkRect(arr, 11.4, 12.3, 1.2, 6.8);
+    for (let stage = 1; stage <= state.expansion; stage++) {
+      for (const zone of EXPANSION_ZONES[stage] || []) {
+        clearWalkRect(arr, zone.x1, zone.x2, zone.z1, zone.z2);
+      }
+    }
+    // Opening from the veranda into the terrace (stage 3).
+    if (state.expansion >= 3) clearWalkRect(arr, 14.3, 18.7, 9.0, 10.1);
+  }
+}
 function furnitureHalf(f) {
   if (f.type === 'table') return [1.06, 1.06];
   if (isStationType(f.type)) return [1.02, 0.92];
-  if (f.type === 'plant') return [0.52, 0.52];
-  return [0.44, 0.44];
+  switch (f.type) {
+    case 'bench': return [1.08, 0.35];
+    case 'fountain': return [0.9, 0.9];
+    case 'piano': return [1.05, 0.45];
+    case 'aquarium': return [0.95, 0.4];
+    case 'fireplace': return [1.0, 0.42];
+    case 'wineRack': return [0.85, 0.3];
+    case 'plant': return [0.52, 0.52];
+    default: return [0.44, 0.44];
+  }
 }
 function buildBlockedArrays(extra) {
-  navStaffTmp.fill(0); navCustTmp.fill(0);
+  paintWalkable(navStaffTmp);
+  paintWalkable(navCustTmp);
   for (const b of FIXED_BLOCKS) {
     markRect(navStaffTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
     markRect(navCustTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
@@ -272,9 +320,13 @@ function buildBlockedArrays(extra) {
     markRect(navStaffTmp, f.x, f.z, hx, hz);
     markRect(navCustTmp, f.x, f.z, hx, hz);
   }
+  // Customers never enter the base kitchen, but the garden room to the east
+  // is a dining area and stays open even though it shares the same z range.
   for (let iz = 0; iz < NAV.rows; iz++) {
     if (cellZ(iz) >= CUSTOMER_MIN_Z) continue;
-    for (let ix = 0; ix < NAV.cols; ix++) navCustTmp[iz * NAV.cols + ix] = 1;
+    for (let ix = 0; ix < NAV.cols; ix++) {
+      if (cellX(ix) < 11.75) navCustTmp[iz * NAV.cols + ix] = 1;
+    }
   }
   return { staff: navStaffTmp, cust: navCustTmp };
 }
@@ -289,7 +341,7 @@ function blockedCell(ix, iz, mode, arr) {
 }
 function blockedWorld(x, z, mode, arr = null) {
   const { ix, iz } = worldToCell(x, z);
-  if (mode === 'customer' && z < CUSTOMER_MIN_Z) return true;
+  if (mode === 'customer' && z < CUSTOMER_MIN_Z && x < 11.75) return true;
   return blockedCell(ix, iz, mode, arr || (mode === 'customer' ? navCust : navStaff));
 }
 function nearestWalkable(ix, iz, arr) {
@@ -495,9 +547,27 @@ const STOVE_SLOTS = [-8, -4, 0, 4, 8].map((x) => ({ x, z: -8 }));
 const DECOR_SLOTS = [];
 for (let x = -10; x <= 10; x += 2) for (const z of [-3, 1, 5, 9]) DECOR_SLOTS.push({ x, z });
 
+/* Expansion slots stay hidden until their wing is open. `exp` is the stage
+   required, so the build grid grows gradually with the restaurant. */
+const EXPANSION_TABLE_SLOTS = [
+  { exp: 1, x: 14, z: 3 }, { exp: 1, x: 18, z: 3 }, { exp: 1, x: 14, z: 7 }, { exp: 1, x: 18, z: 7 },
+  { exp: 2, x: 14, z: -1.8 }, { exp: 2, x: 18, z: -1.8 }, { exp: 2, x: 14, z: -5.2 },
+  { exp: 3, x: 13.8, z: 11.6 }, { exp: 3, x: 18.2, z: 11.6 }, { exp: 3, x: 13.8, z: 15.4 }
+];
+const EXPANSION_STATION_SLOTS = [
+  { exp: 2, x: 18, z: -5.6 },   // bar in the garden room
+  { exp: 3, x: 18.2, z: 15.4 }  // dessert island on the terrace
+];
+const EXPANSION_DECOR_SLOTS = [
+  { exp: 1, x: 16, z: 1.5 }, { exp: 1, x: 19.4, z: 8.8 }, { exp: 1, x: 12.75, z: 1.2 }, { exp: 1, x: 12.75, z: 8.6 },
+  { exp: 2, x: 16, z: -0.2 }, { exp: 2, x: 19.25, z: -0.25 }, { exp: 2, x: 12.5, z: -6.5 },
+  { exp: 3, x: 13.3, z: 13.5 }, { exp: 3, x: 16, z: 13.5 }, { exp: 3, x: 19.4, z: 13.5 }
+];
+
 const interactables = [];
 const furnitureGroup = new THREE.Group();
 world.add(furnitureGroup);
+const expansionGroups = [];
 const buildGroup = new THREE.Group();
 buildGroup.visible = false;
 world.add(buildGroup);
@@ -521,9 +591,11 @@ buildGrid.material.depthWrite = false;
 buildGroup.add(buildGrid);
 
 function getBuildSlots(type) {
-  if (type === 'table') return TABLE_SLOTS;
-  if (isStationType(type)) return STOVE_SLOTS;
-  return DECOR_SLOTS;
+  let slots;
+  if (type === 'table') slots = TABLE_SLOTS.concat(EXPANSION_TABLE_SLOTS);
+  else if (isStationType(type)) slots = STOVE_SLOTS.concat(EXPANSION_STATION_SLOTS);
+  else slots = DECOR_SLOTS.concat(EXPANSION_DECOR_SLOTS);
+  return slots.filter((s) => (s.exp || 0) <= state.expansion);
 }
 function isSlotOccupied(type, x, z) {
   const large = type === 'table' || isStationType(type);
@@ -533,7 +605,9 @@ function isSlotOccupied(type, x, z) {
       if (f.type === 'table' || isStationType(f.type)) { if (d < 2.8) return true; }
       else if (d < 1.5) return true;
     } else {
-      if (f.type === 'table' || isStationType(f.type)) { if (d < 2.35) return true; }
+      // Decorations may sit closer to tables; validateLayout still checks
+      // that every chair and station stays reachable.
+      if (f.type === 'table' || isStationType(f.type)) { if (d < 1.7) return true; }
       else if (d < 1.25) return true;
     }
   }
@@ -558,6 +632,9 @@ function validationKey(type, x, z) {
 function checkPlacement(type, x, z) {
   const item = BUILD_ITEMS[type];
   if (!item) return { ok: false, reason: 'Item inválido.' };
+  if ((item.expansion || 0) > state.expansion) {
+    return { ok: false, reason: 'Disponível na expansão ' + item.expansion + '.' };
+  }
   const slot = getBuildSlots(type).some((s) => Math.abs(s.x - x) < 0.01 && Math.abs(s.z - z) < 0.01);
   if (!slot) return { ok: false, reason: 'Posição fora da grade.' };
   if (isSlotOccupied(type, x, z)) return { ok: false, reason: 'Este espaço já está ocupado.' };
@@ -598,10 +675,8 @@ function makeFurnitureObject(def) {
     f.ready = null;
     f.readyMesh = null;
     f.mesh = mesh;
-  } else if (def.type === 'plant') {
-    mesh = addPlantMesh(new THREE.Group(), 0, 0, 1.0);
   } else {
-    mesh = makeLampMesh();
+    mesh = makeDecorMesh(def.type);
   }
   mesh.position.set(def.x, 0, def.z);
   if (def.type === 'table' || isStationType(def.type)) f.label = createWorldLabel('stove');
@@ -711,8 +786,7 @@ function makeGhost(type) {
   let model;
   if (type === 'table') model = makeTableMesh();
   else if (isStationType(type)) model = makeStationMesh(type);
-  else if (type === 'plant') { const holder = new THREE.Group(); model = addPlantMesh(holder, 0, 0, 1); }
-  else model = makeLampMesh();
+  else model = makeDecorMesh(type);
   ghostGroup = new THREE.Group();
   ghostGroup.add(model);
   ghostGroup.traverse((o) => {
@@ -779,7 +853,13 @@ function refreshBuildMarkers() {
 }
 
 function enterBuildMode(type) {
-  if (!BUILD_ITEMS[type]) return;
+  const item = BUILD_ITEMS[type];
+  if (!item) return;
+  if ((item.expansion || 0) > state.expansion) {
+    sfx.error();
+    toast('Disponível ao abrir a expansão ' + item.expansion + '.', 'bad', '🔒');
+    return;
+  }
   state.buildMode = true;
   state.buildType = type;
   buildGroup.visible = true;
@@ -1167,7 +1247,8 @@ function taskProgress(actor) {
    GAME ENTITY HELPERS
    ============================================================ */
 function ambience() {
-  return state.furniture.filter((f) => f.type === 'plant' || f.type === 'lamp').length;
+  // Every decorative piece adds charm; tables and machines are not decor.
+  return state.furniture.filter((f) => f.type !== 'table' && !isStationType(f.type)).length;
 }
 function screenPos(x, y, z) {
   const v = new THREE.Vector3(x, y, z).project(camera);
@@ -1447,7 +1528,7 @@ class Customer extends Actor {
     this.state = 'entering';
     this.decideTimer = 0;
     this.patience = 0;
-    this.maxPatience = 38 + state.reputation * 2.5;
+    this.maxPatience = (38 + state.reputation * 2.5) * patienceMultiplier();
     this.satisfaction = 0.5;
     this.eatTimer = 0;
     this.order = null;
@@ -1497,7 +1578,7 @@ class Customer extends Actor {
     runtime.orders.push(order);
     this.order = order;
     this.state = 'waiting';
-    this.maxPatience = 38 + state.reputation * 2.5;
+    this.maxPatience = (38 + state.reputation * 2.5) * patienceMultiplier();
     this.patience = this.maxPatience;
     this.takeOrderAssigned = null;
     sfx.tone(880, 0.06, 'triangle', 0.035);
@@ -1563,7 +1644,7 @@ class Customer extends Actor {
     this.paid = true;
     const base = priceFor(this.dishId);
     const critic = isEventActive('critic');
-    const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1);
+    const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1) * tipMultiplier();
     const total = Math.max(1, Math.round(base + tip));
     addMoney(total, this.root.position.x, this.root.position.z, '+$' + total);
     state.stats.served++;
@@ -1634,16 +1715,35 @@ class Staff extends Actor {
   }
   think() {
     if (state.closing && runtime.orders.length === 0 && !state.furniture.some((f) => f.type === 'table' && f.dirty)) return;
-    if (this.role === 'waiter') {
-      const delivery = this.findDeliveryJob();
-      if (delivery) { this.deliverTask(delivery.order, delivery.stove, delivery.customer); return; }
+    const baristaOnly = this.role === 'barista';
+    const barDish = (order) => ['bar', 'dessert'].includes(DISH_BY_ID[order.dishId]?.station);
+    const serveFloor = () => {
+      const delivery = this.findDeliveryJob(baristaOnly ? barDish : null);
+      if (delivery) { this.deliverTask(delivery.order, delivery.stove, delivery.customer); return true; }
       const dirty = this.findDirtyTable();
-      if (dirty) { this.cleanTask(dirty); return; }
+      if (dirty) { this.cleanTask(dirty); return true; }
+      const deciding = this.findDecidingCustomer();
+      if (deciding) { this.takeOrderTask(deciding); return true; }
+      return false;
+    };
+    // Waiters keep the original priority: serve first, then clean, then cook.
+    if (this.role === 'waiter') {
+      if (serveFloor()) return;
       const cookJob = this.findCookJob();
       if (cookJob) { this.cookTask(cookJob.order, cookJob.stove); return; }
-      const deciding = this.findDecidingCustomer();
-      if (deciding) { this.takeOrderTask(deciding); return; }
-    } else {
+    } else if (this.role === 'cook') {
+      // Cooks stay on the kitchen line; the bar and dessert stations belong
+      // to the barista (with waiters and the manager as backup).
+      const cookJob = this.findCookJob((order) => !barDish(order));
+      if (cookJob) { this.cookTask(cookJob.order, cookJob.stove); return; }
+    } else if (baristaOnly) {
+      // The barista owns the bar and dessert stations and helps the floor.
+      const cookJob = this.findCookJob(barDish);
+      if (cookJob) { this.cookTask(cookJob.order, cookJob.stove); return; }
+      if (serveFloor()) return;
+    } else if (this.role === 'manager') {
+      // The manager coordinates: unblock ready dishes, then the kitchen.
+      if (serveFloor()) return;
       const cookJob = this.findCookJob();
       if (cookJob) { this.cookTask(cookJob.order, cookJob.stove); return; }
     }
@@ -1652,9 +1752,9 @@ class Staff extends Actor {
       this.wander();
     }
   }
-  findCookJob() {
+  findCookJob(filter = null) {
     const waiting = runtime.orders
-      .filter((o) => o.status === 'waiting')
+      .filter((o) => o.status === 'waiting' && (!filter || filter(o)))
       .sort((a, b) => a.createdAt - b.createdAt);
     for (const order of waiting) {
       const stove = findIdleStation(order.dishId);
@@ -1665,11 +1765,11 @@ class Staff extends Actor {
   findDirtyTable() {
     return state.furniture.find((f) => f.type === 'table' && f.dirty && !f.cleanAssigned && !tableHasCustomers(f)) || null;
   }
-  findDeliveryJob() {
+  findDeliveryJob(filter = null) {
     for (const stove of state.furniture) {
       if (!isStationType(stove.type) || !stove.ready) continue;
       const order = orderById(stove.ready.orderId);
-      if (!order) continue;
+      if (!order || (filter && !filter(order))) continue;
       const customer = customerById(order.customerId);
       if (customer && customer.state === 'waiting') return { order, stove, customer };
     }
@@ -1679,9 +1779,15 @@ class Staff extends Actor {
     return runtime.customers.find((c) => c.state === 'deciding' && !c.takeOrderAssigned) || null;
   }
   wander() {
-    const points = this.role === 'cook'
-      ? [{ x: -3, z: -6.7 }, { x: 3, z: -6.7 }, { x: 0, z: -7.2 }, { x: -5.5, z: -6.8 }, { x: 5.5, z: -6.8 }]
-      : [{ x: 0, z: -3.2 }, { x: -4, z: 2 }, { x: 4, z: 2 }, { x: -2, z: 6 }, { x: 2, z: 6 }, { x: 5, z: -3 }];
+    let points;
+    if (this.role === 'cook') {
+      points = [{ x: -3, z: -6.7 }, { x: 3, z: -6.7 }, { x: 0, z: -7.2 }, { x: -5.5, z: -6.8 }, { x: 5.5, z: -6.8 }];
+    } else {
+      points = [{ x: 0, z: -3.2 }, { x: -4, z: 2 }, { x: 4, z: 2 }, { x: -2, z: 6 }, { x: 2, z: 6 }, { x: 5, z: -3 }];
+      if (state.expansion >= 1) points.push({ x: 14, z: 3 }, { x: 18, z: 3 }, { x: 16, z: 6 });
+      if (state.expansion >= 2) points.push({ x: 14, z: -2 }, { x: 18, z: -2 });
+      if (state.expansion >= 3) points.push({ x: 14, z: 12 }, { x: 18, z: 15 });
+    }
     const target = pick(points);
     startTask(this, [{ type: 'move', target, mode: 'staff', label: 'Ocioso', speed: this.baseSpeed * 0.72 }], {
       label: 'Ocioso'
@@ -1753,14 +1859,36 @@ class Staff extends Actor {
   }
 }
 
+function roleCount(role) {
+  return state.staff.filter((s) => s.role === role).length;
+}
+// Specialist bonuses from the expansion staff.
+function patienceMultiplier() {
+  return 1 + (roleCount('host') > 0 ? 0.25 : 0);
+}
+function tipMultiplier() {
+  return 1 + (roleCount('barista') > 0 ? 0.15 : 0);
+}
+function salaryMultiplier() {
+  return roleCount('manager') > 0 ? 0.9 : 1;
+}
 function payroll() {
-  return state.staff.reduce((sum, s) => sum + (STAFF_DEFS[s.role]?.salary || 0), 0);
+  const total = state.staff.reduce((sum, s) => sum + (STAFF_DEFS[s.role]?.salary || 0), 0);
+  return Math.round(total * salaryMultiplier());
 }
 function hireStaff(role) {
   const def = STAFF_DEFS[role];
   if (!def) return;
+  if ((def.expansion || 0) > state.expansion) {
+    toast(def.name + ' chega na expansão ' + def.expansion + '.', 'bad', '🔒');
+    return;
+  }
   const count = state.staff.filter((s) => s.role === role).length;
-  if (count >= 3) { toast('Limite de 3 ' + (role === 'waiter' ? 'garçons' : 'cozinheiros') + ' atingido.', 'bad', '👥'); return; }
+  const max = def.max || 3;
+  if (count >= max) {
+    toast('Limite de ' + max + ' ' + def.name.toLowerCase() + (max > 1 ? 's' : '') + ' atingido.', 'bad', '👥');
+    return;
+  }
   if (!hasFunds(def.cost)) { sfx.error(); toast('Dinheiro insuficiente para contratar.', 'bad', '💸'); return; }
   spendMoney(def.cost);
   state.stats.spent += def.cost;
@@ -2459,6 +2587,7 @@ function resetStateToNew() {
   state.uniforms = [];
   state.uniform = 'default';
   state.reputation = 2.2;
+  state.expansion = 0;
   state.day = 1;
   state.dayTime = 0;
   state.upgrades = { speed: 0, price: 0, marketing: 0 };
@@ -2505,6 +2634,8 @@ function startGame(continueSave) {
   $('#dayModal').classList.add('hidden');
   resetRuntime();
   clearFurniture();
+  state.expansion = 0;
+  refreshExpansionGeometry();
   if (save) {
     applySave(save);
     const defs = state.furniture.map((f) => ({ type: f.type, x: f.x, z: f.z }));
@@ -2519,6 +2650,9 @@ function startGame(continueSave) {
     resetStateToNew();
     buildInitialFurniture();
   }
+  refreshExpansionGeometry();
+  rebuildNav();
+  updateCameraForExpansion(true);
   reconcileMenu();
   validationCache.clear();
   setActiveUniform(state.uniform);
@@ -2604,6 +2738,24 @@ function getObjective() {
   if (state.day < 3) {
     return { title: 'Sobreviva ao terceiro dia', desc: 'Equilibre salários, melhorias e uma clientela feliz.', progress: clamp(state.day / 3, 0, 0.9) };
   }
+  const nextExpansion = EXPANSION_BY_ID[state.expansion + 1];
+  if (nextExpansion) {
+    const gate = canExpand(nextExpansion.id);
+    if (gate.ok) {
+      return {
+        title: 'Expanda para ' + nextExpansion.name,
+        desc: 'Tudo pronto! Abra Gerenciar → Expandir e inaugure a nova ala.',
+        progress: 0.9
+      };
+    }
+    const reqs = expansionRequirements(nextExpansion.id);
+    const done = reqs.filter((r) => r.ok).length;
+    return {
+      title: 'Prepare a expansão',
+      desc: 'Equipe base no máximo, melhorias e uniformes completos abrem ' + nextExpansion.name + '.',
+      progress: clamp(0.55 + 0.35 * (done / reqs.length), 0, 0.89)
+    };
+  }
   return { title: 'Torne-se 5 estrelas', desc: 'Reputação máxima, equipe afiada e um salão lotado.', progress: clamp(state.reputation / 5, 0, 0.99) };
 }
 function updateHUD(force = false) {
@@ -2667,7 +2819,8 @@ function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selecte
 const BUILD_CATS = [
   { id: 'machines', icon: '🍳', label: 'Máquinas', tip: 'Coloque máquinas na cozinha; cada uma prepara receitas específicas.' },
   { id: 'dining', icon: '🍽️', label: 'Salão', tip: 'Mesas recebem clientes e geram receita.' },
-  { id: 'decor', icon: '🪴', label: 'Decoração', tip: 'Decoração aumenta o charme e as gorjetas.' }
+  { id: 'decor', icon: '🪴', label: 'Decoração', tip: 'Decoração aumenta o charme e as gorjetas.' },
+  { id: 'special', icon: '✨', label: 'Especiais', tip: 'Peças exclusivas das expansões deixam o restaurante inesquecível.' }
 ];
 function renderBuildContent() {
   const counts = {};
@@ -2678,18 +2831,21 @@ function renderBuildContent() {
     const count = counts[item.id] || 0;
     const cost = buildCost(item.id);
     const poor = !hasFunds(cost);
+    const locked = (item.expansion || 0) > state.expansion;
+    const wing = locked ? EXPANSION_BY_ID[item.expansion] : null;
     const promo = isEventActive('supplier') && cost !== item.cost;
-    const sub = isStationType(item.id)
-      ? `${count} instalada${count === 1 ? '' : 's'}`
-      : `${count} no restaurante`;
+    const sub = locked
+      ? `Expansão ${item.expansion} · ${wing ? wing.name : ''}`
+      : (isStationType(item.id) ? `${count} instalada${count === 1 ? '' : 's'}` : `${count} no restaurante`);
     return cardHTML({
       icon: item.icon, name: item.name,
       sub,
-      desc: item.desc,
-      price: fmtMoney(cost),
-      button: poor ? 'Sem caixa' : (isStationType(item.id) ? 'Instalar' : 'Construir'),
-      tag: promo ? 'PROMO -25%' : item.tag, disabled: poor,
-      data: `data-build="${item.id}"`
+      desc: locked ? `Desbloqueado ao abrir a expansão ${item.expansion}.` : item.desc,
+      price: locked ? 'Bloqueado' : fmtMoney(cost),
+      button: locked ? 'Bloqueado' : (poor ? 'Sem caixa' : (isStationType(item.id) ? 'Instalar' : 'Construir')),
+      tag: locked ? 'EXPANSÃO ' + item.expansion : (promo ? 'PROMO -25%' : item.tag),
+      disabled: locked || poor,
+      data: locked ? `data-build-locked="${item.id}"` : `data-build="${item.id}"`
     });
   }).join('');
   return `<p class="manage-section-note">${cat.tip} Escolha um item e clique em um espaço verde do restaurante. Depois de instalar, ative as receitas em <b>Cardápio</b>.</p>
@@ -2784,14 +2940,17 @@ function renderUpgradesContent() {
 function renderTeamContent() {
   const hireCards = Object.values(STAFF_DEFS).map((def) => {
     const count = state.staff.filter((s) => s.role === def.id).length;
+    const max = def.max || 3;
+    const locked = (def.expansion || 0) > state.expansion;
+    const wing = locked ? EXPANSION_BY_ID[def.expansion] : null;
     const poor = !hasFunds(def.cost);
     return cardHTML({
       icon: def.icon, name: 'Contratar ' + def.name,
-      sub: `${count}/3 contratados · $${def.salary}/dia`,
-      desc: def.desc,
-      price: fmtMoney(def.cost),
-      button: count >= 3 ? 'Limite' : (poor ? 'Sem caixa' : 'Contratar'),
-      disabled: count >= 3 || poor,
+      sub: locked ? `Expansão ${def.expansion} · ${wing ? wing.name : ''}` : `${count}/${max} contratados · $${def.salary}/dia`,
+      desc: locked ? `Disponível ao abrir a expansão ${def.expansion}.` : def.desc,
+      price: locked ? 'Bloqueado' : fmtMoney(def.cost),
+      button: locked ? 'Bloqueado' : (count >= max ? 'Limite' : (poor ? 'Sem caixa' : 'Contratar')),
+      disabled: locked || count >= max || poor,
       data: `data-hire="${def.id}"`
     });
   }).join('');
@@ -2811,6 +2970,106 @@ function renderTeamContent() {
   return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
     <div class="manage-grid">${hireCards}</div>
     <div class="manage-team-list">${staffList}</div>`;
+}
+
+/* ---------------- EXPANSIONS ---------------- */
+function baseTeamMaxed() {
+  return roleCount('waiter') >= (STAFF_DEFS.waiter.max || 3)
+    && roleCount('cook') >= (STAFF_DEFS.cook.max || 3);
+}
+function allUpgradesMaxed() {
+  return Object.values(UPGRADES).every((u) => (state.upgrades[u.id] || 0) >= u.max);
+}
+function allUniformsOwned() {
+  return UNIFORMS.every((u) => state.uniforms.includes(u.id));
+}
+function expansionRequirements(stage) {
+  return [
+    { ok: state.expansion >= stage - 1, label: stage > 1 ? 'Expansão anterior concluída' : 'Restaurante base em funcionamento' },
+    { ok: baseTeamMaxed(), label: `${STAFF_DEFS.waiter.max} garçons e ${STAFF_DEFS.cook.max} cozinheiros contratados` },
+    { ok: allUpgradesMaxed(), label: 'Todas as melhorias no nível máximo' },
+    { ok: allUniformsOwned(), label: 'Todos os uniformes comprados' }
+  ];
+}
+function canExpand(stage) {
+  const exp = EXPANSION_BY_ID[stage];
+  if (!exp) return { ok: false, reason: 'Expansão inválida.' };
+  if (state.expansion >= stage) return { ok: false, reason: 'Expansão já concluída.' };
+  if (state.expansion !== stage - 1) return { ok: false, reason: 'Conclua a expansão anterior primeiro.' };
+  const reqs = expansionRequirements(stage);
+  if (reqs.some((r) => !r.ok)) return { ok: false, reason: 'Requisitos pendentes.', reqs };
+  if (!hasFunds(exp.cost)) return { ok: false, reason: 'Dinheiro insuficiente.', reqs };
+  return { ok: true, reason: '', reqs };
+}
+function renderExpansionContent() {
+  const cards = EXPANSIONS.map((exp) => {
+    const built = state.expansion >= exp.id;
+    const next = state.expansion + 1 === exp.id;
+    const gate = canExpand(exp.id);
+    const reqs = expansionRequirements(exp.id);
+    const reqHtml = reqs.map((r) => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '•'} ${r.label}</li>`).join('');
+    const unlockHtml = exp.unlocks.map((u) => `<span class="exp-unlock">${u}</span>`).join('');
+    const button = built ? 'Concluída' : !next ? 'Bloqueada'
+      : gate.ok ? 'Expandir'
+        : (!hasFunds(exp.cost) && reqs.every((r) => r.ok)) ? 'Sem caixa' : 'Requisitos';
+    return cardHTML({
+      icon: exp.icon, name: exp.name,
+      sub: built ? 'Expansão concluída'
+        : next ? `Etapa ${exp.id} de ${EXPANSIONS.length}`
+          : `Depois de ${EXPANSION_BY_ID[exp.id - 1].name}`,
+      desc: exp.desc,
+      price: built ? 'Concluída' : fmtMoney(exp.cost),
+      button,
+      disabled: built || !next || !gate.ok,
+      extra: `<ul class="exp-reqs">${reqHtml}</ul><div class="exp-unlocks">${unlockHtml}</div>`,
+      data: next ? `data-expand="${exp.id}"` : ''
+    });
+  }).join('');
+  return `<p class="manage-section-note">Expanda quando a equipe base estiver no máximo, todas as melhorias concluídas e todos os uniformes comprados. Cada etapa abre espaço físico, um funcionário especialista e itens exclusivos.</p>
+    <div class="manage-grid exp-grid">${cards}</div>`;
+}
+function refreshExpansionGeometry() {
+  for (const g of expansionGroups) {
+    world.remove(g);
+    disposeExpansionGroup(g);
+  }
+  expansionGroups.length = 0;
+  for (let stage = 1; stage <= state.expansion; stage++) {
+    // Stage 1's south railing only opens once the terrace exists.
+    const g = buildExpansionStage(stage, world, { verandaGap: state.expansion >= 3 });
+    if (g) expansionGroups.push(g);
+  }
+}
+function updateCameraForExpansion(instant = false) {
+  // Slide the isometric focus east as the restaurant grows.
+  CAM_VIEW.x = state.expansion ? 2.2 + (state.expansion - 1) * 0.7 : 0;
+  CAM_VIEW.dist = 45 + state.expansion * 6;
+  resetCameraView(instant);
+}
+function buyExpansion(stage) {
+  const exp = EXPANSION_BY_ID[stage];
+  const gate = canExpand(stage);
+  if (!exp) return;
+  if (!gate.ok) {
+    sfx.error();
+    toast(gate.reason, 'bad', '🔒');
+    return;
+  }
+  spendMoney(exp.cost);
+  state.stats.spent += exp.cost;
+  state.dayStats.spent += exp.cost;
+  state.expansion = stage;
+  refreshExpansionGeometry();
+  rebuildNav();
+  validationCache.clear();
+  if (state.buildMode) refreshBuildMarkers();
+  updateCameraForExpansion(false);
+  sfx.hire();
+  sfx.build();
+  toast(exp.name + ' inaugurada! ' + exp.unlocks.join(' · '), 'good', exp.icon);
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
 }
 
 /* ---------------- UNIFORMS / TEST TOOLS ---------------- */
@@ -2910,6 +3169,7 @@ function renderManageBody() {
   else if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
   else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
   else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformsContent();
+  else if (state.manageTab === 'expand') body.innerHTML = renderExpansionContent();
   else body.innerHTML = renderTeamContent();
 }
 function switchManageTab(tab) {
@@ -3440,6 +3700,13 @@ function setupUI() {
   $('#manageBody').addEventListener('click', (e) => {
     const cat = e.target.closest('[data-cat]');
     if (cat) { switchBuildCat(cat.dataset.cat); return; }
+    const lockedBuild = e.target.closest('[data-build-locked]');
+    if (lockedBuild) {
+      const item = BUILD_ITEMS[lockedBuild.dataset.buildLocked];
+      sfx.error();
+      toast('Disponível ao abrir a expansão ' + (item ? item.expansion : '?') + '.', 'bad', '🔒');
+      return;
+    }
     const build = e.target.closest('[data-build]');
     if (build) { closeManage(); enterBuildMode(build.dataset.build); return; }
     const recipe = e.target.closest('[data-recipe]');
@@ -3452,6 +3719,8 @@ function setupUI() {
     if (uniform) { selectUniform(uniform.dataset.uniform); return; }
     const testMoney = e.target.closest('[data-test-money]');
     if (testMoney) { toggleInfiniteMoney(); return; }
+    const expand = e.target.closest('[data-expand]');
+    if (expand) { buyExpansion(Number(expand.dataset.expand)); return; }
     const fire = e.target.closest('[data-fire]');
     if (fire) {
       const staff = runtime.staff.find((s) => s.id === fire.dataset.fire);
@@ -3616,6 +3885,8 @@ function initGame() {
   window.__game = {
     state, runtime, camRig, camera, renderer, scene, THREE, renderQuality,
     startGame, nextDay, setSpeed, trySpawnCustomer, addFurniture, hireStaff, fireStaff,
+    buyExpansion, canExpand, expansionRequirements, refreshExpansionGeometry,
+    validateLayout, findPath, getBuildSlots, payroll, removeFurnitureObject,
     rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
     updateGame, endDay,
     pickInteractive, getGroundPoint, interactables, placeCamera,
