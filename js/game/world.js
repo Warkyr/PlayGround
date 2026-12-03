@@ -11,6 +11,7 @@ import {
   state, STEP_TIME, DIRV, HUD_MAP_NAMES, hudMinimap, hudMinimapName,
   isBusy, inRect, npcPresent, chestPresent, playerPixel,
 } from './core.js';
+import { hasScript } from '../story.js';
 import { runStory, gotoMap, runBattle, endSession } from './session.js';
 
 // The HUD minimap is redrawn on map changes and on the slow HUD tick. It uses
