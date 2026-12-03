@@ -50,12 +50,23 @@ export const Input = {
   exploreAction: null,
   enabled: true,
   repeatAt: 0,
+  lockUntil: 0,
+
+  // Swallow input for a short warm-up window (used when a session starts) so a
+  // key pressed before the intro animation is visible cannot skip a beat.
+  lock(ms = 0) {
+    this.lockUntil = performance.now() + Math.max(0, ms);
+    this.held.clear();
+    this.touchHeld.clear();
+  },
+  isLocked() { return performance.now() < this.lockUntil; },
 
   init() {
     window.addEventListener('keydown', (e) => {
       const action = KEYMAP[e.code];
       if (!action) return;
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+      if (this.isLocked()) return;
       if (e.repeat) {
         const dir = ['up','down','left','right'].includes(action);
         if (!dir) return;
@@ -74,7 +85,7 @@ export const Input = {
   },
 
   dispatch(action, e) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.isLocked()) return;
     for (let i = this.handlers.length - 1; i >= 0; i--) {
       const h = this.handlers[i];
       if (h(action, e)) return;
@@ -96,6 +107,7 @@ export const Input = {
   },
 
   touchDown(dir) {
+    if (this.isLocked()) return;
     this.touchHeld.add(dir);
     this.dispatch(dir);
   },

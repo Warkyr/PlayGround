@@ -197,6 +197,9 @@ export function endSession(reason) {
 }
 
 export async function startSession() {
+  // Give the opening map/HUD and first story beat a moment to appear before
+  // accepting input, so a held key cannot skip the intro by accident.
+  Input.lock(1000);
   ui.updateHUD(state.game);
   const map = state.currentMap;
   const key = `enter:${map.id}`;
