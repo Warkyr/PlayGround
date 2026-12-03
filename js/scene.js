@@ -84,9 +84,11 @@ const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerH
 const CAM_VIEW = { yaw: 0.45, pitch: 0.54, dist: 45, x: 0, y: 0.4, z: 3.6 };
 function cameraFitDist() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const boost = Math.max(0, CAM_VIEW.dist - 45);
   if (aspect >= 1.5) return CAM_VIEW.dist;
-  if (aspect >= 1.1) return 52;
-  return 68;
+  if (aspect >= 1.1) return 52 + boost * 1.35;
+  // Portrait screens need extra pull-back so the east wing is not cropped.
+  return 68 + boost * 2.3;
 }
 const camRig = {
   target: new THREE.Vector3(CAM_VIEW.x, CAM_VIEW.y, CAM_VIEW.z),
@@ -98,7 +100,7 @@ const camRig = {
   dist: CAM_VIEW.dist,
   goalDist: CAM_VIEW.dist,
   minDist: 13,
-  maxDist: 96,
+  maxDist: 140,
   orbit: 0
 };
 function placeCamera() {

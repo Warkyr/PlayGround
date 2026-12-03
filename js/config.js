@@ -38,7 +38,9 @@ const DISHES = [
   { id: 'pizza', name: 'Pizza margherita', icon: '🍕', price: 21, time: 6.2, station: 'oven' },
   { id: 'salad', name: 'Salada fresca', icon: '🥗', price: 15, time: 4.2, station: 'prep' },
   { id: 'cake', name: 'Bolo de cenoura', icon: '🍰', price: 13, time: 3.6, station: 'oven' },
-  { id: 'coffee', name: 'Café coado', icon: '☕', price: 9, time: 2.8, station: 'coffee' }
+  { id: 'coffee', name: 'Café coado', icon: '☕', price: 9, time: 2.8, station: 'coffee' },
+  { id: 'drink', name: 'Limonada da casa', icon: '🍹', price: 12, time: 3.0, station: 'bar' },
+  { id: 'sundae', name: 'Sundae de caramelo', icon: '🍨', price: 16, time: 3.6, station: 'dessert' }
 ];
 const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
 
@@ -60,6 +62,16 @@ const MACHINES = {
   coffee: {
     id: 'coffee', name: 'Cafeteira', icon: '☕', cost: 220, cat: 'machines', zone: 'kitchen',
     desc: 'Café passado na hora para fechar a refeição.', tag: 'Café', rep: 0.4
+  },
+  bar: {
+    id: 'bar', name: 'Bar de drinks', icon: '🍹', cost: 680, cat: 'machines', zone: 'expansion',
+    desc: 'Balcão com frutas e gelo para limonadas e drinks da casa.', tag: 'Limonada', rep: 0.7,
+    expansion: 2
+  },
+  dessert: {
+    id: 'dessert', name: 'Ilha de sobremesas', icon: '🍨', cost: 820, cat: 'machines', zone: 'expansion',
+    desc: 'Vitrine refrigerada para montar sundaes e sobremesas.', tag: 'Sundae', rep: 0.8,
+    expansion: 3
   }
 };
 const STATION_TYPES = Object.keys(MACHINES);
@@ -79,9 +91,39 @@ const BUILD_ITEMS = {
   lamp: {
     id: 'lamp', name: 'Luminária de pé', icon: '💡', cost: 90, cat: 'decor',
     desc: 'Luz quente e acolhedora para o salão.', tag: '+charme', rep: 1.1, zone: 'decor'
+  },
+  bench: {
+    id: 'bench', name: 'Banco de espera', icon: '🪑', cost: 160, cat: 'special',
+    desc: 'Um banco acolchoado para receber quem espera por mesa.', tag: '+charme', rep: 0.9,
+    zone: 'decor', expansion: 1
+  },
+  fountain: {
+    id: 'fountain', name: 'Fonte de jardim', icon: '⛲', cost: 320, cat: 'special',
+    desc: 'Água corrente e pedra clara trazem calma para a varanda.', tag: '+charme', rep: 1.6,
+    zone: 'decor', expansion: 1
+  },
+  piano: {
+    id: 'piano', name: 'Piano de salão', icon: '🎹', cost: 780, cat: 'special',
+    desc: 'Música ao vivo discreta para noites mais sofisticadas.', tag: '+charme', rep: 2.0,
+    zone: 'decor', expansion: 2
+  },
+  aquarium: {
+    id: 'aquarium', name: 'Aquário iluminado', icon: '🐠', cost: 560, cat: 'special',
+    desc: 'Luz azul e peixinhos deixam o salão jardim inesquecível.', tag: '+charme', rep: 1.8,
+    zone: 'decor', expansion: 2
+  },
+  fireplace: {
+    id: 'fireplace', name: 'Lareira aconchegante', icon: '🔥', cost: 900, cat: 'special',
+    desc: 'Fogo baixo e pedra quente para as noites no terraço.', tag: '+charme', rep: 2.2,
+    zone: 'decor', expansion: 3
+  },
+  wineRack: {
+    id: 'wineRack', name: 'Adega de vinhos', icon: '🍷', cost: 640, cat: 'special',
+    desc: 'Garrafas selecionadas para acompanhar o menu premium.', tag: '+charme', rep: 1.7,
+    zone: 'decor', expansion: 3
   }
 };
-const DEFAULT_MENU = { burger: true, pizza: true, salad: false, cake: false, coffee: false };
+const DEFAULT_MENU = { burger: true, pizza: true, salad: false, cake: false, coffee: false, drink: false, sundae: false };
 
 const UPGRADES = {
   speed: {
@@ -100,17 +142,57 @@ const UPGRADES = {
 
 const STAFF_DEFS = {
   waiter: {
-    id: 'waiter', name: 'Garçom', icon: '🤵', cost: 170, salary: 35,
+    id: 'waiter', name: 'Garçom', icon: '🤵', cost: 170, salary: 35, max: 3,
     desc: 'Serve pratos prontos, limpa mesas e ajuda a tirar pedidos.', speed: 2.45
   },
   cook: {
-    id: 'cook', name: 'Cozinheiro', icon: '👨‍🍳', cost: 240, salary: 55,
+    id: 'cook', name: 'Cozinheiro', icon: '👨‍🍳', cost: 240, salary: 55, max: 3,
     desc: 'Prepara pedidos 18% mais rápido e mantém a cozinha fluindo.', speed: 2.3
+  },
+  host: {
+    id: 'host', name: 'Recepcionista', icon: '💁', cost: 320, salary: 45, max: 1,
+    desc: 'Recebe os clientes e aumenta a paciência da fila em 25%.', speed: 2.55,
+    expansion: 1, bonus: 'patience'
+  },
+  barista: {
+    id: 'barista', name: 'Barista', icon: '🧑‍🍳', cost: 380, salary: 55, max: 1,
+    desc: 'Cuida do bar e aumenta as gorjetas em 15%.', speed: 2.5,
+    expansion: 2, bonus: 'tips'
+  },
+  manager: {
+    id: 'manager', name: 'Gerente', icon: '📋', cost: 520, salary: 70, max: 1,
+    desc: 'Organiza a equipe e reduz a folha de salários em 10%.', speed: 2.6,
+    expansion: 3, bonus: 'salary'
   }
 };
 
 const STAFF_NAMES = ['Ana', 'Bia', 'Caio', 'Duda', 'Enzo', 'Flora', 'Gabi', 'Hugo', 'Iara', 'João',
   'Kika', 'Léo', 'Malu', 'Nina', 'Otto', 'Pipa', 'Rui', 'Sol', 'Téo', 'Vivi'];
+
+/* Three gradual expansions. The first one only opens after the base team is
+   maxed, every upgrade is complete and all uniforms are owned. Each new level
+   adds physical space, build slots, a specialist role and exclusive items. */
+const EXPANSIONS = [
+  {
+    id: 1, name: 'Varanda Gourmet', icon: '🌿', cost: 6500,
+    desc: 'Uma varanda de madeira com pergolado, luzes e mesas ao ar livre.',
+    unlocks: ['4 espaços de mesa', 'Recepcionista', 'Banco de espera', 'Fonte de jardim'],
+    staffRole: 'host', tables: 4, decor: 4
+  },
+  {
+    id: 2, name: 'Salão Jardim', icon: '🪴', cost: 10000,
+    desc: 'Uma estufa envidraçada ao lado da cozinha, com bar de drinks.',
+    unlocks: ['3 espaços de mesa', 'Barista', 'Bar de drinks', 'Piano', 'Aquário'],
+    staffRole: 'barista', tables: 3, decor: 3
+  },
+  {
+    id: 3, name: 'Terraço Panorâmico', icon: '🌇', cost: 15000,
+    desc: 'Um jardim alto com lareira e vista para a praça fecha a expansão.',
+    unlocks: ['3 espaços de mesa', 'Gerente', 'Ilha de sobremesas', 'Lareira', 'Adega'],
+    staffRole: 'manager', tables: 3, decor: 3
+  }
+];
+const EXPANSION_BY_ID = Object.fromEntries(EXPANSIONS.map((e) => [e.id, e]));
 
 const TABLE_SEATS = [
   { side: 'n', x: 0, z: -1.55, rot: 0, plate: [0, -0.5] },
@@ -160,7 +242,7 @@ export {
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   ROOM, DOOR, PAY, KITCHEN,
   DISHES, DISH_BY_ID, MACHINES, STATION_TYPES, isStationType, stationName,
-  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES,
+  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS
 };
