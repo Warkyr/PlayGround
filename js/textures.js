@@ -5,6 +5,7 @@ import { rand } from './config.js';
 /* ============================================================
    PROCEDURAL TEXTURES
    ============================================================ */
+const textureList = [];
 function canvasTexture(w, h, draw, repeatX = 1, repeatY = 1) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -15,6 +16,7 @@ function canvasTexture(w, h, draw, repeatX = 1, repeatY = 1) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  textureList.push(tex);
   return tex;
 }
 function noiseOnCanvas(ctx, w, h, amount, alpha = 0.04) {
@@ -49,6 +51,7 @@ signCanvas.height = SIGN_H;
 const signTex = new THREE.CanvasTexture(signCanvas);
 signTex.colorSpace = THREE.SRGBColorSpace;
 signTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+textureList.push(signTex);
 function drawSign(name) {
   const w = SIGN_W;
   const h = SIGN_H;
@@ -214,7 +217,19 @@ const artTexB = canvasTexture(320, 256, (ctx, w, h) => {
 });
 
 
+/* Anisotropic filtering is one of the cheapest quality knobs to turn: quality
+   mode uses the GPU maximum, performance mode keeps just enough to avoid
+   shimmering on the floor. */
+function applyTextureQuality(mode) {
+  const max = renderer.capabilities.getMaxAnisotropy();
+  const anisotropy = mode === 'performance' ? Math.min(2, max) : Math.min(16, max);
+  for (const tex of textureList) {
+    tex.anisotropy = anisotropy;
+    tex.needsUpdate = true;
+  }
+}
+
 export {
   canvasTexture, noiseOnCanvas, floorTex, kitchenTex, woodTex, darkWoodTex, marbleTex,
-  menuBoardTex, artTexA, artTexB, signTex, drawSign, chalkTex
+  menuBoardTex, artTexA, artTexB, signTex, drawSign, chalkTex, applyTextureQuality
 };

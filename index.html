@@ -46,6 +46,29 @@ button:disabled{cursor:not-allowed}
 #flash.on{opacity:.24;transition:none}
 .hidden{display:none!important}
 
+/* ============ PERFORMANCE PROFILE ============ */
+/* While the WebGL profile already drops shadows/reflections, the browser still
+   pays for compositor effects on top of the animated canvas. Removing the
+   full-screen CSS filter, the vignette and backdrop blurs gives that budget
+   back to the renderer without changing the layout. */
+body.perf-mode #scene canvas{filter:none}
+body.perf-mode #vignette{display:none}
+body.perf-mode #topbar,
+body.perf-mode #objective,
+body.perf-mode #eventCard,
+body.perf-mode .toast,
+body.perf-mode .modal,
+body.perf-mode .ghost-btn,
+body.perf-mode .nf-box,
+body.perf-mode .start-controls,
+body.perf-mode .settings-name,
+body.perf-mode .tool-pill,
+body.perf-mode .start-features span,
+body.perf-mode .icon-btn{backdrop-filter:none!important}
+body.perf-mode .wlabel{filter:none}
+body.perf-mode .play-btn,
+body.perf-mode .play-shine{animation:none!important}
+
 /* ============ TOP BAR ============ */
 #topbar{position:fixed;z-index:20;top:12px;left:14px;right:14px;height:58px;
   display:flex;align-items:center;gap:12px;padding:0 10px 0 14px;
@@ -791,16 +814,16 @@ body.playing #objective{opacity:1;transform:none}
     </div>
     <div class="setting-row">
       <span class="setting-ico" aria-hidden="true">✨</span>
-      <div class="setting-main"><b>Qualidade visual</b><span id="qualityDesc">Visual mais bonito, com sombras suaves e maior nitidez.</span></div>
+      <div class="setting-main"><b>Qualidade visual</b><span id="qualityDesc">Máxima qualidade: resolução até 2x, sombras nítidas, reflexos e iluminação completa.</span></div>
     </div>
     <div class="quality-modes" id="qualityModes" role="radiogroup" aria-label="Qualidade visual">
       <button class="quality-option active" data-quality="quality" role="radio" aria-checked="true">
         <span class="qo-ico" aria-hidden="true">✨</span>
-        <span class="qo-main"><b>Qualidade</b><span>Sombras e resolução máxima.</span></span>
+        <span class="qo-main"><b>Qualidade</b><span>Sombras nítidas, reflexos e resolução máxima.</span></span>
       </button>
       <button class="quality-option" data-quality="performance" role="radio" aria-checked="false">
         <span class="qo-ico" aria-hidden="true">⚡</span>
-        <span class="qo-main"><b>Desempenho</b><span>Mais fluidez em aparelhos modestos.</span></span>
+        <span class="qo-main"><b>Desempenho</b><span>Resolução adaptativa e efeitos reduzidos.</span></span>
       </button>
     </div>
     <p class="settings-note">A troca de qualidade vale na hora e não reinicia o jogo.</p>
