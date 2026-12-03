@@ -40,7 +40,19 @@ const floorTex = canvasTexture(512, 512, (ctx, w, h) => {
   noiseOnCanvas(ctx, w, h, 1400, 0.06);
 }, 5, 4.6);
 
-const signTex = canvasTexture(1024, 288, (ctx, w, h) => {
+// The facade sign is redrawn whenever the player renames the restaurant.
+const SIGN_W = 1024;
+const SIGN_H = 288;
+const signCanvas = document.createElement('canvas');
+signCanvas.width = SIGN_W;
+signCanvas.height = SIGN_H;
+const signTex = new THREE.CanvasTexture(signCanvas);
+signTex.colorSpace = THREE.SRGBColorSpace;
+signTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+function drawSign(name) {
+  const w = SIGN_W;
+  const h = SIGN_H;
+  const ctx = signCanvas.getContext('2d');
   const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, '#2c1d14');
   grad.addColorStop(1, '#140d08');
@@ -57,8 +69,15 @@ const signTex = canvasTexture(1024, 288, (ctx, w, h) => {
   ctx.shadowColor = 'rgba(255,190,90,.85)';
   ctx.shadowBlur = 30;
   ctx.fillStyle = '#ffe8b8';
-  ctx.font = 'italic 700 118px Georgia, "Times New Roman", serif';
-  ctx.fillText('Sabor & Cia', w / 2, h * 0.43);
+  const label = String(name || 'Mini Restaurante').trim() || 'Mini Restaurante';
+  const maxWidth = w * 0.82;
+  let size = 118;
+  do {
+    ctx.font = `italic 700 ${size}px Georgia, "Times New Roman", serif`;
+    if (ctx.measureText(label).width <= maxWidth || size <= 34) break;
+    size -= 4;
+  } while (true);
+  ctx.fillText(label, w / 2, h * 0.43);
   ctx.shadowBlur = 14;
   ctx.fillStyle = '#e7bf7a';
   ctx.font = '600 34px "Trebuchet MS", system-ui, sans-serif';
@@ -74,7 +93,9 @@ const signTex = canvasTexture(1024, 288, (ctx, w, h) => {
     ctx.lineTo(x + 42, h * 0.8);
     ctx.stroke();
   }
-}, 1, 1);
+  signTex.needsUpdate = true;
+}
+drawSign('Mini Restaurante');
 
 const chalkTex = canvasTexture(320, 420, (ctx, w, h) => {
   ctx.fillStyle = '#25322c';
@@ -195,5 +216,5 @@ const artTexB = canvasTexture(320, 256, (ctx, w, h) => {
 
 export {
   canvasTexture, noiseOnCanvas, floorTex, kitchenTex, woodTex, darkWoodTex, marbleTex,
-  menuBoardTex, artTexA, artTexB, signTex, chalkTex
+  menuBoardTex, artTexA, artTexB, signTex, drawSign, chalkTex
 };

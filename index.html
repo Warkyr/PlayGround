@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#17120d" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23d8a33f'/%3E%3Ccircle cx='32' cy='30' r='15' fill='%23fff4dc'/%3E%3Crect x='18' y='40' width='28' height='9' rx='4' fill='%23fff4dc'/%3E%3C/svg%3E" />
-<title>Sabor &amp; Cia — Restaurant Tycoon 3D</title>
+<title>Mini Restaurante 3D — Simulador de restaurante</title>
 <style>
 /* ============ BASE ============ */
 :root{
@@ -61,7 +61,8 @@ body.playing #topbar{opacity:1;transform:none}
   background:linear-gradient(145deg,#ffcf6a,#e8873f);color:#3a210b;font-size:18px;
   box-shadow:0 5px 14px rgba(232,135,63,.28),inset 0 1px 0 rgba(255,255,255,.5)}
 .brand-text{display:flex;flex-direction:column;line-height:1.05;min-width:0}
-.brand-title{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:17px;letter-spacing:.2px;white-space:nowrap}
+.brand-title{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:17px;letter-spacing:.2px;white-space:nowrap;
+  max-width:190px;overflow:hidden;text-overflow:ellipsis}
 .brand-sub{font-size:8px;letter-spacing:2.2px;text-transform:uppercase;color:var(--dim);white-space:nowrap}
 .hud-stats{display:flex;align-items:center;height:40px;padding:2px;border-radius:13px;
   background:rgba(255,247,234,.035);border:1px solid rgba(255,247,234,.06);white-space:nowrap}
@@ -339,6 +340,33 @@ body.playing #objective{opacity:1;transform:none}
 .danger-ghost{height:38px;padding:0 13px;border-radius:9px;font-size:9.5px;font-weight:800;color:var(--red);
   border:1px solid rgba(255,107,94,.22);background:rgba(255,107,94,.06);margin-left:auto}
 .danger-ghost:hover{background:rgba(255,107,94,.13)}
+.settings-card{width:min(500px,94vw)}
+.settings-sub{font-size:10px;line-height:1.5;color:var(--dim);margin:0 0 14px}
+.setting-row{display:flex;align-items:center;gap:11px;padding:12px 0;border-top:1px solid rgba(255,247,234,.08)}
+.setting-row:first-of-type{border-top:0;padding-top:0}
+.setting-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:0 0 auto;font-size:15px;
+  background:rgba(245,185,66,.1);border:1px solid rgba(245,185,66,.16)}
+.setting-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.setting-main b{font-size:11.5px;font-weight:800}
+.setting-main span{font-size:9.5px;line-height:1.4;color:var(--dim)}
+.setting-row .switch{margin-left:auto}
+.settings-name{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding:0 12px;height:44px;border-radius:11px;
+  background:rgba(0,0,0,.24);border:1px solid var(--line);transition:border-color .18s,box-shadow .18s}
+.settings-name:focus-within{border-color:rgba(245,185,66,.5);box-shadow:0 0 0 3px rgba(245,185,66,.1)}
+.quality-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 14px}
+.quality-option{display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:12px;text-align:left;
+  border:1px solid rgba(255,247,234,.1);background:rgba(255,247,234,.04);
+  transition:border-color .18s,background .18s,transform .18s,box-shadow .18s}
+.quality-option:hover{border-color:rgba(245,185,66,.3);background:rgba(255,247,234,.07)}
+.quality-option:active{transform:scale(.985)}
+.quality-option.active{border-color:rgba(245,185,66,.55);
+  background:linear-gradient(160deg,rgba(245,185,66,.16),rgba(245,185,66,.05));box-shadow:0 6px 18px rgba(233,166,56,.12)}
+.qo-ico{font-size:18px;flex:0 0 auto}
+.qo-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.qo-main b{font-size:11px;font-weight:800;color:var(--cream)}
+.qo-main span{font-size:8.5px;line-height:1.35;color:var(--dim)}
+.quality-option.active .qo-main b{color:var(--gold-2)}
+.settings-note{font-size:9px;line-height:1.45;color:var(--dim);margin:0;text-align:center}
 .day-card{text-align:center;overflow:hidden}
 .day-glow{position:absolute;top:-120px;left:50%;width:380px;height:240px;transform:translateX(-50%);
   background:radial-gradient(ellipse,rgba(245,185,66,.22),transparent 68%);pointer-events:none}
@@ -372,9 +400,20 @@ body.playing #objective{opacity:1;transform:none}
 .start-badge{display:flex;align-items:center;gap:8px;font-size:9px;font-weight:900;letter-spacing:3px;color:var(--gold);
   padding:6px 13px;border-radius:99px;background:rgba(245,185,66,.09);border:1px solid rgba(245,185,66,.24);margin-bottom:16px}
 .start-badge span{width:5px;height:5px;border-radius:50%;background:var(--gold);box-shadow:0 0 10px var(--gold)}
-.start-title{font-family:Georgia,"Times New Roman",serif;font-size:clamp(50px,9vw,92px);line-height:.95;margin:0;
-  letter-spacing:-2px;color:#fff8ea;text-shadow:0 6px 40px rgba(0,0,0,.55)}
+.start-title{font-family:Georgia,"Times New Roman",serif;font-size:clamp(34px,7vw,68px);line-height:.95;margin:0;
+  letter-spacing:-1.6px;color:#fff8ea;text-shadow:0 6px 40px rgba(0,0,0,.55);text-wrap:balance}
 .start-title i{color:var(--gold);font-style:italic;font-weight:400}
+.name-field{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:21px;width:min(342px,100%)}
+.nf-label{font-size:8px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);font-weight:800;padding-left:2px}
+.nf-box{display:flex;align-items:center;gap:8px;width:100%;height:46px;padding:0 12px;border-radius:12px;
+  background:rgba(10,7,4,.55);border:1px solid rgba(255,247,234,.16);backdrop-filter:blur(10px);
+  transition:border-color .18s,box-shadow .18s,background .18s}
+.nf-box:focus-within{border-color:rgba(245,185,66,.55);box-shadow:0 0 0 3px rgba(245,185,66,.12);background:rgba(10,7,4,.72)}
+.nf-ico{font-size:14px;opacity:.8;flex:0 0 auto}
+.name-field input,.settings-name input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--cream);
+  font-size:13px;font-weight:700;letter-spacing:.2px}
+.name-field input::placeholder,.settings-name input::placeholder{color:var(--dim);font-weight:600}
+.nf-count{font-size:9px;color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.3px;flex:0 0 auto}
 .start-sub{font-size:13px;line-height:1.6;color:#efe2ce;max-width:480px;margin:16px 0 0;text-shadow:0 2px 12px rgba(0,0,0,.7)}
 .start-features{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:17px}
 .start-features span{font-size:9px;font-weight:800;letter-spacing:.4px;color:#efe2ce;padding:5px 10px;border-radius:99px;
@@ -396,6 +435,8 @@ body.playing #objective{opacity:1;transform:none}
 .ghost-btn{height:50px;padding:0 20px;border-radius:13px;font-size:10.5px;font-weight:800;letter-spacing:.4px;
   color:var(--cream);background:rgba(255,247,234,.08);border:1px solid rgba(255,247,234,.17);backdrop-filter:blur(8px)}
 .ghost-btn:hover{background:rgba(255,247,234,.14)}
+.settings-btn{display:flex;align-items:center;gap:7px}
+.settings-btn .sb-txt{font-size:10.5px;font-weight:800;letter-spacing:.4px}
 .start-save{font-size:9.5px;color:#c7b7a1;margin-top:13px;letter-spacing:.2px;min-height:14px}
 .start-controls{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px;margin-top:26px;padding:10px 16px;border-radius:12px;
   background:rgba(15,11,8,.42);border:1px solid rgba(255,247,234,.08);backdrop-filter:blur(8px)}
@@ -416,7 +457,7 @@ body.playing #objective{opacity:1;transform:none}
   #topbar{height:54px;gap:8px;padding:0 8px 0 10px}
   .brand{padding-right:9px}
   .brand-mark{width:30px;height:30px;font-size:16px}
-  .brand-title{font-size:14px}
+  .brand-title{font-size:14px;max-width:150px}
   .hud-stats{height:36px}
   .stat-chip{padding:0 9px;gap:6px}
   .stat-chip .val{font-size:12px}
@@ -464,15 +505,19 @@ body.playing #objective{opacity:1;transform:none}
   .price{font-size:11px}
   .card-buy{height:25px;font-size:9px;padding:0 8px}
   #toasts{bottom:16px}
-  .start-title{font-size:56px}
+  .start-title{font-size:clamp(32px,8vw,46px)}
   .start-sub{font-size:11px;max-width:330px}
+  .name-field{width:100%;max-width:300px;margin-top:17px}
   .start-features{display:none}
   .start-controls{display:none}
   .start-actions{flex-direction:column;width:100%;max-width:260px}
   .play-btn{width:100%;min-width:0;height:52px}
   .ghost-btn{width:100%;height:44px}
+  .settings-btn{justify-content:center}
   .modal-card{width:94vw;padding:20px 17px}
   .modal-card h2{font-size:22px}
+  .settings-card{width:94vw}
+  .quality-modes{grid-template-columns:1fr 1fr}
   .summary-grid{gap:6px}
   .day-note{font-size:8.5px}
   #buildBanner{top:72px;max-width:94vw}
@@ -501,6 +546,7 @@ body.playing #objective{opacity:1;transform:none}
   .star-meter{display:none}
   .star-num{display:block;margin:0;font-size:11px;color:var(--gold-2)}
   .spacer{min-width:0}
+  .quality-modes{grid-template-columns:1fr}
 }
 @media (max-width:400px){
   #topbar{gap:4px;padding:0 5px}
@@ -531,8 +577,8 @@ body.playing #objective{opacity:1;transform:none}
   <div class="brand">
     <div class="brand-mark">🍽️</div>
     <div class="brand-text">
-      <span class="brand-title">Sabor &amp; Cia</span>
-      <span class="brand-sub">Seu bistrô 3D</span>
+      <span class="brand-title" id="brandTitle">Mini Restaurante</span>
+      <span class="brand-sub">Seu restaurante 3D</span>
     </div>
   </div>
   <div class="hud-stats" role="group" aria-label="Status do restaurante">
@@ -560,6 +606,7 @@ body.playing #objective{opacity:1;transform:none}
     <span class="tools-divider" aria-hidden="true"></span>
     <button class="tool-pill" id="manageBtn" title="Construir, cardápio, melhorias e equipe"><span class="tp-ico">📋</span><span class="tp-txt">Gerenciar</span></button>
     <div class="utility-group">
+      <button class="icon-btn js-open-settings" id="settingsBtnGame" title="Definições" aria-label="Definições">⚙️</button>
       <button class="icon-btn" id="soundBtn" title="Ativar/desativar som">🔊</button>
       <button class="icon-btn" id="helpBtn" title="Como jogar">?</button>
     </div>
@@ -592,15 +639,24 @@ body.playing #objective{opacity:1;transform:none}
 
 <div id="startScreen">
   <div class="start-inner">
-    <div class="start-badge"><span></span> SEU BISTRÔ 3D</div>
-    <h1 class="start-title">Sabor <i>&amp;</i> Cia</h1>
-    <p class="start-sub">Monte a cozinha do seu jeito, escolha as receitas do cardápio e cuide do salão como se fosse a sua casa.</p>
+    <div class="start-badge"><span></span> SEU RESTAURANTE 3D</div>
+    <h1 class="start-title">Mini <i>Restaurante</i> 3D</h1>
+    <p class="start-sub">Escolha o nome da sua casa, monte a cozinha do seu jeito e cuide do salão como se fosse a sua casa.</p>
     <div class="start-features">
       <span>🍳 Máquinas próprias</span><span>📜 Cardápio autoral</span><span>🏗️ Salão do seu jeito</span><span>★ Reputação</span>
     </div>
+    <label class="name-field" for="restaurantName">
+      <span class="nf-label">Nome do restaurante</span>
+      <span class="nf-box">
+        <span class="nf-ico" aria-hidden="true">🏷️</span>
+        <input class="restaurant-name-input" id="restaurantName" type="text" maxlength="24" placeholder="Ex.: Cantina da Vila" autocomplete="off" spellcheck="false" />
+        <span class="nf-count restaurant-name-count" aria-hidden="true">0/24</span>
+      </span>
+    </label>
     <div class="start-actions">
       <button id="playBtn" class="play-btn" aria-label="Play"><span class="play-shine"></span><span class="play-ico">▶</span><span class="play-txt">Jogar</span></button>
       <button id="newGameBtn" class="ghost-btn hidden">Novo jogo</button>
+      <button class="ghost-btn settings-btn js-open-settings" title="Definições" aria-label="Definições"><span aria-hidden="true">⚙️</span><span class="sb-txt">Definições</span></button>
     </div>
     <div class="start-save" id="startSaveInfo">Um novo restaurante espera por você.</div>
     <div class="start-controls">
@@ -619,7 +675,7 @@ body.playing #objective{opacity:1;transform:none}
   <div class="modal-card help-card">
     <button class="modal-x" data-close="helpModal">✕</button>
     <div class="modal-kicker">Guia rápido</div>
-    <h2>Bem-vindo ao Sabor &amp; Cia</h2>
+    <h2>Bem-vindo ao Mini Restaurante 3D</h2>
     <div class="help-grid">
       <div class="help-item"><span class="hi-ico">🍳</span><div><b>Monte a cozinha</b><p>Coloque grelha, forno, ilha de preparo e cafeteira nos espaços da cozinha. Cada máquina só faz as receitas dela.</p></div></div>
       <div class="help-item"><span class="hi-ico">🏗️</span><div><b>Construa</b><p>Abra Gerenciar → Construir para instalar máquinas, mesas e decoração. Escolha o item e clique em um espaço verde.</p></div></div>
@@ -629,6 +685,7 @@ body.playing #objective{opacity:1;transform:none}
       <div class="help-item"><span class="hi-ico">👥</span><div><b>Contrate</b><p>Garçons servem e limpam. Cozinheiros preparam pedidos sozinhos. Salários são pagos no fim do dia.</p></div></div>
       <div class="help-item"><span class="hi-ico">⚡</span><div><b>Melhore</b><p>Velocidade, preço e marketing ficam em Gerenciar → Melhorias, sem poluir a tela do salão.</p></div></div>
       <div class="help-item"><span class="hi-ico">👕</span><div><b>Personalize</b><p>Compre e equipe 5 uniformes em Gerenciar → Uniformes. Na mesma aba, ative o dinheiro infinito para testar à vontade.</p></div></div>
+      <div class="help-item"><span class="hi-ico">⚙️</span><div><b>Definições</b><p>Escolha o nome da casa no menu inicial e abra as definições para ligar o áudio ou alternar entre qualidade e desempenho.</p></div></div>
       <div class="help-item"><span class="hi-ico">🎲</span><div><b>Imprevistos</b><p>Eventos aleatórios podem acelerar o salão, trazer promoções ou atrapalhar a cozinha. Acompanhe o aviso no topo.</p></div></div>
     </div>
     <div class="help-controls">
@@ -638,6 +695,43 @@ body.playing #objective{opacity:1;transform:none}
       <button class="primary-btn" data-close="helpModal">Entendi</button>
       <button class="danger-ghost" id="resetSaveBtn">Apagar progresso</button>
     </div>
+  </div>
+</div>
+
+<div id="settingsModal" class="modal hidden">
+  <div class="modal-card settings-card">
+    <button class="modal-x" data-close="settingsModal">✕</button>
+    <div class="modal-kicker">Definições</div>
+    <h2>Ajustes do jogo</h2>
+    <p class="settings-sub">Preferências salvas neste navegador e aplicadas na hora.</p>
+    <div class="setting-row">
+      <span class="setting-ico" aria-hidden="true">🏷️</span>
+      <div class="setting-main"><b>Nome do restaurante</b><span>Aparece no topo e no letreiro da fachada.</span></div>
+    </div>
+    <div class="settings-name">
+      <input class="restaurant-name-input" id="restaurantNameSettings" type="text" maxlength="24" placeholder="Ex.: Cantina da Vila" autocomplete="off" spellcheck="false" aria-label="Nome do restaurante" />
+      <span class="nf-count restaurant-name-count" aria-hidden="true">0/24</span>
+    </div>
+    <div class="setting-row">
+      <span class="setting-ico" aria-hidden="true">🔊</span>
+      <div class="setting-main"><b>Áudio</b><span>Efeitos sonoros do restaurante.</span></div>
+      <button class="switch" id="settingsSoundToggle" role="switch" aria-checked="true" aria-label="Ligar ou desligar o áudio"><i></i></button>
+    </div>
+    <div class="setting-row">
+      <span class="setting-ico" aria-hidden="true">✨</span>
+      <div class="setting-main"><b>Qualidade visual</b><span id="qualityDesc">Visual mais bonito, com sombras suaves e maior nitidez.</span></div>
+    </div>
+    <div class="quality-modes" id="qualityModes" role="radiogroup" aria-label="Qualidade visual">
+      <button class="quality-option active" data-quality="quality" role="radio" aria-checked="true">
+        <span class="qo-ico" aria-hidden="true">✨</span>
+        <span class="qo-main"><b>Qualidade</b><span>Sombras e resolução máxima.</span></span>
+      </button>
+      <button class="quality-option" data-quality="performance" role="radio" aria-checked="false">
+        <span class="qo-ico" aria-hidden="true">⚡</span>
+        <span class="qo-main"><b>Desempenho</b><span>Mais fluidez em aparelhos modestos.</span></span>
+      </button>
+    </div>
+    <p class="settings-note">A troca de qualidade vale na hora e não reinicia o jogo.</p>
   </div>
 </div>
 
@@ -665,7 +759,7 @@ body.playing #objective{opacity:1;transform:none}
   <div class="modal-card manage-card">
     <button class="modal-x" data-close="manageModal">✕</button>
     <div class="modal-kicker">Gerenciar</div>
-    <h2>Seu restaurante</h2>
+    <h2 id="manageTitle">Seu restaurante</h2>
     <div class="manage-tabs" id="manageTabs" role="tablist">
       <button class="manage-tab active" data-mtab="build" role="tab">🏗️ Construir</button>
       <button class="manage-tab" data-mtab="menu" role="tab">📜 Cardápio</button>

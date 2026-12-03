@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {
   $, $$, clamp, lerp, damp, rand, pick, dist2, fmtMoney, fmtClock, uid,
-  SAVE_KEY, ROOM, DOOR, PAY,
+  SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
+  ROOM, DOOR, PAY,
   DISHES, DISH_BY_ID, MACHINES, isStationType,
   BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
@@ -10,8 +11,9 @@ import {
 import { sfx } from './sound.js';
 import {
   renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
-  world, envGroup
+  world, envGroup, sun
 } from './scene.js';
+import { drawSign } from './textures.js';
 import {
   makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial
 } from './mesh.js';
@@ -28,6 +30,8 @@ const state = {
   speed: 1,
   paused: false,
   muted: false,
+  quality: 'quality',
+  restaurantName: DEFAULT_RESTAURANT_NAME,
   money: 420,
   infiniteMoney: false,
   uniforms: [],
@@ -72,7 +76,8 @@ function writeSave() {
   if (!state.started) return;
   try {
     const data = {
-      version: 3,
+      version: 4,
+      restaurantName: state.restaurantName,
       money: Math.round(state.money),
       infiniteMoney: state.infiniteMoney,
       uniforms: [...state.uniforms],
@@ -115,7 +120,12 @@ function applySave(data) {
     earned: data.stats?.earned || 0, spent: data.stats?.spent || 0,
     built: data.stats?.built || 0, hired: data.stats?.hired || 0
   };
-  state.muted = !!data.muted;
+  // Audio preferences live in their own settings key. Older saves stored the
+  // flag here, so keep it as a fallback when no settings exist yet.
+  if (!readSettings() && typeof data.muted === 'boolean') state.muted = !!data.muted;
+  state.restaurantName = data.restaurantName
+    ? sanitizeRestaurantName(data.restaurantName)
+    : state.restaurantName;
   // Older saves used a single "stove" type; migrate it to the grill machine.
   const legacyType = (type) => (type === 'stove' ? 'grill' : type);
   state.furniture = data.furniture
@@ -130,6 +140,67 @@ function applySave(data) {
   state.staff = (data.staff || [])
     .filter((s) => s && STAFF_DEFS[s.role])
     .map((s) => ({ id: s.id || uid('s'), role: s.role, name: s.name || pick(STAFF_NAMES) }));
+}
+
+/* ---------------- SETTINGS / RESTAURANT NAME ---------------- */
+function readSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return data && typeof data === 'object' ? data : null;
+  } catch (e) { return null; }
+}
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      muted: state.muted,
+      quality: state.quality,
+      restaurantName: state.restaurantName
+    }));
+  } catch (e) { /* storage can be unavailable in private mode */ }
+}
+function loadSettings() {
+  const data = readSettings();
+  if (data) {
+    state.muted = !!data.muted;
+    state.quality = data.quality === 'performance' ? 'performance' : 'quality';
+    if (data.restaurantName) state.restaurantName = sanitizeRestaurantName(data.restaurantName);
+  } else {
+    // First run after the settings split: inherit the old in-save audio flag.
+    const save = readSave();
+    if (save && typeof save.muted === 'boolean') state.muted = !!save.muted;
+  }
+  sfx.muted = state.muted;
+}
+let signTimer = 0;
+function syncNameInputs(source = null) {
+  $$('.restaurant-name-input').forEach((input) => {
+    if (input !== source) input.value = state.restaurantName;
+  });
+  $$('.restaurant-name-count').forEach((el) => {
+    el.textContent = `${state.restaurantName.length}/${MAX_RESTAURANT_NAME}`;
+  });
+}
+function applyRestaurantName(value, { source = null, persist = true } = {}) {
+  state.restaurantName = sanitizeRestaurantName(value);
+  const brand = $('#brandTitle');
+  if (brand) {
+    brand.textContent = state.restaurantName;
+    brand.title = state.restaurantName;
+  }
+  const manageTitle = $('#manageTitle');
+  if (manageTitle) manageTitle.textContent = state.restaurantName;
+  document.title = state.started
+    ? `${state.restaurantName} — ${GAME_NAME}`
+    : `${GAME_NAME} — Simulador de restaurante`;
+  syncNameInputs(source);
+  clearTimeout(signTimer);
+  signTimer = setTimeout(() => drawSign(state.restaurantName), 90);
+  if (persist) {
+    saveSettings();
+    if (state.started) writeSave();
+  }
 }
 
 /* ============================================================
@@ -2428,7 +2499,9 @@ function buildShowcase() {
 
 function startGame(continueSave) {
   const save = continueSave ? readSave() : null;
+  const typedName = ($('#restaurantName')?.value || '').trim();
   $('#helpModal').classList.add('hidden');
+  $('#settingsModal').classList.add('hidden');
   $('#dayModal').classList.add('hidden');
   resetRuntime();
   clearFurniture();
@@ -2455,6 +2528,7 @@ function startGame(continueSave) {
     s.id = rec.id;
     runtime.staff.push(s);
   }
+  state.restaurantName = typedName ? sanitizeRestaurantName(typedName) : state.restaurantName;
   state.started = true;
   state.running = true;
   state.speed = 1;
@@ -2470,6 +2544,7 @@ function startGame(continueSave) {
   if (!save) state.dayTime = 0;
   resetCameraView(false);
   setSpeed(1);
+  applyRestaurantName(state.restaurantName, { persist: false });
   $('#closingChip').classList.remove('show');
   $('#pauseChip').classList.remove('show');
   $('#startScreen').classList.add('leaving');
@@ -2901,11 +2976,39 @@ function toggleSound() {
   sfx.muted = state.muted;
   if (!state.muted) { sfx.ensure(); sfx.click(); }
   updateHUD(true);
+  syncSettingsUI();
+  saveSettings();
   writeSave();
+}
+function syncSettingsUI() {
+  const toggle = $('#settingsSoundToggle');
+  if (toggle) {
+    toggle.classList.toggle('on', !state.muted);
+    toggle.setAttribute('aria-checked', String(!state.muted));
+  }
+  $$('.quality-option').forEach((btn) => {
+    const active = btn.dataset.quality === state.quality;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  const desc = $('#qualityDesc');
+  if (desc) {
+    desc.textContent = state.quality === 'performance'
+      ? 'Prioriza a fluidez: menos resolução e sem sombras.'
+      : 'Visual mais bonito, com sombras suaves e maior nitidez.';
+  }
+}
+function openSettings() {
+  syncSettingsUI();
+  $('#settingsModal').classList.remove('hidden');
+}
+function closeSettings() {
+  $('#settingsModal').classList.add('hidden');
 }
 function updateStartInfo() {
   const data = readSave();
   if (data) {
+    if (data.restaurantName) state.restaurantName = sanitizeRestaurantName(data.restaurantName);
     const moneyLabel = data.infiniteMoney ? '∞' : fmtMoney(data.money || 0);
     $('#startSaveInfo').textContent = `Continuar: Dia ${data.day || 1} · ${moneyLabel} · ${(Number(data.reputation) || 2.2).toFixed(1)}★`;
     $('#newGameBtn').classList.remove('hidden');
@@ -2915,6 +3018,7 @@ function updateStartInfo() {
     $('#newGameBtn').classList.add('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Jogar';
   }
+  applyRestaurantName(state.restaurantName, { persist: false });
 }
 
 /* ============================================================
@@ -3300,10 +3404,23 @@ function setupUI() {
     startGame(false);
   });
   $('#helpBtn').addEventListener('click', openHelp);
+  $$('.js-open-settings').forEach((b) => b.addEventListener('click', openSettings));
+  $('#settingsModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettings(); });
+  $('#settingsSoundToggle').addEventListener('click', toggleSound);
+  $$('.quality-option').forEach((b) => b.addEventListener('click', () => applyQualityMode(b.dataset.quality)));
+  $$('.restaurant-name-input').forEach((input) => {
+    input.addEventListener('input', () => applyRestaurantName(input.value, { source: input, persist: false }));
+    input.addEventListener('change', () => applyRestaurantName(input.value, { persist: true }));
+    input.addEventListener('blur', () => {
+      const value = input.value.trim() ? input.value : state.restaurantName;
+      applyRestaurantName(value, { persist: true });
+    });
+  });
   $$('[data-close]').forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.close;
     if (id === 'helpModal') closeHelp();
     else if (id === 'manageModal') closeManage();
+    else if (id === 'settingsModal') closeSettings();
     else $('#' + id)?.classList.add('hidden');
   }));
   $('#resetSaveBtn').addEventListener('click', () => {
@@ -3385,7 +3502,30 @@ const renderQuality = (() => {
 })();
 renderQuality.level = renderQuality.ratios.length - 1;
 function applyRenderScale() {
+  if (state.quality === 'performance') return;
   renderer.setPixelRatio(renderQuality.ratios[renderQuality.level]);
+}
+// Manual quality switch. "Qualidade" keeps the adaptive high-detail path;
+// "Desempenho" locks a lower pixel ratio and drops the shadow pass entirely.
+function applyQualityMode(mode, { persist = true } = {}) {
+  state.quality = mode === 'performance' ? 'performance' : 'quality';
+  const performance = state.quality === 'performance';
+  document.body.classList.toggle('perf-mode', performance);
+  renderer.shadowMap.needsUpdate = true;
+  if (performance) {
+    renderer.shadowMap.enabled = false;
+    sun.castShadow = false;
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+  } else {
+    renderer.shadowMap.enabled = true;
+    sun.castShadow = true;
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderQuality.level = renderQuality.ratios.length - 1;
+    applyRenderScale();
+  }
+  syncSettingsUI();
+  if (persist) saveSettings();
 }
 // Shadows only need refreshing while actors move; 30 Hz is plenty and halves
 // the cost of the shadow pass.
@@ -3397,13 +3537,15 @@ function frame(now) {
   const realDt = Math.min(0.05, rawDt);
   lastFrameTime = now;
   state.elapsed += realDt;
-  renderQuality.shadowTimer += rawDt;
-  if (renderQuality.shadowTimer >= 1 / 30) {
-    renderQuality.shadowTimer = 0;
-    renderer.shadowMap.needsUpdate = true;
+  if (state.quality === 'quality') {
+    renderQuality.shadowTimer += rawDt;
+    if (renderQuality.shadowTimer >= 1 / 30) {
+      renderQuality.shadowTimer = 0;
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
   renderQuality.cooldown = Math.max(0, renderQuality.cooldown - rawDt);
-  if (state.started && !document.hidden) {
+  if (state.quality === 'quality' && state.started && !document.hidden) {
     // Clamp outliers (tab stalls, shader compiles) so one long frame does not
     // trigger a permanent resolution drop.
     const frameDt = Math.min(0.1, rawDt);
@@ -3460,9 +3602,11 @@ function initGame() {
   buildInitialFurniture();
   buildShowcase();
   rebuildNav();
+  loadSettings();
   setupInput();
   setupUI();
   updateStartInfo();
+  applyQualityMode(state.quality, { persist: false });
   renderAllPanels();
   setSpeed(1);
   updateHUD(true);

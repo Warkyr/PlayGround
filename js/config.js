@@ -19,6 +19,15 @@ let uidCounter = 1;
 const uid = (p = 'id') => p + '_' + (uidCounter++) + '_' + Math.floor(Math.random() * 9999);
 
 const SAVE_KEY = 'sabor-e-cia-save-v1';
+const SETTINGS_KEY = 'mini-restaurante-3d-settings-v1';
+const GAME_NAME = 'Mini Restaurante 3D';
+const DEFAULT_RESTAURANT_NAME = 'Mini Restaurante';
+const MAX_RESTAURANT_NAME = 24;
+// Keeps the name safe for canvas text and localStorage while allowing accents.
+const sanitizeRestaurantName = (value) => {
+  const name = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_RESTAURANT_NAME);
+  return name || DEFAULT_RESTAURANT_NAME;
+};
 const ROOM = { minX: -12, maxX: 12, minZ: -10, maxZ: 12, wallH: 3.35 };
 const DOOR = { x: 0, z: 11.15, outsideZ: 13.4 };
 const PAY = { x: 3.3, z: -4.55 };
@@ -148,7 +157,8 @@ const UNIFORM_BY_ID = Object.fromEntries(UNIFORMS.map((u) => [u.id, u]));
 
 export {
   $, $$, clamp, lerp, damp, rand, randInt, pick, dist2, fmtMoney, fmtClock, uid,
-  SAVE_KEY, ROOM, DOOR, PAY, KITCHEN,
+  SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
+  ROOM, DOOR, PAY, KITCHEN,
   DISHES, DISH_BY_ID, MACHINES, STATION_TYPES, isStationType, stationName,
   BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
