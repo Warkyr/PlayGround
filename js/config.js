@@ -194,6 +194,48 @@ const EXPANSIONS = [
 ];
 const EXPANSION_BY_ID = Object.fromEntries(EXPANSIONS.map((e) => [e.id, e]));
 
+/* Franchise (prestige) layer. Once every upgrade is maxed and the restaurant
+   reaches 5 stars, the player can open a brand-new unit from zero. The old
+   money can be changed into the franchise currency ("Francos") at a rate that
+   improves with each new unit and with the exchange perk. Francos and perks
+   survive every reset. */
+const FRANCHISE = {
+  currency: { id: 'franco', name: 'Francos', symbol: '₣' },
+  exchangeBase: 400,      // dollars needed for 1 franco at the first unit
+  exchangeStep: 0.08,     // each opened franchise improves the rate by 8%
+  bonusBase: 12,
+  bonusPerStar: 4,
+  bonusPerExpansion: 6,
+  bonusPerDay: 0.35,
+  perks: [
+    {
+      id: 'capital', name: 'Capital de giro', icon: '💼', max: 5, base: 12, growth: 1.55,
+      desc: 'Cada nova unidade abre com mais dinheiro no caixa.',
+      effectText: (l) => l ? `+${fmtMoney(250 * l)} iniciais` : 'Caixa inicial padrão'
+    },
+    {
+      id: 'charm', name: 'Charme da marca', icon: '✨', max: 5, base: 14, growth: 1.55,
+      desc: 'A fama da rede faz os clientes deixarem gorjetas melhores.',
+      effectText: (l) => `+${l * 4}% de gorjetas`
+    },
+    {
+      id: 'training', name: 'Treinamento da rede', icon: '🎓', max: 4, base: 18, growth: 1.6,
+      desc: 'Funcionários andam e trabalham mais rápido em todas as unidades.',
+      effectText: (l) => `+${l * 6}% velocidade da equipe`
+    },
+    {
+      id: 'marketing', name: 'Marketing de rede', icon: '📣', max: 4, base: 16, growth: 1.6,
+      desc: 'A marca atrai mais clientes para cada unidade.',
+      effectText: (l) => `+${l * 5}% fluxo de clientes`
+    },
+    {
+      id: 'exchange', name: 'Câmbio preferencial', icon: '💱', max: 3, base: 20, growth: 1.7,
+      desc: 'Reduz quantos dólares são necessários para comprar 1 franco.',
+      effectText: (l) => `-${l * 8}% no custo do câmbio`
+    }
+  ]
+};
+
 const TABLE_SEATS = [
   { side: 'n', x: 0, z: -1.55, rot: 0, plate: [0, -0.5] },
   { side: 's', x: 0, z: 1.55, rot: Math.PI, plate: [0, 0.5] },
@@ -242,7 +284,7 @@ export {
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   ROOM, DOOR, PAY, KITCHEN,
   DISHES, DISH_BY_ID, MACHINES, STATION_TYPES, isStationType, stationName,
-  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID,
+  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS
 };
