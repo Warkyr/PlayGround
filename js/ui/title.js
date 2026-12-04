@@ -19,7 +19,7 @@ export class UITitle extends UIScreens {
         <div class="title-inner">
           <div class="title-eyebrow">Uma lenda de cinzas e aurora</div>
           <div class="title-logo">
-            <h1>LÂMINA<span class="small">DO AMANHECER</span></h1>
+            <h1>L<span class="circ">A</span>MINA<span class="small">DO AMANHECER</span></h1>
           </div>
           <div class="title-rule"><span>✦</span></div>
           <p class="title-sub">Traído pela amada e pelo melhor amigo.<br>Renascido na escuridão.</p>
