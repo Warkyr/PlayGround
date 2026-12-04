@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ÉCHO — Aventuras infinitas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="grain"></div>
+  <header>
+    <button class="brand" id="newGame" aria-label="Criar nova aventura">
+      <span class="brand-mark"><i></i><i></i></span>
+      <span>ÉCHO</span>
+    </button>
+    <div class="status"><span class="pulse"></span> MUNDO ATIVO</div>
+    <button class="icon-button" id="infoButton" aria-label="Sobre o jogo">?</button>
+  </header>
+
+  <main>
+    <aside>
+      <div class="aside-title">SUA JORNADA</div>
+      <div class="journey" id="journey">
+        <div class="chapter active" data-index="0">
+          <span class="chapter-dot"></span>
+          <div><b>O início</b><small>Onde tudo começa</small></div>
+        </div>
+      </div>
+      <div class="world-card">
+        <span>AMBIENTE</span>
+        <strong id="worldType">À espera</strong>
+        <div class="mini-orbit"><i></i><i></i><i></i></div>
+      </div>
+    </aside>
+
+    <section class="story-shell">
+      <div class="story" id="story">
+        <div class="opening" id="opening">
+          <div class="eyebrow"><span>01</span> O DESCONHECIDO</div>
+          <h1>Onde devemos começar?</h1>
+          <p class="opening-copy">Descreva o mundo que imagina. Você pode partir de um lugar real, criar uma paisagem impossível ou usar apenas uma sensação.</p>
+          <div class="suggestions">
+            <button data-prompt="Uma estação espacial abandonada flutuando além de Netuno">Estação abandonada</button>
+            <button data-prompt="Uma cidade medieval cercada por uma floresta que nunca amanhece">Cidade eterna</button>
+            <button data-prompt="Um mundo subterrâneo onde o oceano caiu do céu há séculos">O oceano invertido</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea id="playerInput" rows="1" placeholder="Descreva seu cenário ou escolha uma ação..." aria-label="Sua ação"></textarea>
+          <button id="sendButton" aria-label="Enviar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="composer-meta"><span id="modeLabel">MODO LIVRE</span><span><kbd>Enter</kbd> enviar · <kbd>Shift Enter</kbd> nova linha</span></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-card">
+      <button class="close" id="closeModal">×</button>
+      <div class="eyebrow"><span>INFO</span> SOBRE ÉCHO</div>
+      <h2>Um mundo que escuta.</h2>
+      <p>ÉCHO transforma suas palavras em cenários e situações. Não há caminhos pré-definidos: cada escolha muda a história.</p>
+      <p class="demo-note">Esta versão utiliza um motor narrativo local inspirado em IA.</p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
