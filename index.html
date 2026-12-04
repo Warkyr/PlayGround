@@ -800,36 +800,47 @@ body.editing #pauseChip{display:none}
   .top-tools{gap:2px}
 }
 
-/* Portrait: keep status and actions separated on opposite sides */
+/* Portrait: separated top-left menu/status and lateral controls */
 @media (orientation: portrait) and (max-width:640px){
-  #topbar{gap:3px;padding:0 5px;height:48px}
+  #topbar{top:0;left:0;right:0;height:0;padding:0;border:0;border-radius:0;background:none;
+    box-shadow:none;backdrop-filter:none;gap:0}
   .brand{display:none}
-  .hud-stats{position:fixed;left:6px;top:6px;height:36px;max-width:calc(42vw - 6px);z-index:21;
-    background:rgba(24,19,14,.94)}
-  .top-tools{position:fixed;right:6px;top:6px;height:36px;max-width:58vw;gap:3px;z-index:21;
-    justify-content:flex-end;background:rgba(24,19,14,.94);padding:3px;border-radius:12px}
-  .top-tools .spacer{display:none}
-  .spacer{display:none}
-  .camera-group{padding:1px}
-  .camera-group .icon-btn{width:24px;height:24px;font-size:9px}
-  .speed-group{padding:1px}
-  .speed-btn{width:24px;height:24px;font-size:9px}
-  .utility-group{gap:0}
-  .utility-group .icon-btn{width:24px;height:24px;font-size:11px}
-  .tools-divider{display:none}
-  .tool-pill{width:26px;height:26px;min-width:26px;border-radius:8px;padding:0}
-  .tool-pill .tp-txt,.tool-pill .sc-caret{display:none}
-  .store-chip{width:26px}
-  .hud-stats .stat-chip{padding:0 5px}
+
+  /* Stars, day and money stay in a compact block at the upper left */
+  .hud-stats{position:fixed;left:6px;top:6px;height:36px;max-width:calc(100vw - 72px);z-index:21;
+    background:rgba(24,19,14,.94);box-shadow:0 6px 16px rgba(0,0,0,.22)}
+  .hud-stats .stat-chip{padding:0 6px}
   .money-chip .val{font-size:10px}
   .franco-chip{display:none}
   .day-chip .clock{display:none}
   .day-chip .val{font-size:9px}
+
+  /* Store, management, editing and utilities form the upper-left menu */
+  .top-tools{position:fixed;left:6px;top:46px;right:auto;height:38px;width:max-content;max-width:calc(100vw - 76px);
+    gap:3px;z-index:21;padding:4px;border-radius:12px;background:rgba(24,19,14,.94);
+    box-shadow:0 8px 18px rgba(0,0,0,.24);justify-content:flex-start}
+  .top-tools .spacer,.tools-divider{display:none}
+  .tool-pill{width:30px;height:30px;min-width:30px;border-radius:8px;padding:0;justify-content:center}
+  .tool-pill .tp-txt,.tool-pill .sc-caret{display:none}
+  .store-chip{width:30px}
+  .utility-group{gap:1px}
+  .utility-group .icon-btn{width:30px;height:30px;font-size:12px}
+
+  /* Speed and camera are spread vertically along the right lateral edge */
+  .camera-group{position:fixed;right:6px;top:66px;z-index:21;display:flex;flex-direction:column;
+    gap:3px;padding:3px;border-radius:12px;background:rgba(24,19,14,.94);
+    box-shadow:0 8px 18px rgba(0,0,0,.24)}
+  .camera-group .icon-btn{width:30px;height:30px;font-size:10px}
+  .speed-group{position:fixed;right:6px;top:146px;z-index:21;display:flex;flex-direction:column;
+    gap:3px;padding:3px;border-radius:12px;background:rgba(24,19,14,.94);
+    box-shadow:0 8px 18px rgba(0,0,0,.24)}
+  .speed-btn{width:30px;height:30px;font-size:9px}
 }
 
 @media (orientation: portrait) and (max-width:400px){
-  .hud-stats{max-width:38vw}
-  .top-tools{max-width:62vw}
+  .hud-stats .stat-chip{padding:0 4px}
+  .star-meter{display:none}
+  .top-tools{max-width:calc(100vw - 58px);gap:2px}
   .top-tools #helpBtn{display:none}
 }
 </style>
