@@ -201,6 +201,7 @@ const EXPANSION_BY_ID = Object.fromEntries(EXPANSIONS.map((e) => [e.id, e]));
    survive every reset. */
 const FRANCHISE = {
   currency: { id: 'franco', name: 'Francos', symbol: '₣' },
+  minStars: 3,            // reputation needed to unlock the franchise network
   exchangeBase: 400,      // dollars needed for 1 franco at the first unit
   exchangeStep: 0.08,     // each opened franchise improves the rate by 8%
   bonusBase: 12,
