@@ -5,6 +5,11 @@ import { ui } from './ui.js';
 import { getCharSprite } from './art.js';
 import { getActiveBattle } from './battle.js';
 import { drawBattleFrame } from './battle-ui.js';
+import { drawBattleOverlay } from './battle-ui/overlay.js';
+import {
+  init3D, resize3D, is3DReady, renderTitleFrame, renderWorldFrame,
+  renderBattleFrame3D, onBattleEnded, debug3D,
+} from './render3d/index.js';
 import {
   state, g, resize, wantsTouchControls,
 } from './game/core.js';
@@ -19,26 +24,41 @@ import {
 } from './game/session.js';
 
 // ------------------------------------------------------------------ frame loop
+let lastMode = '';
 function loop(now) {
   const dt = state.lastFrame ? Math.min(0.05, (now - state.lastFrame) / 1000) : 0.016;
   state.lastFrame = now;
   state.frameDt = dt;
   state.time += dt;
 
+  if (lastMode === 'battle' && state.mode !== 'battle') onBattleEnded();
+  lastMode = state.mode;
+
   if (state.mode === 'title') {
-    drawTitle();
+    g.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    g.clearRect(0, 0, state.VW, state.VH);
+    if (!is3DReady() || !renderTitleFrame(dt)) drawTitle();
   } else if (state.mode === 'battle') {
     const b = getActiveBattle();
     g.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
     g.clearRect(0, 0, state.VW, state.VH);
     if (b) {
-      b.w = state.VW; b.h = state.VH; b.ctx = g;
-      drawBattleFrame(b, now);
+      const vw = state.VW || window.innerWidth;
+      const vh = state.VH || window.innerHeight;
+      b.w = vw; b.h = vh; b.ctx = g;
+      if (is3DReady()) {
+        const bdt = drawBattleOverlay(b, now);
+        renderBattleFrame3D(b, bdt);
+      } else {
+        drawBattleFrame(b, now);
+      }
     }
   } else if (state.mode === 'explore' && state.game && state.currentMap) {
     state.game.playTime += dt;
     updateExplore(dt);
-    drawWorld();
+    g.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    g.clearRect(0, 0, state.VW, state.VH);
+    if (!is3DReady() || !renderWorldFrame(state)) drawWorld();
     state.hudTimer += dt;
     if (state.hudTimer > 0.25) {
       state.hudTimer = 0;
@@ -59,6 +79,7 @@ window.__lamina = {
   get blockers() { return [...state.blockers]; },
   get input() { return Input; },
   get battle() { return getActiveBattle(); },
+  get render3d() { return { ready: is3DReady(), debug: debug3D() }; },
   newGame, loadGame, saveGame, readSave,
   gotoMap, runBattle, runStory, storyCtx,
   sprite: getCharSprite,
@@ -66,7 +87,8 @@ window.__lamina = {
 
 async function boot() {
   resize();
-  window.addEventListener('resize', resize);
+  init3D();
+  window.addEventListener('resize', () => { resize(); resize3D(); });
   Input.init();
   ui.init();
   ui.updateMuteIcon(audio.muted);
