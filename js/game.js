@@ -26,6 +26,12 @@ import { buildExpansionStage, disposeExpansionGroup } from './expansion.js';
 import { buildOutdoors } from './city.js';
 import { makeCharacter, setActiveUniform, applyUniformToModel } from './characters.js';
 
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>'"]/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+  })[char]);
+}
+
 const state = {
   started: false,
   running: false,
@@ -187,7 +193,15 @@ function sanitizeStore(raw, index) {
     furniture: sanitizeFurnitureList(r.furniture),
     staff: Array.isArray(r.staff)
       ? r.staff.filter((s) => s && STAFF_DEFS[s.role])
-        .map((s) => ({ id: s.id || uid('s'), role: s.role, name: s.name || pick(STAFF_NAMES) }))
+        .map((s) => {
+          const def = STAFF_DEFS[s.role];
+          return {
+            id: s.id || uid('s'), role: s.role,
+            name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 24) : pick(STAFF_NAMES),
+            personality: typeof s.personality === 'string' ? s.personality : pickStaffPersonality(s.role),
+            salary: clamp(Math.round(Number(s.salary) || def.salary), Math.max(1, Math.round(def.salary * 0.7)), Math.round(def.salary * 1.5))
+          };
+        })
       : [],
     stats
   };
@@ -208,7 +222,11 @@ function snapshotStore(label = state.storeLabel) {
     upgrades: { ...state.upgrades },
     menu: { ...state.menu },
     furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 })),
-    staff: state.staff.map((s) => ({ id: s.id, role: s.role, name: s.name })),
+    staff: state.staff.map((s) => ({
+      id: s.id, role: s.role, name: s.name,
+      personality: s.personality || pickStaffPersonality(s.role),
+      salary: staffSalary(s)
+    })),
     stats: { ...state.stats }
   };
 }
@@ -2687,8 +2705,28 @@ function tipMultiplier() {
 function salaryMultiplier() {
   return roleCount('manager') > 0 ? 0.9 : 1;
 }
+function pickStaffPersonality(role) {
+  const pools = {
+    waiter: ['Atencioso', 'Ágil', 'Caloroso'], cook: ['Criativo', 'Metódico', 'Energia forte'],
+    host: ['Sociável', 'Organizado', 'Gentil'], barista: ['Minucioso', 'Animado', 'Tranquilo'],
+    manager: ['Estratégico', 'Exigente', 'Diplomático']
+  };
+  return pick(pools[role] || ['Prestativo', 'Dedicado', 'Confiável']);
+}
+function staffSalary(staff) {
+  const def = STAFF_DEFS[staff.role];
+  if (!def) return 0;
+  const min = Math.max(1, Math.round(def.salary * 0.7));
+  const max = Math.round(def.salary * 1.5);
+  return clamp(Math.round(Number(staff.salary) || def.salary), min, max);
+}
+function staffStatus(staff) {
+  const runtimeStaff = runtime.staff.find((s) => s.id === staff.id);
+  if (!runtimeStaff) return 'Descansando';
+  return runtimeStaff.taskLabel || 'Disponível';
+}
 function payroll() {
-  const total = state.staff.reduce((sum, s) => sum + (STAFF_DEFS[s.role]?.salary || 0), 0);
+  const total = state.staff.reduce((sum, s) => sum + staffSalary(s), 0);
   return Math.round(total * salaryMultiplier());
 }
 function hireStaff(role) {
@@ -2711,7 +2749,7 @@ function hireStaff(role) {
   const used = new Set(state.staff.map((s) => s.name));
   const available = STAFF_NAMES.filter((n) => !used.has(n));
   const name = pick(available.length ? available : STAFF_NAMES);
-  const rec = { id: uid('s'), role, name };
+  const rec = { id: uid('s'), role, name, personality: pickStaffPersonality(role), salary: def.salary };
   state.staff.push(rec);
   const s = new Staff(role, name);
   s.id = rec.id;
@@ -3978,9 +4016,20 @@ function renderTeamContent() {
   } else {
     staffList = state.staff.map((s) => {
       const def = STAFF_DEFS[s.role];
+      const salary = staffSalary(s);
+      const min = Math.max(1, Math.round(def.salary * 0.7));
+      const max = Math.round(def.salary * 1.5);
       return `<div class="staff-row">
         <div class="staff-avatar">${def.icon}</div>
-        <div class="staff-meta"><div class="staff-name">${s.name}</div><div class="staff-role">${def.name} · $${def.salary}/dia</div></div>
+        <div class="staff-meta">
+          <div class="staff-name">${escapeHTML(s.name)}</div>
+          <div class="staff-role">${def.name} · ${escapeHTML(s.personality || 'Prestativo')} · ${escapeHTML(staffStatus(s))}</div>
+          <div class="salary-controls" aria-label="Ajustar salário de ${escapeHTML(s.name)}">
+            <button type="button" data-salary="-5" data-staff="${s.id}" ${salary <= min ? 'disabled' : ''}>−</button>
+            <span>$${salary}/dia</span>
+            <button type="button" data-salary="5" data-staff="${s.id}" ${salary >= max ? 'disabled' : ''}>+</button>
+          </div>
+        </div>
         <button type="button" class="fire-btn" data-fire="${s.id}" title="Dispensar">✕</button>
       </div>`;
     }).join('');
@@ -3988,6 +4037,30 @@ function renderTeamContent() {
   return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
     <div class="manage-grid">${hireCards}</div>
     <div class="manage-team-list">${staffList}</div>`;
+}
+
+/* ---------------- ACHIEVEMENTS ---------------- */
+function renderAchievementsContent() {
+  const achievements = [
+    { icon: '🍽️', name: 'Primeiro serviço', desc: 'Sirva 10 clientes.', current: state.stats.served, target: 10 },
+    { icon: '👥', name: 'Equipe completa', desc: 'Contrate 5 funcionários.', current: state.stats.hired, target: 5 },
+    { icon: '💰', name: 'Caixa saudável', desc: 'Acumule $2.000.', current: state.money, target: 2000 },
+    { icon: '⭐', name: 'Referência local', desc: 'Alcance reputação 4 estrelas.', current: state.reputation, target: 4 },
+    { icon: '🌿', name: 'Mais espaço', desc: 'Conclua uma expansão do salão.', current: state.expansion, target: 1 },
+    { icon: '🎩', name: 'Crítico satisfeito', desc: 'Receba Pedro ou Letícia.', current: (state.criticVisits?.[4] ? 1 : 0) + (state.criticVisits?.[5] ? 1 : 0), target: 1 }
+  ];
+  const cards = achievements.map((item) => {
+    const progress = clamp(item.current / item.target, 0, 1);
+    const percent = Math.round(progress * 100);
+    return `<div class="achievement-card ${progress >= 1 ? 'complete' : ''}">
+      <div class="achievement-icon">${item.icon}</div>
+      <div class="achievement-main"><b>${item.name}</b><span>${item.desc}</span>
+        <div class="achievement-progress"><i style="width:${percent}%"></i></div>
+      </div>
+      <div class="achievement-count">${progress >= 1 ? '✓' : `${Math.floor(item.current)}/${item.target}`}</div>
+    </div>`;
+  }).join('');
+  return `<p class="manage-section-note">Conquistas desta filial. Elas são independentes entre cada loja.</p><div class="achievement-list">${cards}</div>`;
 }
 
 /* ---------------- EXPANSIONS ---------------- */
@@ -4494,6 +4567,7 @@ function renderManageBody() {
   else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformsContent();
   else if (state.manageTab === 'expand') body.innerHTML = renderExpansionContent();
   else if (state.manageTab === 'franchise') body.innerHTML = renderFranchiseContent();
+  else if (state.manageTab === 'achievements') body.innerHTML = renderAchievementsContent();
   else body.innerHTML = renderTeamContent();
 }
 function switchManageTab(tab) {
@@ -5102,6 +5176,16 @@ function setupUI() {
     toast('Progresso apagado. Um novo restaurante foi aberto.', 'gold', '🧹');
   });
   $$('.speed-btn').forEach((b) => b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))));
+  $$('[data-camera]').forEach((b) => b.addEventListener('click', () => {
+    if (!state.started || state.editMode) return;
+    const direction = b.dataset.camera === 'left' ? -1 : 1;
+    const rx = Math.cos(camRig.yaw), rz = -Math.sin(camRig.yaw);
+    camRig.goal.x += rx * direction * 1.8;
+    camRig.goal.z += rz * direction * 1.8;
+    camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
+    camRig.goal.z = clamp(camRig.goal.z, -4 - state.kitchen * 5, 14);
+    sfx.click();
+  }));
   $('#soundBtn').addEventListener('click', toggleSound);
   $('#manageBtn').addEventListener('click', () => { closeStoreMenu(); openManage(); });
   $('#storeChip').addEventListener('click', (e) => { e.stopPropagation(); toggleStoreMenu(); });
@@ -5169,6 +5253,24 @@ function setupUI() {
     if (upgrade) { buyUpgrade(upgrade.dataset.upgrade); return; }
     const hire = e.target.closest('[data-hire]');
     if (hire) { hireStaff(hire.dataset.hire); return; }
+    const salary = e.target.closest('[data-salary][data-staff]');
+    if (salary) {
+      const staff = state.staff.find((s) => s.id === salary.dataset.staff);
+      if (staff) {
+        const def = STAFF_DEFS[staff.role];
+        if (def) {
+          const min = Math.max(1, Math.round(def.salary * 0.7));
+          const max = Math.round(def.salary * 1.5);
+          staff.salary = clamp(staffSalary(staff) + Number(salary.dataset.salary), min, max);
+          snapshotActiveStore();
+          writeSave();
+          updateHUD(true);
+          renderManageBody();
+          sfx.click();
+        }
+      }
+      return;
+    }
     const uniform = e.target.closest('[data-uniform]');
     if (uniform) { selectUniform(uniform.dataset.uniform); return; }
     const testMoney = e.target.closest('[data-test-money]');
