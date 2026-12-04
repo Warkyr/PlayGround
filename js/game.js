@@ -15,7 +15,8 @@ import {
 } from './scene.js';
 import { drawSign, applyTextureQuality } from './textures.js';
 import {
-  makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial
+  makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial,
+  applyEnvironmentReflections
 } from './mesh.js';
 import {
   buildCounter, buildKitchenDressing, buildFloor, buildWalls,
@@ -720,6 +721,7 @@ function addFurniture(type, x, z, opts = {}) {
   }
   const f = makeFurnitureObject({ type, x, z });
   state.furniture.push(f);
+  markShadowsDirty();
   reconcileMenu();
   rebuildNav();
   validationCache.clear();
@@ -751,6 +753,7 @@ function removeFurnitureObject(f) {
     f.mesh.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
   }
   if (f.label) disposeLabel(f.label);
+  markShadowsDirty();
   rebuildNav();
   validationCache.clear();
 }
@@ -772,6 +775,7 @@ function buildInitialFurniture() {
     const f = makeFurnitureObject({ ...def });
     state.furniture.push(f);
   }
+  markShadowsDirty();
   reconcileMenu();
   rebuildNav();
   validationCache.clear();
@@ -3297,6 +3301,7 @@ function refreshExpansionGeometry() {
     const g = buildExpansionStage(stage, world, { verandaGap: state.expansion >= 3 });
     if (g) expansionGroups.push(g);
   }
+  markShadowsDirty();
 }
 function updateCameraForExpansion(instant = false) {
   // Slide the isometric focus east as the restaurant grows.
@@ -3514,7 +3519,7 @@ function syncSettingsUI() {
   if (desc) {
     desc.textContent = state.quality === 'performance'
       ? 'Máxima fluidez: resolução adaptativa, sem sombras, reflexos ou luzes extras.'
-      : 'Máxima qualidade: resolução até 2x, sombras nítidas, reflexos e iluminação completa.';
+      : 'Visual equilibrado: resolução adaptativa, sombras suaves, reflexos e cores vivas.';
   }
 }
 function openSettings() {
@@ -4028,32 +4033,57 @@ let labelTimer = 0;
 let hudTimer = 0;
 
 /* Two explicit render profiles.
-   - quality: pushes sharpness to the device limit (up to 2x DPR), keeps the
-     PMREM reflections, all point lights, sky, fog and soft 4K shadows.
-   - performance: strips reflections/lights/shadows/fog and runs an adaptive
-     resolution that can drop to half resolution to protect the frame rate.
+   - quality: adaptive resolution calibrated to a pixel budget (sharp on phones,
+     never wasteful on large monitors), reflections on shiny materials, point
+     lights, sky, fog and soft 2048/1024 shadows cached between layout changes.
+   - performance: strips reflections/lights/shadows/fog and runs a lower
+     adaptive resolution that can drop to half resolution.
    Both profiles keep adapting resolution to what the GPU can actually hold. */
 const QUALITY_DPR_CAP = 2;
+const QUALITY_PIXEL_BUDGET = 2.8e6;
 const maxDeviceDpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR_CAP);
-const uniqueRatios = (values) => values
-  .map((v) => Math.min(v, maxDeviceDpr))
-  .filter((v, i, arr) => arr.indexOf(v) === i);
-const QUALITY_RATIOS = uniqueRatios([0.75, 0.9, 1, 1.15, 1.35, 1.6, 2]);
+function qualityMaxRatio() {
+  const pixels = Math.max(1, window.innerWidth * window.innerHeight);
+  const budgetRatio = Math.sqrt(QUALITY_PIXEL_BUDGET / pixels);
+  // Never render below CSS-native resolution: the budget only limits the
+  // supersampling headroom above 1x.
+  return Math.max(1, Math.min(maxDeviceDpr, budgetRatio));
+}
+const QUALITY_RATIOS = (() => {
+  const cap = qualityMaxRatio();
+  return [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.35, 1.5, 1.75, 2]
+    .map((v) => Math.min(v, cap))
+    .filter((v, i, arr) => arr.indexOf(v) === i);
+})();
+const QUALITY_START_LEVEL = (() => {
+  let level = 0;
+  for (let i = 0; i < QUALITY_RATIOS.length; i++) {
+    if (QUALITY_RATIOS[i] <= 1.5) level = i;
+  }
+  return level;
+})();
 const PERFORMANCE_RATIOS = [0.5, 0.62, 0.75, 0.88, 1];
 const renderQuality = {
   mode: 'quality',
   qualityRatios: QUALITY_RATIOS,
   performanceRatios: PERFORMANCE_RATIOS,
   ratios: QUALITY_RATIOS,
-  level: QUALITY_RATIOS.length - 1,
+  level: QUALITY_START_LEVEL,
   emaDt: 1 / 60,
   timer: 0,
   cooldown: 6,
-  lowWindows: 0,
-  shadowTimer: 0
+  lowWindows: 0
 };
 function applyRenderScale() {
   renderer.setPixelRatio(renderQuality.ratios[renderQuality.level]);
+}
+// The sun never moves and characters use cheap blob shadows, so the shadow
+// map only needs to be repainted when the static layout changes (furniture,
+// expansions). Caching it removes an entire render pass per frame.
+function markShadowsDirty() {
+  if (state.quality === 'quality' && renderer.shadowMap.enabled) {
+    renderer.shadowMap.needsUpdate = true;
+  }
 }
 let appliedQuality = null;
 function applyQualityMode(mode, { persist = true } = {}) {
@@ -4065,29 +4095,27 @@ function applyQualityMode(mode, { persist = true } = {}) {
     appliedQuality = next;
     renderQuality.mode = next;
     renderQuality.ratios = performance ? PERFORMANCE_RATIOS : QUALITY_RATIOS;
-    // Quality starts at the sharpest tier; performance starts low and climbs
-    // only while the frame rate stays near the monitor cap.
+    // Quality starts near the visual sweet spot; performance starts low and
+    // climbs only while the frame rate stays near the monitor cap.
     renderQuality.level = performance
       ? Math.min(2, renderQuality.ratios.length - 1)
-      : renderQuality.ratios.length - 1;
+      : QUALITY_START_LEVEL;
     renderQuality.emaDt = 1 / 60;
     renderQuality.timer = 0;
     renderQuality.cooldown = 6;
     renderQuality.lowWindows = 0;
-    renderQuality.shadowTimer = 0;
     applyRenderScale();
     applySceneQuality(next);
+    applyEnvironmentReflections(!performance);
     applyTextureQuality(next);
   }
   syncSettingsUI();
   if (persist) saveSettings();
 }
-// Shadow maps only need refreshing while actors move. Quality mode refreshes
-// them at 45 Hz (smooth enough for a slow isometric camera); performance mode
-// skips the pass entirely.
+// The sun is static and characters use blob shadows, so the cached shadow map
+// is only repainted when the layout changes. Performance mode skips it.
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
-const QUALITY_SHADOW_STEP = 1 / 45;
 
 function frame(now) {
   const rawDt = Math.min(1, Math.max(0, (now - lastFrameTime) / 1000));
@@ -4095,33 +4123,30 @@ function frame(now) {
   lastFrameTime = now;
   state.elapsed += realDt;
   const qualityMode = state.quality === 'quality';
-  const shadowsMoving = qualityMode && (!state.started || (!state.paused && !state.summaryOpen));
-  if (shadowsMoving) {
-    renderQuality.shadowTimer += rawDt;
-    if (renderQuality.shadowTimer >= QUALITY_SHADOW_STEP) {
-      renderQuality.shadowTimer = 0;
-      renderer.shadowMap.needsUpdate = true;
-    }
-  }
   renderQuality.cooldown = Math.max(0, renderQuality.cooldown - rawDt);
-  if (state.started && !document.hidden) {
+  if (!document.hidden) {
     // Clamp outliers (tab stalls, shader compiles) so one long frame does not
     // trigger a permanent resolution drop.
     const frameDt = Math.min(0.1, rawDt);
     renderQuality.emaDt += (frameDt - renderQuality.emaDt) * 0.05;
     renderQuality.timer += rawDt;
-    const sampleWindow = qualityMode ? 2.2 : 1.6;
+    const sampleWindow = qualityMode ? 1.5 : 1.6;
     if (renderQuality.timer >= sampleWindow && renderQuality.cooldown <= 0) {
       renderQuality.timer = 0;
       const fps = 1 / Math.max(0.001, renderQuality.emaDt);
-      const floor = qualityMode ? 38 : 45;
-      const ceiling = qualityMode ? 52 : 57;
-      renderQuality.lowWindows = fps < floor ? renderQuality.lowWindows + 1 : 0;
+      const floor = qualityMode ? 50 : 45;
+      const ceiling = qualityMode ? 58 : 57;
+      const critical = qualityMode ? 42 : 40;
+      // Heavy stutter drops a tier after a single window; mild dips need two
+      // to avoid reacting to one-off hitches.
+      if (fps < critical) renderQuality.lowWindows += 2;
+      else if (fps < floor) renderQuality.lowWindows += 1;
+      else renderQuality.lowWindows = 0;
       if (renderQuality.lowWindows >= 2 && renderQuality.level > 0) {
         renderQuality.level--;
         renderQuality.lowWindows = 0;
         applyRenderScale();
-        renderQuality.cooldown = qualityMode ? 5 : 3.5;
+        renderQuality.cooldown = qualityMode ? 4 : 3.5;
       } else if (fps > ceiling && renderQuality.level < renderQuality.ratios.length - 1) {
         renderQuality.level++;
         renderQuality.lowWindows = 0;
@@ -4187,7 +4212,7 @@ function initGame() {
     validateLayout, findPath, getBuildSlots, payroll, removeFurnitureObject,
     rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
     updateGame, endDay,
-    pickInteractive, getGroundPoint, interactables, placeCamera, applyQualityMode,
+    pickInteractive, getGroundPoint, interactables, placeCamera, applyQualityMode, qualityMaxRatio,
     get tables() { return state.furniture.filter((f) => f.type === 'table'); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },

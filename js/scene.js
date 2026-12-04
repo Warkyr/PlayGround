@@ -26,6 +26,12 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#cdd4cc');
 const baseFog = new THREE.Fog('#d9d4c5', 54, 145);
 scene.fog = baseFog;
+// Keep the fog behind the restaurant instead of washing it out. Portrait
+// cameras sit farther back, so the thresholds follow the camera distance.
+function updateFogForDistance(dist) {
+  baseFog.near = Math.max(48, dist + 18);
+  baseFog.far = baseFog.near + 100;
+}
 
 // A proper gradient sky with a soft sun glow instead of a flat fill. It is a
 // single unlit draw call, so the extra atmosphere costs almost nothing.
@@ -78,7 +84,10 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const roomEnv = new RoomEnvironment();
 const envRT = pmrem.fromScene(roomEnv, 0.04);
 const environmentTexture = envRT.texture;
-scene.environment = environmentTexture;
+// The PMREM bake is attached only to the shiny materials (brass, glass,
+// marble...). Using it as a scene-wide environment makes every wall and floor
+// pay for a reflection lookup that is invisible there.
+scene.environment = null;
 roomEnv.dispose();
 pmrem.dispose();
 
@@ -113,6 +122,7 @@ function placeCamera() {
     camRig.target.z + Math.cos(camRig.yaw) * h
   );
   camera.lookAt(camRig.target);
+  updateFogForDistance(camRig.dist);
 }
 function resetCameraView(instant = false) {
   camRig.goalYaw = CAM_VIEW.yaw;
@@ -190,12 +200,15 @@ addPointLight(0, 2.7, -6.2, '#ffe0b3', 12, 10);
 addPointLight(0, 2.3, 9.5, '#ffc98d', 10, 9);
 
 /* Two explicit visual profiles. "quality" turns every expensive feature on
-   (image-based reflections, all point lights, sky gradient, fog, soft 4K
-   shadows); "performance" strips the scene down to one directional light and
-   no shadows/reflections so the fragment shader stays cheap. */
+   (image-based reflections on shiny materials, all point lights, sky gradient,
+   fog and soft 2048/1024 shadows); "performance" strips the scene down to one
+   directional light and no shadows/reflections so the fragment shader stays
+   cheap. */
 function applySceneQuality(mode) {
   const performance = mode === 'performance';
-  scene.environment = performance ? null : environmentTexture;
+  // Reflections live on the materials that actually show them (see
+  // applyEnvironmentReflections); the global slot always stays empty.
+  scene.environment = null;
   sky.visible = !performance;
   scene.fog = performance ? null : baseFog;
   for (const light of pointLights) light.visible = !performance;
@@ -212,15 +225,16 @@ function applySceneQuality(mode) {
   }
   if (!performance) {
     const limit = renderer.capabilities.maxTextureSize || 2048;
-    const res = Math.min(limit, Math.min(window.innerWidth, window.innerHeight) < 720 ? 2048 : 4096);
+    const res = Math.min(limit, Math.min(window.innerWidth, window.innerHeight) < 720 ? 1024 : 2048);
     sun.shadow.mapSize.set(res, res);
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
   renderer.shadowMap.needsUpdate = !performance;
-  renderer.toneMappingExposure = performance ? 1 : 0.98;
+  renderer.toneMappingExposure = performance ? 1 : 1.02;
 }
 
 export {
   renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
-  world, envGroup, hemi, ambient, sun, sunTarget, shadowRes, addPointLight, applySceneQuality
+  world, envGroup, hemi, ambient, sun, sunTarget, shadowRes, addPointLight, applySceneQuality,
+  environmentTexture
 };

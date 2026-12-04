@@ -704,6 +704,9 @@ function makePlateMesh(dirty = false) {
     addBox(g, 0.12, 0.02, 0.05, makeMat('#6f7f45'), -0.08, 0.06, -0.04, 0.4, { cast: false });
     addBox(g, 0.04, 0.02, 0.16, MAT.metal, 0.02, 0.06, 0.02, 0.8, { cast: false });
   }
+  // Plates move with customers; the cached static shadow map must not depend
+  // on them, so they never cast (the table already grounds the shadow).
+  g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   return g;
 }
 
@@ -764,6 +767,9 @@ function makeDish(dishId) {
     addCyl(g, 0.34, 0.34, 0.025, 16, MAT.plate, 0, 0.03, 0);
     addCyl(g, 0.26, 0.3, 0.02, 16, MAT.plate, 0, 0.05, 0);
   }
+  // Dishes come and go on the tables; excluding them from the cached shadow
+  // map keeps shadows correct without repainting it every frame.
+  g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   return g;
 }
 

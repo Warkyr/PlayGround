@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { woodTex, darkWoodTex, marbleTex } from './textures.js';
+import { environmentTexture } from './scene.js';
 
 /* ============================================================
    MATERIALS / MESH HELPERS
@@ -80,6 +81,23 @@ const MAT = {
   white: makeMat('#f5f0e5', { roughness: 0.9 })
 };
 const SHADOW = { cast: true, receive: true };
+
+// Only surfaces that can plausibly mirror the room get the image-based
+// reflection. This keeps the PBR highlight where it reads (metal, brass,
+// glass, marble) without paying a cubemap sample on every wall and floor.
+const ENV_MATERIALS = [
+  MAT.metal, MAT.metalDark, MAT.steelTop, MAT.gold, MAT.brass,
+  MAT.glass, MAT.window, MAT.marble, MAT.plate
+];
+function applyEnvironmentReflections(enabled) {
+  for (const mat of ENV_MATERIALS) {
+    const next = enabled ? environmentTexture : null;
+    if (mat.envMap !== next) {
+      mat.envMap = next;
+      mat.needsUpdate = true;
+    }
+  }
+}
 
 // Characters use a cheap painted blob instead of casting hundreds of tiny
 // shadow meshes into the shadow map.
@@ -294,5 +312,6 @@ function mergeCharacterGroup(root, skipGroups = null) {
 export {
   makeMat, MAT, SHADOW, BLOB_GEO, BLOB_MAT, HALO_MAT, makeBlobShadow,
   addMesh, cachedGeo, disposeGeometrySafe, addBox, addCyl, addSphere, addCone,
-  prepareMergeGeo, mergeStaticByMaterial, CHAR_MAT, bakeCharacterGeo, mergeCharacterGroup
+  prepareMergeGeo, mergeStaticByMaterial, CHAR_MAT, bakeCharacterGeo, mergeCharacterGroup,
+  applyEnvironmentReflections
 };
