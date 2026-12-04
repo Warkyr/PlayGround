@@ -110,6 +110,9 @@ body.playing #topbar{opacity:1;transform:none}
 .day-chip .clock::before{content:'·';margin-right:5px;color:var(--dim)}
 .spacer{flex:1 1 auto;min-width:2px}
 .top-tools{display:flex;align-items:center;gap:7px}
+.camera-group{display:flex;align-items:center;gap:1px;padding:3px;border-radius:11px;
+  background:rgba(0,0,0,.20);border:1px solid rgba(255,247,234,.06)}
+.camera-group .icon-btn{width:29px;height:29px;font-size:10px}
 .speed-group{display:flex;align-items:center;gap:1px;padding:3px;border-radius:11px;
   background:rgba(0,0,0,.20);border:1px solid rgba(255,247,234,.06)}
 .speed-btn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:800;color:var(--muted);
@@ -349,6 +352,18 @@ body.editing #pauseChip{display:none}
 .recipe-card.active .rc-toggle{background:linear-gradient(145deg,#9ff0ad,#5ed17a)}
 .recipe-card.active .rc-toggle i{left:16px;background:#1c3a24}
 .manage-team-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.salary-controls{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:8.5px;color:var(--gold-2)}
+.salary-controls button{width:22px;height:20px;border-radius:6px;background:rgba(255,247,234,.08);border:1px solid var(--line);color:var(--cream);font-weight:900}
+.salary-controls button:disabled{opacity:.35}
+.achievement-list{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.achievement-card{display:flex;align-items:center;gap:9px;padding:9px;border-radius:11px;background:rgba(255,247,234,.045);border:1px solid var(--line)}
+.achievement-card.complete{border-color:rgba(116,214,141,.28);background:rgba(116,214,141,.06)}
+.achievement-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:rgba(245,185,66,.1);font-size:17px}
+.achievement-main{flex:1;min-width:0}
+.achievement-main b{display:block;font-size:10.5px}.achievement-main span{display:block;font-size:8.5px;color:var(--dim);margin-top:2px}
+.achievement-progress{height:4px;margin-top:6px;border-radius:99px;overflow:hidden;background:rgba(255,247,234,.09)}
+.achievement-progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e9a638,#ffd479)}
+.achievement-count{font-size:9px;font-weight:900;color:var(--gold-2)}
 .manage-empty{font-size:10px;color:var(--dim);text-align:center;padding:18px 0}
 .uniform-swatches{display:flex;gap:5px;margin:8px 0 2px}
 .uniform-swatches i{width:16px;height:16px;border-radius:5px;border:1px solid rgba(255,247,234,.24);box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}
@@ -712,6 +727,7 @@ body.editing #pauseChip{display:none}
   .store-menu{top:64px;left:8px;right:8px;width:auto;max-width:330px}
   .store-list{grid-template-columns:1fr}
   .top-tools{gap:4px}
+  .camera-group{display:flex}
   .utility-group{gap:0}
   .star-num{display:none}
   .build-cats{gap:4px}
@@ -820,6 +836,10 @@ body.editing #pauseChip{display:none}
   </div>
   <div class="spacer"></div>
   <div class="top-tools">
+    <div class="camera-group" aria-label="Mover câmera">
+      <button class="icon-btn" data-camera="left" title="Mover câmera para esquerda" aria-label="Mover câmera para esquerda">◀</button>
+      <button class="icon-btn" data-camera="right" title="Mover câmera para direita" aria-label="Mover câmera para direita">▶</button>
+    </div>
     <div class="speed-group" aria-label="Velocidade do jogo">
       <button class="speed-btn" data-speed="0" title="Pausar (P)">❚❚</button>
       <button class="speed-btn active" data-speed="1" title="Velocidade normal">1x</button>
@@ -1033,6 +1053,7 @@ body.editing #pauseChip{display:none}
       <button class="manage-tab" data-mtab="menu" role="tab">📜 Cardápio</button>
       <button class="manage-tab" data-mtab="upgrades" role="tab">⚡ Melhorias</button>
       <button class="manage-tab" data-mtab="team" role="tab">👥 Equipe</button>
+      <button class="manage-tab" data-mtab="achievements" role="tab">🏆 Conquistas</button>
       <button class="manage-tab" data-mtab="uniforms" role="tab">👕 Uniformes</button>
       <button class="manage-tab" data-mtab="expand" role="tab">🌿 Expandir</button>
       <button class="manage-tab" data-mtab="franchise" role="tab">🏷️ Franquia</button>
