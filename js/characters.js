@@ -12,7 +12,7 @@ function makeCharacter(kind, opts = {}) {
   const skin = makeMat(opts.skin || pick(SKIN_COLORS), { roughness: 0.9 });
   const baseShirt = opts.shirt || pick(SHIRT_COLORS);
   const basePants = opts.pants || pick(PANTS_COLORS);
-  const baseApron = kind === 'player' ? '#2f3833' : (kind === 'staff' ? '#3a3f3b' : '#6b4a36');
+  const baseApron = opts.apron || (kind === 'player' ? '#2f3833' : (kind === 'staff' ? '#3a3f3b' : '#6b4a36'));
   const uniform = (kind === 'player' || kind === 'staff') && activeUniform !== 'default'
     ? UNIFORM_BY_ID[activeUniform] : null;
   const shirt = makeMat(uniform ? uniform.shirt : baseShirt, { roughness: 0.94 });
@@ -40,6 +40,19 @@ function makeCharacter(kind, opts = {}) {
     // Chef double-breasted jacket detail
     for (let i = 0; i < 3; i++) addSphere(body, 0.022, MAT.cream, 0.1, 1.2 - i * 0.14, 0.3, 5, { cast: false });
     addBox(body, 0.16, 0.08, 0.06, makeMat('#b23b32'), 0, 1.35, 0.24, 0, { cast: false });
+  }
+  if (opts.dress) {
+    // Flared skirt for an evening dress, kept in the shirt material so the
+    // silhouette stays coherent with the character's outfit.
+    addCyl(body, 0.3, 0.52, 0.62, 10, shirt, 0, 0.6, 0);
+    addCyl(body, 0.52, 0.54, 0.045, 10, makeMat(opts.dressTrim || '#2b2b33'), 0, 0.3, 0, { cast: false });
+  }
+  if (opts.suit) {
+    // Crisp shirt front, tie and lapels give the food critic a tailored look.
+    addBox(body, 0.18, 0.48, 0.035, makeMat(opts.shirtFront || '#f3ead8'), 0, 1.05, 0.292, 0, { cast: false });
+    addBox(body, 0.055, 0.28, 0.04, makeMat(opts.tie || '#5a1f24'), 0, 1.08, 0.31, 0, { cast: false });
+    addBox(body, 0.06, 0.44, 0.035, makeMat(opts.lapel || '#20232b'), -0.13, 1.08, 0.292, 0.2, { cast: false });
+    addBox(body, 0.06, 0.44, 0.035, makeMat(opts.lapel || '#20232b'), 0.13, 1.08, 0.292, -0.2, { cast: false });
   }
   if (kind === 'staff' && opts.role === 'waiter') {
     addBox(body, 0.09, 0.07, 0.05, makeMat('#1f2320'), 0, 1.34, 0.27, 0, { cast: false });
@@ -79,7 +92,7 @@ function makeCharacter(kind, opts = {}) {
     addBox(head, 0.07, 0.016, 0.02, hair, ex, 0.115, 0.24, 0, { cast: false });
   }
   addCone(head, 0.035, 0.08, 6, skin, 0, -0.03, 0.275);
-  addBox(head, 0.09, 0.018, 0.02, makeMat('#8f4c42'), 0, -0.12, 0.248, 0, { cast: false });
+  addBox(head, 0.09, 0.018, 0.02, makeMat(opts.lipColor || '#8f4c42'), 0, -0.12, 0.248, 0, { cast: false });
 
   // Hair / hats
   const hairStyle = opts.hairStyle || (kind === 'player' ? 'chef' : (kind === 'staff' ? 'staff' : pick(['short', 'short', 'bun', 'long', 'cap', 'curly'])));
