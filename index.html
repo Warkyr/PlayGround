@@ -799,6 +799,39 @@ body.editing #pauseChip{display:none}
   .tools-divider{display:none}
   .top-tools{gap:2px}
 }
+
+/* Portrait: keep status and actions separated on opposite sides */
+@media (orientation: portrait) and (max-width:640px){
+  #topbar{gap:3px;padding:0 5px;height:48px}
+  .brand{display:none}
+  .hud-stats{position:fixed;left:6px;top:6px;height:36px;max-width:calc(42vw - 6px);z-index:21;
+    background:rgba(24,19,14,.94)}
+  .top-tools{position:fixed;right:6px;top:6px;height:36px;max-width:58vw;gap:3px;z-index:21;
+    justify-content:flex-end;background:rgba(24,19,14,.94);padding:3px;border-radius:12px}
+  .top-tools .spacer{display:none}
+  .spacer{display:none}
+  .camera-group{padding:1px}
+  .camera-group .icon-btn{width:24px;height:24px;font-size:9px}
+  .speed-group{padding:1px}
+  .speed-btn{width:24px;height:24px;font-size:9px}
+  .utility-group{gap:0}
+  .utility-group .icon-btn{width:24px;height:24px;font-size:11px}
+  .tools-divider{display:none}
+  .tool-pill{width:26px;height:26px;min-width:26px;border-radius:8px;padding:0}
+  .tool-pill .tp-txt,.tool-pill .sc-caret{display:none}
+  .store-chip{width:26px}
+  .hud-stats .stat-chip{padding:0 5px}
+  .money-chip .val{font-size:10px}
+  .franco-chip{display:none}
+  .day-chip .clock{display:none}
+  .day-chip .val{font-size:9px}
+}
+
+@media (orientation: portrait) and (max-width:400px){
+  .hud-stats{max-width:38vw}
+  .top-tools{max-width:62vw}
+  .top-tools #helpBtn{display:none}
+}
 </style>
 </head>
 <body>
