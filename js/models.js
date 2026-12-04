@@ -2,37 +2,103 @@ import * as THREE from 'three';
 import { envGroup } from './scene.js';
 import { MAT, makeMat, addBox, addCyl, addSphere, addCone, addMesh, HALO_MAT, mergeStaticByMaterial } from './mesh.js';
 import { menuBoardTex, artTexA, artTexB, floorTex, kitchenTex, signTex, canvasTexture } from './textures.js';
-import { rand, TABLE_SEATS } from './config.js';
+import { rand, TABLE_SEATS, KITCHEN_DEPTH } from './config.js';
 
-function buildFloor() {
+function buildFloor(kitchenLevel = 0) {
   const floor = addMesh(envGroup, new THREE.PlaneGeometry(24, 22), new THREE.MeshStandardMaterial({
     map: floorTex, roughness: 0.78, metalness: 0.02
   }), 0, 0, 1, 0, { rotX: -Math.PI / 2, cast: false });
   floor.receiveShadow = true;
 
-  const kitchenFloor = addMesh(envGroup, new THREE.PlaneGeometry(24, 4.6), new THREE.MeshStandardMaterial({
+  const kitchenMat = new THREE.MeshStandardMaterial({
     map: kitchenTex, roughness: 0.72, metalness: 0.05
-  }), 0, 0.012, -7.7, 0, { rotX: -Math.PI / 2, cast: false });
+  });
+  const kitchenFloor = addMesh(envGroup, new THREE.PlaneGeometry(24, KITCHEN_DEPTH), kitchenMat,
+    0, 0.012, -7.7, 0, { rotX: -Math.PI / 2, cast: false });
   kitchenFloor.receiveShadow = true;
+
+  // Each annex is a full-width strip, keeping the kitchen rectangular and
+  // easy to read from the isometric camera.
+  for (let stage = 1; stage <= kitchenLevel; stage++) {
+    const centerZ = -9.95 - KITCHEN_DEPTH * (stage - 0.5);
+    const strip = addMesh(envGroup, new THREE.PlaneGeometry(24, KITCHEN_DEPTH), kitchenMat,
+      0, 0.012, centerZ, 0, { rotX: -Math.PI / 2, cast: false });
+    strip.receiveShadow = true;
+  }
 
   // Threshold strip between kitchen and dining
   addBox(envGroup, 24, 0.07, 0.22, MAT.metalDark, 0, 0.035, -5.2, 0, { cast: false });
+  // Thresholds between the base kitchen and every new annex.
+  for (let stage = 0; stage < kitchenLevel; stage++) {
+    addBox(envGroup, 24, 0.07, 0.22, MAT.metalDark, 0, 0.035,
+      -9.95 - KITCHEN_DEPTH * stage, 0, { cast: false });
+  }
 
-  // Baseboards
-  addBox(envGroup, 24, 0.18, 0.12, MAT.trim, 0, 0.09, -9.77, 0, { cast: false });
+  // Baseboards. The old back baseboard is replaced by the annex side rails
+  // once the first kitchen expansion opens the room to the north.
+  const annexBackZ = -9.95 - KITCHEN_DEPTH * kitchenLevel;
+  if (kitchenLevel === 0) {
+    addBox(envGroup, 24, 0.18, 0.12, MAT.trim, 0, 0.09, -9.77, 0, { cast: false });
+  } else {
+    const extLen = KITCHEN_DEPTH * kitchenLevel;
+    const extZ = -9.95 - extLen / 2;
+    addBox(envGroup, 0.12, 0.18, extLen, MAT.trim, -11.77, 0.09, extZ, 0, { cast: false });
+    addBox(envGroup, 0.12, 0.18, extLen, MAT.trim, 11.77, 0.09, extZ, 0, { cast: false });
+    addBox(envGroup, 24, 0.18, 0.12, MAT.trim, 0, 0.09, annexBackZ + 0.18, 0, { cast: false });
+  }
   addBox(envGroup, 0.12, 0.18, 22, MAT.trim, -11.77, 0.09, 1, 0, { cast: false });
   addBox(envGroup, 0.12, 0.18, 22, MAT.trim, 11.77, 0.09, 1, 0, { cast: false });
 }
 
-function buildWalls() {
-  // Back wall (full height) with wainscoting
-  addBox(envGroup, 24.4, 3.35, 0.4, MAT.wall, 0, 1.675, -9.95, 0, { cast: false });
-  addBox(envGroup, 24.2, 1.08, 0.1, MAT.woodDark, 0, 0.54, -9.72, 0, { cast: false });
+function buildWalls(kitchenLevel = 0) {
+  const backZ = -9.95 - KITCHEN_DEPTH * kitchenLevel;
+  // Back wall (full height) with wainscoting. When the kitchen grows, this
+  // wall moves to the far end of the annex and the old line becomes a low
+  // pass-through, so the isometric camera can see the new work area.
+  addBox(envGroup, 24.4, 3.35, 0.4, MAT.wall, 0, 1.675, backZ, 0, { cast: false });
+  addBox(envGroup, 24.2, 1.08, 0.1, MAT.woodDark, 0, 0.54, backZ + 0.23, 0, { cast: false });
   for (let i = 0; i < 10; i++) {
-    addBox(envGroup, 1.75, 0.72, 0.04, MAT.trim, -10.6 + i * 2.35, 0.56, -9.66, 0, { cast: false });
+    addBox(envGroup, 1.75, 0.72, 0.04, MAT.trim, -10.6 + i * 2.35, 0.56, backZ + 0.29, 0, { cast: false });
   }
-  addBox(envGroup, 24.2, 0.1, 0.16, MAT.trim, 0, 1.12, -9.7, 0, { cast: false });
-  addBox(envGroup, 24.2, 0.12, 0.14, MAT.trim, 0, 3.2, -9.7, 0, { cast: false });
+  addBox(envGroup, 24.2, 0.1, 0.16, MAT.trim, 0, 1.12, backZ + 0.25, 0, { cast: false });
+  addBox(envGroup, 24.2, 0.12, 0.14, MAT.trim, 0, 3.2, backZ + 0.25, 0, { cast: false });
+
+  if (kitchenLevel > 0) {
+    // Low service counter where the old back wall stood. A wide central gap
+    // keeps the kitchen connected while leaving the annex visible.
+    const gap = 3.8;
+    const segW = 11.75 - gap;
+    const segX = gap + segW / 2;
+    for (const sx of [-segX, segX]) {
+      addBox(envGroup, segW, 1.05, 0.34, MAT.wallWarm, sx, 0.525, -9.95, 0, { cast: false });
+      addBox(envGroup, segW + 0.2, 0.12, 0.52, MAT.woodDark, sx, 1.08, -9.94, 0, { cast: false });
+      addBox(envGroup, segW + 0.2, 0.08, 0.1, MAT.brass, sx, 0.18, -9.76, 0, { cast: false });
+    }
+    addBox(envGroup, 0.22, 1.18, 0.22, MAT.brass, -gap, 0.59, -9.95);
+    addBox(envGroup, 0.22, 1.18, 0.22, MAT.brass, gap, 0.59, -9.95);
+
+    // Side walls connect the old room to the far wall of the annex.
+    const extLen = KITCHEN_DEPTH * kitchenLevel;
+    const extZ = -9.95 - extLen / 2;
+    for (const sx of [-11.95, 11.95]) {
+      addBox(envGroup, 0.4, 3.35, extLen, MAT.wallWarm, sx, 1.675, extZ, 0, { cast: false });
+      addBox(envGroup, 0.1, 1.08, extLen - 0.2, MAT.woodDark, sx + (sx < 0 ? 0.23 : -0.23), 0.54, extZ, 0, { cast: false });
+      addBox(envGroup, 0.16, 0.1, extLen - 0.2, MAT.trim, sx + (sx < 0 ? 0.25 : -0.25), 1.12, extZ, 0, { cast: false });
+      addBox(envGroup, 0.14, 0.12, extLen - 0.2, MAT.trim, sx + (sx < 0 ? 0.25 : -0.25), 3.2, extZ, 0, { cast: false });
+      // A pair of high windows keeps the new wing from feeling like a bunker.
+      for (let i = 0; i < kitchenLevel; i++) {
+        const wz = -9.95 - KITCHEN_DEPTH * (i + 0.5);
+        const win = new THREE.Group();
+        win.position.set(sx + (sx < 0 ? 0.23 : -0.23), 2.05, wz);
+        envGroup.add(win);
+        addBox(win, 0.05, 1.25, 2.1, MAT.window, 0, 0, 0, 0, { cast: false });
+        addBox(win, 0.08, 1.4, 0.12, MAT.trim, 0.04, 0, -1.1);
+        addBox(win, 0.08, 1.4, 0.12, MAT.trim, 0.04, 0, 1.1);
+        addBox(win, 0.08, 0.12, 2.3, MAT.trim, 0.04, 0.66, 0);
+        addBox(win, 0.08, 0.12, 2.3, MAT.trim, 0.04, -0.66, 0);
+      }
+    }
+  }
 
   // Left wall with windows
   addBox(envGroup, 0.4, 3.35, 22.4, MAT.wallWarm, -11.95, 1.675, 1, 0, { cast: false });
@@ -203,10 +269,11 @@ function addPendant(parent, x, z, color = '#ffd9a0', lit = true) {
   return g;
 }
 
-function buildCounter() {
+function buildCounter(kitchenLevel = 0) {
   const g = new THREE.Group();
   envGroup.add(g);
   const z = -5.75;
+  const wallFace = -9.66 - KITCHEN_DEPTH * kitchenLevel;
   addBox(g, 10.6, 0.94, 1.2, MAT.woodDark, 0, 0.47, z);
   addBox(g, 10.9, 0.12, 1.45, MAT.marble, 0, 0.99, z);
   addBox(g, 10.6, 0.06, 1.28, MAT.wood, 0, 0.06, z, 0, { cast: false });
@@ -237,10 +304,10 @@ function buildCounter() {
   addSphere(g, 0.09, makeMat('#e8a5a0'), -3.3, 1.66, z + 0.05, 7);
   // Menu board above the counter on the back wall
   const boardMat = new THREE.MeshStandardMaterial({ map: menuBoardTex, roughness: 0.8 });
-  addBox(g, 3.5, 2.65, 0.1, MAT.woodDark, -5.5, 2.15, -9.66);
-  addMesh(g, new THREE.PlaneGeometry(3.25, 2.42), boardMat, -5.5, 2.15, -9.59, 0, { cast: false });
+  addBox(g, 3.5, 2.65, 0.1, MAT.woodDark, -5.5, 2.15, wallFace);
+  addMesh(g, new THREE.PlaneGeometry(3.25, 2.42), boardMat, -5.5, 2.15, wallFace + 0.07, 0, { cast: false });
   // Wall clock
-  const clock = new THREE.Group(); clock.position.set(7.9, 2.35, -9.68); g.add(clock);
+  const clock = new THREE.Group(); clock.position.set(7.9, 2.35, wallFace - 0.02); g.add(clock);
   addCyl(clock, 0.52, 0.52, 0.09, 20, MAT.woodDark, 0, 0, 0).rotation.x = Math.PI / 2;
   addCyl(clock, 0.44, 0.44, 0.1, 20, MAT.cream, 0, 0, 0.03).rotation.x = Math.PI / 2;
   addBox(clock, 0.035, 0.3, 0.03, MAT.black, 0, 0.12, 0.1);
@@ -249,16 +316,17 @@ function buildCounter() {
   // Framed art on the back wall
   const artMatA = new THREE.MeshStandardMaterial({ map: artTexA, roughness: 0.85 });
   const artMatB = new THREE.MeshStandardMaterial({ map: artTexB, roughness: 0.85 });
-  addBox(g, 1.6, 1.95, 0.08, MAT.woodDark, 9.4, 2.2, -9.7);
-  addMesh(g, new THREE.PlaneGeometry(1.4, 1.75), artMatA, 9.4, 2.2, -9.64, 0, { cast: false });
-  addBox(g, 1.9, 1.5, 0.08, MAT.woodDark, -9.8, 2.25, -9.7);
-  addMesh(g, new THREE.PlaneGeometry(1.7, 1.3), artMatB, -9.8, 2.25, -9.64, 0, { cast: false });
+  addBox(g, 1.6, 1.95, 0.08, MAT.woodDark, 9.4, 2.2, wallFace - 0.04);
+  addMesh(g, new THREE.PlaneGeometry(1.4, 1.75), artMatA, 9.4, 2.2, wallFace + 0.02, 0, { cast: false });
+  addBox(g, 1.9, 1.5, 0.08, MAT.woodDark, -9.8, 2.25, wallFace - 0.04);
+  addMesh(g, new THREE.PlaneGeometry(1.7, 1.3), artMatB, -9.8, 2.25, wallFace + 0.02, 0, { cast: false });
   return g;
 }
 
-function buildKitchenDressing() {
+function buildKitchenDressing(kitchenLevel = 0) {
   const g = new THREE.Group();
   envGroup.add(g);
+  const wallZ = -9.7 - KITCHEN_DEPTH * kitchenLevel;
   // Fridge
   const fridge = new THREE.Group(); fridge.position.set(-10.85, 0, -8.55); g.add(fridge);
   addBox(fridge, 1.5, 2.1, 1.15, MAT.metal, 0, 1.05, 0);
@@ -276,20 +344,53 @@ function buildKitchenDressing() {
   // Hanging pots and pans on the back wall
   for (let i = 0; i < 4; i++) {
     const px = -6.8 + i * 1.15;
-    addCyl(g, 0.025, 0.025, 0.6, 5, MAT.metalDark, px, 2.75, -9.72);
-    const pan = addCyl(g, 0.26, 0.26, 0.06, 12, MAT.metalDark, px, 2.25, -9.62);
+    addCyl(g, 0.025, 0.025, 0.6, 5, MAT.metalDark, px, 2.75, wallZ - 0.02);
+    const pan = addCyl(g, 0.26, 0.26, 0.06, 12, MAT.metalDark, px, 2.25, wallZ + 0.08);
     pan.rotation.x = Math.PI / 2;
-    addCyl(g, 0.02, 0.02, 0.48, 5, MAT.metalDark, px, 2.25, -9.4).rotation.z = Math.PI / 2;
+    addCyl(g, 0.02, 0.02, 0.48, 5, MAT.metalDark, px, 2.25, wallZ + 0.3).rotation.z = Math.PI / 2;
   }
   // Shelf with jars
-  addBox(g, 5.2, 0.08, 0.62, MAT.wood, -3.8, 2.05, -9.7);
-  addBox(g, 5.2, 0.08, 0.62, MAT.wood, -3.8, 2.68, -9.7);
+  addBox(g, 5.2, 0.08, 0.62, MAT.wood, -3.8, 2.05, wallZ);
+  addBox(g, 5.2, 0.08, 0.62, MAT.wood, -3.8, 2.68, wallZ);
   for (let i = 0; i < 9; i++) {
     const h = 0.24 + (i % 3) * 0.08;
-    addCyl(g, 0.1, 0.1, h, 8, i % 2 ? MAT.cream : makeMat('#b7c9a8'), -6 + i * 0.55, 2.1 + h / 2, -9.55);
-    addCyl(g, 0.11, 0.11, 0.04, 8, MAT.woodDark, -6 + i * 0.55, 2.11 + h, -9.55);
+    addCyl(g, 0.1, 0.1, h, 8, i % 2 ? MAT.cream : makeMat('#b7c9a8'), -6 + i * 0.55, 2.1 + h / 2, wallZ + 0.15);
+    addCyl(g, 0.11, 0.11, 0.04, 8, MAT.woodDark, -6 + i * 0.55, 2.11 + h, wallZ + 0.15);
   }
-  for (let i = 0; i < 5; i++) addCyl(g, 0.13, 0.13, 0.3, 8, MAT.terracotta, -5.8 + i * 0.8, 2.85, -9.55);
+  for (let i = 0; i < 5; i++) addCyl(g, 0.13, 0.13, 0.3, 8, MAT.terracotta, -5.8 + i * 0.8, 2.85, wallZ + 0.15);
+
+  if (kitchenLevel > 0) {
+    // Service counters under the relocated wall art give each annex a clear
+    // kitchen read and a natural place for the extra machine slots.
+    const farZ = -9.95 - KITCHEN_DEPTH * kitchenLevel;
+    for (const sx of [-7.2, 7.2]) {
+      addBox(g, 6.2, 0.08, 0.95, MAT.steelTop, sx, 0.92, farZ + 0.82);
+      addBox(g, 6.0, 0.78, 0.85, MAT.metalDark, sx, 0.46, farZ + 0.82);
+      addBox(g, 6.2, 0.07, 0.1, MAT.metalDark, sx, 0.18, farZ + 1.28);
+      for (const ox of [-2.6, 2.6]) {
+        for (const oz of [-0.32, 0.32]) {
+          addCyl(g, 0.045, 0.045, 0.78, 6, MAT.metalDark, sx + ox, 0.39, farZ + 0.82 + oz);
+        }
+      }
+    }
+    // Sink and prep details on the left counter, cutting boards on the right.
+    addBox(g, 1.1, 0.05, 0.55, MAT.metal, -8.6, 0.97, farZ + 0.82);
+    addCyl(g, 0.03, 0.03, 0.42, 6, MAT.metal, -8.6, 1.2, farZ + 1.02);
+    addBox(g, 0.06, 0.06, 0.32, MAT.metal, -8.6, 1.4, farZ + 0.88);
+    addBox(g, 0.7, 0.05, 0.42, MAT.woodLight, 6.2, 0.98, farZ + 0.82);
+    addBox(g, 0.7, 0.05, 0.42, MAT.woodLight, 8.0, 0.98, farZ + 0.82);
+    for (let i = 0; i < 4; i++) {
+      addCyl(g, 0.12, 0.12, 0.26, 8, i % 2 ? MAT.cream : MAT.terracotta,
+        -9.6 + i * 0.42, 1.06, farZ + 0.5);
+    }
+    // Pendants over every new work strip.
+    for (let stage = 1; stage <= kitchenLevel; stage++) {
+      const z = -9.95 - KITCHEN_DEPTH * (stage - 0.5);
+      addPendant(envGroup, -6.0, z, '#ffe0b3');
+      addPendant(envGroup, 6.0, z, '#ffe0b3');
+    }
+  }
+
   // Pendant lamps over dining and counter
   addPendant(envGroup, -6.4, 4.3);
   addPendant(envGroup, 6.4, 4.3);

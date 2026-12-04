@@ -194,6 +194,57 @@ body.playing #objective{opacity:1;transform:none}
 #buildBanner .bb-key{font-size:9px;color:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.18);padding:3px 6px;border-radius:6px}
 #buildBanner button{width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.22);display:grid;place-items:center;font-size:12px}
 
+/* ============ PAUSED LAYOUT EDITOR ============ */
+#editBar{position:fixed;z-index:19;left:50%;bottom:18px;width:min(620px,calc(100vw - 20px));
+  transform:translateX(-50%) translateY(14px);padding:10px 12px 11px;border-radius:16px;
+  background:linear-gradient(160deg,rgba(26,38,42,.97),rgba(15,22,25,.97));
+  border:1px solid rgba(143,227,255,.28);box-shadow:0 18px 44px rgba(0,0,0,.5);
+  backdrop-filter:blur(16px);opacity:0;pointer-events:none;transition:opacity .28s,transform .28s}
+#editBar.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.edit-head{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.edit-title{font-size:11px;font-weight:900;letter-spacing:.7px;text-transform:uppercase;color:#bfeaff}
+.edit-paused{font-size:8px;font-weight:800;letter-spacing:.5px;color:#8fe3ff;border:1px solid rgba(143,227,255,.35);padding:2px 7px;border-radius:99px}
+.edit-done{margin-left:auto;height:26px;padding:0 11px;border-radius:8px;background:rgba(143,227,255,.16);
+  border:1px solid rgba(143,227,255,.35);font-size:9.5px;font-weight:900;color:#d8f4ff}
+.edit-info{display:flex;flex-direction:column;gap:1px;padding:6px 9px;border-radius:9px;
+  background:rgba(0,0,0,.24);margin-bottom:8px;min-height:34px}
+.edit-info b{font-size:10.5px;color:var(--cream)}
+.edit-info span{font-size:8.5px;color:var(--dim)}
+.edit-actions{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.edit-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  height:44px;border-radius:10px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.09);
+  font-size:8px;font-weight:800;letter-spacing:.2px;color:var(--muted);transition:.15s}
+.edit-action span{font-size:14px;color:#d7f3ff;line-height:1}
+.edit-action:not(:disabled):active{transform:scale(.95);background:rgba(143,227,255,.16)}
+.edit-action:disabled{opacity:.35}
+.edit-action.danger span{color:#ff9d92}
+.edit-adv-row{display:flex;align-items:center;gap:6px;margin-top:7px}
+.edit-adv-toggle{height:26px;padding:0 10px;border-radius:8px;font-size:8.5px;font-weight:800;
+  color:var(--dim);border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04)}
+.edit-adv-toggle.on{color:#bfeaff;border-color:rgba(143,227,255,.35);background:rgba(143,227,255,.1)}
+.edit-grid-btn{margin-left:auto;height:26px;padding:0 10px;border-radius:8px;font-size:8.5px;font-weight:800;
+  color:var(--dim);border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04)}
+.edit-grid-btn.on{color:#bfeaff;border-color:rgba(143,227,255,.35)}
+.edit-advanced{display:flex;align-items:center;gap:12px;margin-top:8px;padding-top:8px;
+  border-top:1px solid rgba(255,255,255,.08)}
+.edit-nudge{display:grid;grid-template-columns:repeat(3,30px);grid-template-rows:repeat(2,26px);gap:3px}
+.edit-nudge button{width:30px;height:26px;border-radius:7px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.1);font-size:12px;color:#d7f3ff}
+.edit-nudge button:active{background:rgba(143,227,255,.18)}
+.edit-nudge button[data-nudge="0,-1"]{grid-column:2;grid-row:1}
+.edit-nudge button[data-nudge="-1,0"]{grid-column:1;grid-row:2}
+.edit-nudge button[data-nudge="0,1"]{grid-column:2;grid-row:2}
+.edit-nudge button[data-nudge="1,0"]{grid-column:3;grid-row:2}
+.edit-tip{font-size:8.5px;line-height:1.5;color:var(--dim);margin:0}
+body.editing #pauseChip{display:none}
+@media (max-width:640px){
+  #editBar{bottom:10px;padding:8px 9px 9px;border-radius:14px}
+  .edit-actions{grid-template-columns:repeat(3,1fr);gap:4px}
+  .edit-action{height:38px;font-size:7.5px}
+  .edit-advanced{flex-direction:column;align-items:flex-start;gap:8px}
+  .edit-tip{font-size:8px}
+}
+
 /* ============ RANDOM EVENTS ============ */
 #eventCard{position:fixed;z-index:16;top:126px;left:50%;width:min(360px,92vw);
   transform:translateX(-50%) translateY(-8px);padding:9px 12px 10px;border-radius:14px;
@@ -777,6 +828,7 @@ body.playing #objective{opacity:1;transform:none}
     <span class="tools-divider" aria-hidden="true"></span>
     <button class="tool-pill store-chip" id="storeChip" title="Trocar de loja" aria-haspopup="true" aria-expanded="false"><span class="tp-ico">🏠</span><span class="tp-txt sc-label" id="storeVal">Matriz</span><span class="sc-caret" aria-hidden="true">▾</span></button>
     <button class="tool-pill" id="manageBtn" title="Construir, cardápio, melhorias e equipe"><span class="tp-ico">📋</span><span class="tp-txt">Gerenciar</span></button>
+    <button class="tool-pill" id="editBtn" title="Editar layout (F)"><span class="tp-ico">✏️</span><span class="tp-txt">Editar</span></button>
     <div class="utility-group">
       <button class="icon-btn js-open-settings" id="settingsBtnGame" title="Definições" aria-label="Definições">⚙️</button>
       <button class="icon-btn" id="soundBtn" title="Ativar/desativar som">🔊</button>
@@ -805,6 +857,36 @@ body.playing #objective{opacity:1;transform:none}
   <span class="bb-txt">Posicionando <b id="bbName">Mesa</b></span>
   <span class="bb-key">ESC cancela</span>
   <button id="bbCancel" title="Cancelar construção">✕</button>
+</div>
+
+<div id="editBar" aria-hidden="true">
+  <div class="edit-head">
+    <span class="edit-title">✏️ Edição</span>
+    <span class="edit-paused">Jogo pausado</span>
+    <button type="button" class="edit-done" id="editDone">Concluir</button>
+  </div>
+  <div class="edit-info" id="editInfo"><b>Nenhum móvel selecionado</b><span>Toque em uma mesa, máquina ou decoração.</span></div>
+  <div class="edit-actions">
+    <button type="button" class="edit-action" id="editMove"><span>✥</span>Mover</button>
+    <button type="button" class="edit-action" id="editRotate"><span>⟳</span>Girar</button>
+    <button type="button" class="edit-action" id="editDuplicate"><span>⧉</span>Duplicar</button>
+    <button type="button" class="edit-action danger" id="editRemove"><span>🗑</span>Remover</button>
+    <button type="button" class="edit-action" id="editUndo"><span>↶</span>Desfazer</button>
+    <button type="button" class="edit-action" id="editAdd"><span>＋</span>Adicionar</button>
+  </div>
+  <div class="edit-adv-row">
+    <button type="button" class="edit-adv-toggle" id="editAdvancedToggle">⚙ Controles completos</button>
+    <button type="button" class="edit-grid-btn" id="editGridToggle">▦ Grade</button>
+  </div>
+  <div id="editAdvanced" class="edit-advanced hidden">
+    <div class="edit-nudge" aria-label="Mover móvel selecionado">
+      <button type="button" data-nudge="0,-1" title="Mover para o fundo">↑</button>
+      <button type="button" data-nudge="-1,0" title="Mover para a esquerda">←</button>
+      <button type="button" data-nudge="0,1" title="Mover para a frente">↓</button>
+      <button type="button" data-nudge="1,0" title="Mover para a direita">→</button>
+    </div>
+    <p class="edit-tip">Setas: mover · R: girar · Del: remover · Ctrl+Z: desfazer · G: grade · F/Esc: sair</p>
+  </div>
 </div>
 
 <div id="hintTooltip"></div>

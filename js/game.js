@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   $, $$, clamp, lerp, damp, rand, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
-  ROOM, DOOR, PAY,
+  ROOM, DOOR, PAY, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
   DISHES, DISH_BY_ID, MACHINES, isStationType,
   BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
@@ -35,6 +35,7 @@ const state = {
   quality: 'quality',
   restaurantName: DEFAULT_RESTAURANT_NAME,
   expansion: 0,
+  kitchen: 0,
   money: 420,
   infiniteMoney: false,
   francos: 0,
@@ -60,6 +61,12 @@ const state = {
   buildMode: false,
   buildType: null,
   buildCat: 'machines',
+  editMode: false,
+  editMoving: false,
+  editSelected: null,
+  editAdvanced: false,
+  editWasRunning: false,
+  editShowGrid: true,
   menu: { ...DEFAULT_MENU },
   manageTab: 'build',
   closing: false,
@@ -119,6 +126,7 @@ function makeFreshStore(label) {
   return {
     label,
     expansion: 0,
+    kitchen: 0,
     money: 420 + franchisePerkLevel('capital') * 250,
     infiniteMoney: false,
     uniforms: [],
@@ -139,7 +147,10 @@ function sanitizeFurnitureList(list) {
   if (!Array.isArray(list)) return [];
   return list
     .filter((f) => f && BUILD_ITEMS[legacyType(f.type)] && Number.isFinite(f.x) && Number.isFinite(f.z))
-    .map((f) => ({ id: f.id || uid('f'), type: legacyType(f.type), x: f.x, z: f.z }));
+    .map((f) => ({
+      id: f.id || uid('f'), type: legacyType(f.type), x: f.x, z: f.z,
+      rot: Number.isFinite(f.rot) ? f.rot : 0
+    }));
 }
 function sanitizeStore(raw, index) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -162,6 +173,7 @@ function sanitizeStore(raw, index) {
   return {
     label,
     expansion: clamp(Math.round(Number(r.expansion) || 0), 0, EXPANSIONS.length),
+    kitchen: clamp(Math.round(Number(r.kitchen) || 0), 0, KITCHEN_EXPANSIONS.length),
     money: Number.isFinite(r.money) ? Math.max(0, r.money) : 420 + franchisePerkLevel('capital') * 250,
     infiniteMoney: !!r.infiniteMoney,
     uniforms,
@@ -184,6 +196,7 @@ function snapshotStore(label = state.storeLabel) {
   return {
     label: label || 'Matriz',
     expansion: state.expansion,
+    kitchen: state.kitchen,
     money: Math.round(state.money),
     infiniteMoney: !!state.infiniteMoney,
     uniforms: [...state.uniforms],
@@ -194,7 +207,7 @@ function snapshotStore(label = state.storeLabel) {
     criticVisits: { ...state.criticVisits },
     upgrades: { ...state.upgrades },
     menu: { ...state.menu },
-    furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z })),
+    furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 })),
     staff: state.staff.map((s) => ({ id: s.id, role: s.role, name: s.name })),
     stats: { ...state.stats }
   };
@@ -207,6 +220,7 @@ function snapshotActiveStore() {
 function hydrateStore(store) {
   state.storeLabel = store.label;
   state.expansion = store.expansion;
+  state.kitchen = clamp(Math.round(Number(store.kitchen) || 0), 0, KITCHEN_EXPANSIONS.length);
   state.money = store.money;
   state.infiniteMoney = store.infiniteMoney;
   state.uniforms = [...store.uniforms];
@@ -230,6 +244,10 @@ function hydrateStore(store) {
   state.franchiseConfirm = false;
   state.buildMode = false;
   state.buildType = null;
+  state.editMode = false;
+  state.editMoving = false;
+  state.editSelected = null;
+  state.editAdvanced = false;
   state.saveTimer = 0;
 }
 function applySave(data) {
@@ -328,7 +346,7 @@ function applyRestaurantName(value, { source = null, persist = true } = {}) {
    ============================================================ */
 // The grid covers the base room plus the east wing so expansions can open
 // new walkable areas without reallocating the pathfinding buffers.
-const NAV = { cell: 0.5, minX: -11.75, maxX: 20.55, minZ: -9.75, maxZ: 17.75 };
+const NAV = { cell: 0.5, minX: -11.75, maxX: 20.55, minZ: -19.35, maxZ: 17.75 };
 NAV.cols = Math.round((NAV.maxX - NAV.minX) / NAV.cell);
 NAV.rows = Math.round((NAV.maxZ - NAV.minZ) / NAV.cell);
 const NAV_N = NAV.cols * NAV.rows;
@@ -341,6 +359,19 @@ const FIXED_BLOCKS = [
   { x1: -11.75, x2: -10.0, z1: -9.4, z2: -7.9 },   // fridge
   { x1: 9.7, x2: 11.45, z1: -9.4, z2: -7.8 }       // prep table
 ];
+function getFixedBlocks() {
+  const blocks = FIXED_BLOCKS.slice();
+  if (state.kitchen > 0) {
+    // Low pass-through counter that replaced the old back wall.
+    blocks.push({ x1: -11.75, x2: -3.8, z1: -10.15, z2: -9.75 });
+    blocks.push({ x1: 3.8, x2: 11.75, z1: -10.15, z2: -9.75 });
+    // Stainless counters against the current far wall of the kitchen.
+    const farZ = -9.95 - KITCHEN_DEPTH * state.kitchen;
+    blocks.push({ x1: -10.35, x2: -4.05, z1: farZ + 0.3, z2: farZ + 1.35 });
+    blocks.push({ x1: 4.05, x2: 10.35, z1: farZ + 0.3, z2: farZ + 1.35 });
+  }
+  return blocks;
+}
 const CUSTOMER_MIN_Z = -4.62;
 
 function cellX(ix) { return NAV.minX + (ix + 0.5) * NAV.cell; }
@@ -395,8 +426,16 @@ const EXPANSION_ZONES = {
 };
 function paintWalkable(arr) {
   arr.fill(1);
-  // Base room.
-  clearWalkRect(arr, NAV.minX, 11.75, NAV.minZ, 11.75);
+  // Base room. The kitchen annex is opened separately below so the walkable
+  // grid does not leak into the city backdrop.
+  clearWalkRect(arr, NAV.minX, 11.75, -9.75, 11.75);
+  if (state.kitchen >= 1) {
+    for (let stage = 1; stage <= state.kitchen; stage++) {
+      const z2 = -9.95 - KITCHEN_DEPTH * (stage - 1);
+      const z1 = z2 - KITCHEN_DEPTH;
+      clearWalkRect(arr, NAV.minX, 11.75, z1, z2);
+    }
+  }
   if (state.expansion >= 1) {
     // Doorway cut into the east half-wall.
     clearWalkRect(arr, 11.4, 12.3, 1.2, 6.8);
@@ -423,14 +462,15 @@ function furnitureHalf(f) {
     default: return [0.44, 0.44];
   }
 }
-function buildBlockedArrays(extra) {
+function buildBlockedArrays(extra, ignoreId = null) {
   paintWalkable(navStaffTmp);
   paintWalkable(navCustTmp);
-  for (const b of FIXED_BLOCKS) {
+  for (const b of getFixedBlocks()) {
     markRect(navStaffTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
     markRect(navCustTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
   }
-  const all = extra ? state.furniture.concat([extra]) : state.furniture;
+  const base = ignoreId ? state.furniture.filter((f) => f.id !== ignoreId) : state.furniture;
+  const all = extra ? base.concat([extra]) : base;
   for (const f of all) {
     const [hx, hz] = furnitureHalf(f);
     markRect(navStaffTmp, f.x, f.z, hx, hz);
@@ -621,20 +661,32 @@ function reachable(seen, x, z) {
 }
 
 function seatWorld(table, seat) {
-  return { x: table.x + seat.x, z: table.z + seat.z };
+  const rot = table.rot || 0;
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  return {
+    x: table.x + seat.x * cos + seat.z * sin,
+    z: table.z - seat.x * sin + seat.z * cos
+  };
 }
 function stoveFront(stove) {
-  return { x: stove.x, z: stove.z + 1.35 };
+  const rot = stove.rot || 0;
+  return { x: stove.x + 1.35 * Math.sin(rot), z: stove.z + 1.35 * Math.cos(rot) };
 }
 function tablePlatePos(table, seat) {
-  return { x: table.x + seat.plate[0], z: table.z + seat.plate[1] };
+  const rot = table.rot || 0;
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  return {
+    x: table.x + seat.plate[0] * cos + seat.plate[1] * sin,
+    z: table.z - seat.plate[0] * sin + seat.plate[1] * cos
+  };
 }
 
-function validateLayout(candidate) {
-  const arrays = buildBlockedArrays(candidate || null);
+function validateLayout(candidate, ignoreId = null) {
+  const arrays = buildBlockedArrays(candidate || null, ignoreId);
   const custSeen = floodReach(DOOR.x, 10.55, arrays.cust);
   if (!reachable(custSeen, PAY.x, PAY.z)) return { ok: false, reason: 'O caixa precisa ficar acessível.' };
-  const tables = state.furniture.filter((f) => f.type === 'table');
+  const baseFurniture = ignoreId ? state.furniture.filter((f) => f.id !== ignoreId) : state.furniture;
+  const tables = baseFurniture.filter((f) => f.type === 'table');
   if (candidate && candidate.type === 'table') tables.push(candidate);
   for (const t of tables) {
     for (const seat of t.mesh ? t.mesh.userData.seats : t.seats) {
@@ -644,7 +696,7 @@ function validateLayout(candidate) {
   }
   const staffSeen = floodReach(0, -7.0, arrays.staff);
   if (!reachable(staffSeen, 0, 1.0)) return { ok: false, reason: 'A equipe ficaria presa na cozinha.' };
-  const stations = state.furniture.filter((f) => isStationType(f.type));
+  const stations = baseFurniture.filter((f) => isStationType(f.type));
   if (candidate && isStationType(candidate.type)) stations.push(candidate);
   for (const s of stations) {
     const p = stoveFront(s);
@@ -662,6 +714,16 @@ const TABLE_SLOTS = [];
 const STOVE_SLOTS = [-8, -4, 0, 4, 8].map((x) => ({ x, z: -8 }));
 const DECOR_SLOTS = [];
 for (let x = -10; x <= 10; x += 2) for (const z of [-3, 1, 5, 9]) DECOR_SLOTS.push({ x, z });
+
+/* Each kitchen annex opens a new row of machine and decoration slots. */
+const KITCHEN_STATION_SLOTS = [];
+const KITCHEN_DECOR_SLOTS = [];
+for (let stage = 1; stage <= KITCHEN_EXPANSIONS.length; stage++) {
+  const z = -11.8 - KITCHEN_DEPTH * (stage - 1);
+  for (const x of [-8, -4, 0, 4, 8]) KITCHEN_STATION_SLOTS.push({ x, z, kitchen: stage });
+  KITCHEN_DECOR_SLOTS.push({ x: -10.6, z, kitchen: stage });
+  KITCHEN_DECOR_SLOTS.push({ x: 10.6, z, kitchen: stage });
+}
 
 /* Expansion slots stay hidden until their wing is open. `exp` is the stage
    required, so the build grid grows gradually with the restaurant. */
@@ -691,6 +753,7 @@ let buildMarkers = [];
 let ghostGroup = null;
 let ghostType = null;
 let ghostSlot = null;
+let ghostIgnoreId = null;
 let validationCache = new Map();
 
 const ghostMat = new THREE.MeshBasicMaterial({ color: '#74d68d', transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
@@ -699,23 +762,42 @@ const markerMatValid = new THREE.MeshBasicMaterial({ color: '#74d68d', transpare
 const markerMatBlocked = new THREE.MeshBasicMaterial({ color: '#ff6b5e', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
 const markerMatPoor = new THREE.MeshBasicMaterial({ color: '#f5b942', transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
 
+const editRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.62, 0.78, 36),
+  new THREE.MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+);
+editRing.rotation.x = -Math.PI / 2;
+editRing.position.y = 0.05;
+editRing.visible = false;
+editRing.renderOrder = 6;
+world.add(editRing);
+
 const buildGrid = new THREE.GridHelper(24, 24, '#9ab59f', '#8aa08d');
 buildGrid.position.set(0, 0.028, 1);
 buildGrid.material.transparent = true;
 buildGrid.material.opacity = 0.22;
 buildGrid.material.depthWrite = false;
 buildGroup.add(buildGrid);
+function updateBuildGrid() {
+  const north = state.kitchen > 0 ? -9.95 - KITCHEN_DEPTH * state.kitchen - 0.2 : -11;
+  const south = 13;
+  const length = south - north;
+  buildGrid.position.z = (south + north) / 2;
+  buildGrid.scale.z = length / 24;
+  buildGrid.visible = state.editShowGrid;
+}
 
 function getBuildSlots(type) {
   let slots;
   if (type === 'table') slots = TABLE_SLOTS.concat(EXPANSION_TABLE_SLOTS);
-  else if (isStationType(type)) slots = STOVE_SLOTS.concat(EXPANSION_STATION_SLOTS);
-  else slots = DECOR_SLOTS.concat(EXPANSION_DECOR_SLOTS);
-  return slots.filter((s) => (s.exp || 0) <= state.expansion);
+  else if (isStationType(type)) slots = STOVE_SLOTS.concat(EXPANSION_STATION_SLOTS, KITCHEN_STATION_SLOTS);
+  else slots = DECOR_SLOTS.concat(EXPANSION_DECOR_SLOTS, KITCHEN_DECOR_SLOTS);
+  return slots.filter((s) => (s.exp || 0) <= state.expansion && (s.kitchen || 0) <= state.kitchen);
 }
-function isSlotOccupied(type, x, z) {
+function isSlotOccupied(type, x, z, ignoreId = null) {
   const large = type === 'table' || isStationType(type);
   for (const f of state.furniture) {
+    if (ignoreId && f.id === ignoreId) continue;
     const d = dist2(x, z, f.x, f.z);
     if (large) {
       if (f.type === 'table' || isStationType(f.type)) { if (d < 2.8) return true; }
@@ -727,7 +809,7 @@ function isSlotOccupied(type, x, z) {
       else if (d < 1.25) return true;
     }
   }
-  for (const b of FIXED_BLOCKS) {
+  for (const b of getFixedBlocks()) {
     const cx = clamp(x, b.x1, b.x2), cz = clamp(z, b.z1, b.z2);
     if (dist2(x, z, cx, cz) < 1.05) return true;
   }
@@ -742,10 +824,10 @@ function spendMoney(cost) {
   state.money -= cost;
   return true;
 }
-function validationKey(type, x, z) {
-  return type + ':' + x.toFixed(2) + ':' + z.toFixed(2) + ':' + state.furniture.length + ':' + state.money + ':' + buildCost(type);
+function validationKey(type, x, z, ignoreId = null) {
+  return type + ':' + x.toFixed(2) + ':' + z.toFixed(2) + ':' + state.furniture.length + ':' + state.money + ':' + buildCost(type) + ':' + (ignoreId || '');
 }
-function checkPlacement(type, x, z) {
+function checkPlacement(type, x, z, opts = {}) {
   const item = BUILD_ITEMS[type];
   if (!item) return { ok: false, reason: 'Item inválido.' };
   if ((item.expansion || 0) > state.expansion) {
@@ -753,14 +835,15 @@ function checkPlacement(type, x, z) {
   }
   const slot = getBuildSlots(type).some((s) => Math.abs(s.x - x) < 0.01 && Math.abs(s.z - z) < 0.01);
   if (!slot) return { ok: false, reason: 'Posição fora da grade.' };
-  if (isSlotOccupied(type, x, z)) return { ok: false, reason: 'Este espaço já está ocupado.' };
+  const ignoreId = opts.ignoreId || null;
+  if (isSlotOccupied(type, x, z, ignoreId)) return { ok: false, reason: 'Este espaço já está ocupado.' };
   const cost = buildCost(type);
-  if (!hasFunds(cost)) return { ok: false, reason: 'Dinheiro insuficiente.' };
-  const key = validationKey(type, x, z);
+  if (!opts.free && !hasFunds(cost)) return { ok: false, reason: 'Dinheiro insuficiente.' };
+  const key = validationKey(type, x, z, ignoreId);
   if (validationCache.has(key)) return validationCache.get(key);
-  const candidate = { type, x, z };
+  const candidate = { type, x, z, rot: opts.rot || 0 };
   if (type === 'table') candidate.seats = TABLE_SEATS;
-  const res = validateLayout(candidate);
+  const res = validateLayout(candidate, ignoreId);
   const out = res.ok ? { ok: true, reason: '' } : { ok: false, reason: res.reason };
   validationCache.set(key, out);
   return out;
@@ -775,7 +858,7 @@ function nearestSlot(type, x, z) {
 }
 
 function makeFurnitureObject(def) {
-  const f = { id: def.id || uid('f'), type: def.type, x: def.x, z: def.z };
+  const f = { id: def.id || uid('f'), type: def.type, x: def.x, z: def.z, rot: def.rot || 0 };
   let mesh;
   if (def.type === 'table') {
     mesh = makeTableMesh();
@@ -795,6 +878,7 @@ function makeFurnitureObject(def) {
     mesh = makeDecorMesh(def.type);
   }
   mesh.position.set(def.x, 0, def.z);
+  mesh.rotation.y = f.rot;
   if (def.type === 'table' || isStationType(def.type)) f.label = createWorldLabel('stove');
   mesh.userData.interactive = { kind: def.type, ref: f };
   mesh.traverse((o) => { if (o.isMesh) { o.userData.interactive = mesh.userData.interactive; } });
@@ -898,10 +982,12 @@ function clearGhost() {
   }
   ghostType = null;
   ghostSlot = null;
+  ghostIgnoreId = null;
 }
-function makeGhost(type) {
+function makeGhost(type, ignoreId = null) {
   clearGhost();
   ghostType = type;
+  ghostIgnoreId = ignoreId;
   let model;
   if (type === 'table') model = makeTableMesh();
   else if (isStationType(type)) model = makeStationMesh(type);
@@ -934,8 +1020,9 @@ function updateGhost(slot) {
   }
   ghostGroup.visible = true;
   ghostGroup.position.set(slot.x, 0, slot.z);
+  ghostGroup.rotation.y = state.editMoving && state.editSelected ? (state.editSelected.rot || 0) : 0;
   ghostSlot = slot;
-  const check = checkPlacement(state.buildType, slot.x, slot.z);
+  const check = checkPlacement(state.buildType, slot.x, slot.z, { ignoreId: ghostIgnoreId });
   ghostMat.color.set(check.ok ? '#74d68d' : '#ff6b5e');
   ghostRingMat.color.set(check.ok ? '#74d68d' : '#ff6b5e');
 }
@@ -945,11 +1032,12 @@ function refreshBuildMarkers() {
     disposeGeometrySafe(m);
   }
   buildMarkers = [];
-  if (!state.buildMode || !state.buildType) return;
+  const editingMove = state.editMode && state.editMoving;
+  if (!state.buildType || (!state.buildMode && !editingMove)) return;
   const type = state.buildType;
   const slots = getBuildSlots(type);
   for (const slot of slots) {
-    const check = checkPlacement(type, slot.x, slot.z);
+    const check = checkPlacement(type, slot.x, slot.z, { ignoreId: ghostIgnoreId });
     let mat = markerMatBlocked;
     if (check.ok) mat = markerMatValid;
     else if (check.reason === 'Dinheiro insuficiente.') mat = markerMatPoor;
@@ -1003,6 +1091,11 @@ function exitBuildMode() {
   $('#buildBanner').classList.remove('show');
   document.body.classList.remove('building');
   hideTooltip();
+  if (returnToEditAfterBuild && !$('#manageModal').classList.contains('hidden')) return;
+  if (returnToEditAfterBuild) {
+    returnToEditAfterBuild = false;
+    enterEditMode();
+  }
 }
 function placeAtPointer(x, z) {
   if (!state.buildMode || !state.buildType) return;
@@ -1013,6 +1106,351 @@ function placeAtPointer(x, z) {
   addFurniture(state.buildType, slot.x, slot.z);
   // One item per visit keeps accidental double purchases away.
   exitBuildMode();
+}
+
+/* ---------------- PAUSED LAYOUT EDITOR ---------------- */
+const editUndoStack = [];
+let editAddMenuOpen = false;
+let returnToEditAfterBuild = false;
+function clearBuildMarkers() {
+  for (const m of buildMarkers) {
+    buildGroup.remove(m);
+    disposeGeometrySafe(m);
+  }
+  buildMarkers = [];
+}
+function editItemName(f) {
+  return BUILD_ITEMS[f.type]?.name || 'Móvel';
+}
+function editRingSize(f) {
+  return f.type === 'table' || isStationType(f.type) ? 1.9 : 0.95;
+}
+function updateEditRing() {
+  if (!state.editMode || !state.editSelected) {
+    editRing.visible = false;
+    return;
+  }
+  const f = state.editSelected;
+  editRing.position.set(f.x, 0.05, f.z);
+  editRing.scale.setScalar(editRingSize(f));
+  editRing.visible = true;
+}
+function pushEditUndo(action) {
+  editUndoStack.push(action);
+  if (editUndoStack.length > 20) editUndoStack.shift();
+}
+function clearEditSelection() {
+  state.editSelected = null;
+  editRing.visible = false;
+}
+function selectFurnitureForEdit(f) {
+  if (!f) {
+    clearEditSelection();
+    refreshEditUI();
+    return;
+  }
+  if (state.editMoving) cancelEditMove();
+  state.editSelected = f;
+  state.buildType = null;
+  buildGroup.visible = state.editMode;
+  updateEditRing();
+  refreshEditUI();
+  sfx.click();
+}
+function refreshEditUI() {
+  const bar = $('#editBar');
+  if (!bar) return;
+  bar.classList.toggle('show', state.editMode);
+  bar.setAttribute('aria-hidden', String(!state.editMode));
+  const f = state.editSelected;
+  const info = $('#editInfo');
+  if (info) {
+    info.innerHTML = f
+      ? `<b>${editItemName(f)}</b><span>Posição ${f.x.toFixed(1)} · ${f.z.toFixed(1)}${state.editMoving ? ' · escolha um espaço verde' : ''}</span>`
+      : '<b>Nenhum móvel selecionado</b><span>Toque em uma mesa, máquina ou decoração.</span>';
+  }
+  const has = !!f;
+  for (const id of ['editMove', 'editRotate', 'editRemove', 'editDuplicate']) {
+    const btn = $('#' + id);
+    if (btn) btn.disabled = !has;
+  }
+  const advanced = $('#editAdvanced');
+  if (advanced) advanced.classList.toggle('hidden', !state.editAdvanced);
+  const advBtn = $('#editAdvancedToggle');
+  if (advBtn) advBtn.classList.toggle('on', state.editAdvanced);
+  const undo = $('#editUndo');
+  if (undo) undo.disabled = editUndoStack.length === 0;
+  $$('.edit-nudge [data-nudge]').forEach((btn) => { btn.disabled = !has; });
+  const editBtn = $('#editBtn');
+  if (editBtn) {
+    editBtn.classList.toggle('on', state.editMode);
+    editBtn.setAttribute('aria-pressed', String(state.editMode));
+  }
+  const grid = $('#editGridToggle');
+  if (grid) {
+    grid.classList.toggle('on', state.editShowGrid);
+    grid.textContent = state.editShowGrid ? '▦ Grade' : '▢ Grade';
+  }
+}
+function enterEditMode() {
+  if (!state.started || state.summaryOpen || state.editMode) return;
+  if (state.buildMode) exitBuildMode();
+  if (!$('#manageModal').classList.contains('hidden')) closeManage();
+  state.editMode = true;
+  state.editMoving = false;
+  state.editSelected = null;
+  state.buildType = null;
+  state.editAdvanced = false;
+  state.editShowGrid = true;
+  editUndoStack.length = 0;
+  if (state.started && !state.paused && !state.summaryOpen) {
+    state.editWasRunning = true;
+    setSpeed(0);
+  } else {
+    state.editWasRunning = false;
+  }
+  buildGroup.visible = true;
+  updateBuildGrid();
+  updateEditRing();
+  document.body.classList.add('editing');
+  hideTooltip();
+  hoverRing.visible = false;
+  refreshEditUI();
+  sfx.click();
+  toast('Modo edição: jogo pausado. Toque em um móvel para mover, girar ou remover.', 'gold', '✏️');
+}
+function exitEditMode() {
+  if (!state.editMode) return;
+  if (state.editMoving) cancelEditMove();
+  state.editMode = false;
+  state.editMoving = false;
+  state.buildType = null;
+  clearEditSelection();
+  clearGhost();
+  clearBuildMarkers();
+  buildGroup.visible = false;
+  $('#buildBanner').classList.remove('show');
+  document.body.classList.remove('editing');
+  hideTooltip();
+  refreshEditUI();
+  if (state.editWasRunning) {
+    state.editWasRunning = false;
+    if (state.started && !state.summaryOpen) setSpeed(1);
+  }
+  sfx.click();
+}
+function openEditAddMenu() {
+  if (!state.editMode) return;
+  if (state.editMoving) cancelEditMove();
+  // Open the existing catalog while preserving the paused-editing context.
+  // closeManage()/exitBuildMode() decide whether to reopen the editor or resume.
+  editAddMenuOpen = true;
+  returnToEditAfterBuild = true;
+  state.editWasRunning = true;
+  exitEditMode();
+  openManage('build');
+}
+function startEditMove() {
+  const f = state.editSelected;
+  if (!f) return;
+  state.editMoving = true;
+  state.buildType = f.type;
+  buildGroup.visible = true;
+  makeGhost(f.type, f.id);
+  refreshBuildMarkers();
+  $('#buildBanner').classList.add('show');
+  $('#bbIcon').textContent = BUILD_ITEMS[f.type]?.icon || '✏️';
+  $('#bbName').textContent = editItemName(f);
+  hideTooltip();
+  refreshEditUI();
+  sfx.click();
+}
+function cancelEditMove() {
+  state.editMoving = false;
+  state.buildType = null;
+  clearGhost();
+  clearBuildMarkers();
+  buildGroup.visible = state.editMode;
+  $('#buildBanner').classList.remove('show');
+  hideTooltip();
+  refreshEditUI();
+}
+function placeSelectedAt(x, z) {
+  const f = state.editSelected;
+  if (!f || !state.editMoving) return;
+  const slot = nearestSlot(f.type, x, z);
+  if (!slot) { sfx.error(); toast('Aproxime o cursor de um espaço da grade.', 'bad', '📍'); return; }
+  const check = checkPlacement(f.type, slot.x, slot.z, { ignoreId: f.id });
+  if (!check.ok) { sfx.error(); toast(check.reason, 'bad', '🚫'); return; }
+  pushEditUndo({ kind: 'move', id: f.id, x: f.x, z: f.z, rot: f.rot || 0 });
+  f.x = slot.x;
+  f.z = slot.z;
+  f.mesh.position.set(f.x, 0, f.z);
+  markShadowsDirty();
+  rebuildNav();
+  validationCache.clear();
+  cancelEditMove();
+  updateEditRing();
+  refreshEditUI();
+  spawnBuildDust(f.x, f.z);
+  writeSave();
+  sfx.build();
+  toast(editItemName(f) + ' movido.', 'good', '✏️');
+}
+function rotateSelected() {
+  const f = state.editSelected;
+  if (!f) return;
+  const prev = f.rot || 0;
+  const next = (prev + Math.PI / 2) % (Math.PI * 2);
+  const res = validateLayout({ ...f, rot: next }, f.id);
+  if (!res.ok) {
+    sfx.error();
+    toast(res.reason, 'bad', '🚫');
+    return;
+  }
+  pushEditUndo({ kind: 'rotate', id: f.id, rot: prev });
+  f.rot = next;
+  f.mesh.rotation.y = next;
+  markShadowsDirty();
+  rebuildNav();
+  validationCache.clear();
+  updateEditRing();
+  refreshEditUI();
+  writeSave();
+  sfx.click();
+  toast(editItemName(f) + ' girado 90°.', 'gold', '⟳');
+}
+function removeSelected() {
+  const f = state.editSelected;
+  if (!f) return;
+  pushEditUndo({
+    kind: 'remove',
+    def: { id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 }
+  });
+  const name = editItemName(f);
+  removeFurnitureObject(f);
+  clearEditSelection();
+  reconcileMenu();
+  refreshEditUI();
+  updateHUD(true);
+  writeSave();
+  sfx.build();
+  toast(name + ' removido. Use Desfazer para recuperar.', 'gold', '🗑️');
+}
+function duplicateSelected() {
+  const f = state.editSelected;
+  if (!f) return;
+  const slots = getBuildSlots(f.type)
+    .filter((s) => Math.abs(s.x - f.x) > 0.01 || Math.abs(s.z - f.z) > 0.01)
+    .sort((a, b) => dist2(a.x, a.z, f.x, f.z) - dist2(b.x, b.z, f.x, f.z));
+  const target = slots.find((s) => checkPlacement(f.type, s.x, s.z).ok);
+  if (!target) {
+    sfx.error();
+    toast('Não há espaço livre ou caixa suficiente para uma cópia.', 'bad', '🚫');
+    return;
+  }
+  const cost = buildCost(f.type);
+  const created = addFurniture(f.type, target.x, target.z);
+  if (created) {
+    pushEditUndo({ kind: 'add', id: created.id, cost });
+    selectFurnitureForEdit(created);
+  }
+}
+function nudgeSelected(dx, dz) {
+  const f = state.editSelected;
+  if (!f) return;
+  const slots = getBuildSlots(f.type);
+  let best = null, bestD = Infinity;
+  for (const s of slots) {
+    const vx = s.x - f.x, vz = s.z - f.z;
+    if (dx && vx * dx <= 0.2) continue;
+    if (dz && vz * dz <= 0.2) continue;
+    if (Math.abs(vx) < 0.01 && Math.abs(vz) < 0.01) continue;
+    const d = Math.hypot(vx, vz);
+    if (d >= bestD) continue;
+    if (!checkPlacement(f.type, s.x, s.z, { ignoreId: f.id }).ok) continue;
+    best = s;
+    bestD = d;
+  }
+  if (!best) {
+    sfx.error();
+    toast('Sem espaço livre nessa direção.', 'bad', '🧱');
+    return;
+  }
+  pushEditUndo({ kind: 'move', id: f.id, x: f.x, z: f.z, rot: f.rot || 0 });
+  f.x = best.x;
+  f.z = best.z;
+  f.mesh.position.set(f.x, 0, f.z);
+  markShadowsDirty();
+  rebuildNav();
+  validationCache.clear();
+  updateEditRing();
+  refreshEditUI();
+  writeSave();
+  sfx.click();
+}
+function undoEdit() {
+  const action = editUndoStack.pop();
+  if (!action) return;
+  let changed = null;
+  if (action.kind === 'move' || action.kind === 'rotate') {
+    const f = state.furniture.find((x) => x.id === action.id);
+    if (f) {
+      if (action.kind === 'move') {
+        f.x = action.x;
+        f.z = action.z;
+      } else {
+        f.rot = action.rot;
+      }
+      f.mesh.position.set(f.x, 0, f.z);
+      f.mesh.rotation.y = f.rot || 0;
+      changed = f;
+    }
+  } else if (action.kind === 'remove') {
+    const f = makeFurnitureObject({ ...action.def });
+    state.furniture.push(f);
+    changed = f;
+    reconcileMenu();
+  } else if (action.kind === 'add') {
+    const f = state.furniture.find((x) => x.id === action.id);
+    if (f) {
+      removeFurnitureObject(f);
+      if (action.cost) state.money += action.cost;
+    }
+    if (state.editSelected === f) clearEditSelection();
+  }
+  markShadowsDirty();
+  rebuildNav();
+  validationCache.clear();
+  if (changed) selectFurnitureForEdit(changed);
+  else {
+    updateEditRing();
+    refreshEditUI();
+  }
+  updateHUD(true);
+  writeSave();
+  sfx.click();
+  toast('Última alteração desfeita.', 'gold', '↶');
+}
+function toggleEditGrid() {
+  state.editShowGrid = !state.editShowGrid;
+  updateBuildGrid();
+  refreshEditUI();
+  sfx.click();
+}
+function handleEditClick(x, y) {
+  if (state.editMoving) {
+    const p = getGroundPoint(x, y);
+    if (p) placeSelectedAt(p.x, p.z);
+    return;
+  }
+  const hit = pickInteractive(x, y);
+  if (hit && (hit.kind === 'table' || BUILD_ITEMS[hit.kind])) {
+    selectFurnitureForEdit(hit.ref);
+    return;
+  }
+  clearEditSelection();
+  refreshEditUI();
 }
 
 /* ---------------- SMALL FX ---------------- */
@@ -1514,7 +1952,11 @@ function cleanPoint(table) {
   return seatWorld(table, seat);
 }
 function seatFacingRotation(table, seat) {
-  return Math.atan2(-seat.x, -seat.z);
+  const rot = table.rot || 0;
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const wx = -seat.x * cos - seat.z * sin;
+  const wz = seat.x * sin - seat.z * cos;
+  return Math.atan2(wx, wz);
 }
 
 /* ---------------- ORDERS / COOKING ---------------- */
@@ -1674,7 +2116,8 @@ class Customer extends Actor {
     if (!runtime.customers.includes(this)) return;
     this.state = 'deciding';
     this.seated = true;
-    this.setPosition(this.table.x + this.seat.x, this.table.z + this.seat.z);
+    const seatPos = seatWorld(this.table, this.seat);
+    this.setPosition(seatPos.x, seatPos.z);
     this.root.rotation.y = seatFacingRotation(this.table, this.seat);
     this.decideTimer = rand(3.4, 6.2) * (1 - clamp((state.reputation - 2) * 0.025, 0, 0.15));
     sfx.tone(1568, 0.07, 'sine', 0.035);
@@ -2993,6 +3436,7 @@ function resetStateToNew() {
   state.uniform = 'default';
   state.reputation = 2.2;
   state.expansion = 0;
+  state.kitchen = 0;
   state.day = 1;
   state.dayTime = 0;
   state.criticVisits = { 4: false, 5: false };
@@ -3015,11 +3459,12 @@ function buildShowcase() {
   tables.slice(0, 3).forEach((t, i) => {
     const seat = t.seats[(i + 1) % 4];
     seat.customer = 'showcase';
+    const seatPos = seatWorld(t, seat);
     const a = new Actor('customer', makeCharacter('customer', {
       skin: pick(SKIN_COLORS), shirt: pick(SHIRT_COLORS), pants: pick(PANTS_COLORS),
       hair: pick(HAIR_COLORS), hairStyle: pick(['short', 'bun', 'long', 'cap', 'curly']),
       scale: rand(0.92, 1.03)
-    }), { x: t.x + seat.x, z: t.z + seat.z, navMode: 'customer', rot: seatFacingRotation(t, seat) });
+    }), { x: seatPos.x, z: seatPos.z, navMode: 'customer', rot: seatFacingRotation(t, seat) });
     a.seated = true;
     a.root.position.y = -0.13;
     a.label.el.style.display = 'none';
@@ -3040,13 +3485,15 @@ function startGame(continueSave, opts = {}) {
   $('#helpModal').classList.add('hidden');
   $('#settingsModal').classList.add('hidden');
   $('#dayModal').classList.add('hidden');
+  if (state.editMode) exitEditMode();
   resetRuntime();
   clearFurniture();
   state.expansion = 0;
+  state.kitchen = 0;
   refreshExpansionGeometry();
   if (save) {
     applySave(save);
-    const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z }));
+    const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 }));
     state.furniture = [];
     if (defs.length) {
       for (const d of defs) state.furniture.push(makeFurnitureObject(d));
@@ -3058,6 +3505,7 @@ function startGame(continueSave, opts = {}) {
     resetStateToNew();
     buildInitialFurniture();
   }
+  syncKitchenEnvironment();
   refreshExpansionGeometry();
   rebuildNav();
   updateCameraForExpansion(true);
@@ -3127,6 +3575,7 @@ function enterStore(index, opts = {}) {
   if (!target) return false;
   if (!opts.force && index === state.storeIndex && state.started) return false;
   if (state.buildMode) exitBuildMode();
+  if (state.editMode) exitEditMode();
   resetRuntime();
   clearFurniture();
   $('#dayModal').classList.add('hidden');
@@ -3134,13 +3583,14 @@ function enterStore(index, opts = {}) {
   $('#pauseChip').classList.remove('show');
   state.storeIndex = index;
   hydrateStore(target);
-  const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z }));
+  const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 }));
   state.furniture = [];
   if (defs.length) {
     for (const d of defs) state.furniture.push(makeFurnitureObject(d));
   } else {
     buildInitialFurniture();
   }
+  syncKitchenEnvironment();
   refreshExpansionGeometry();
   rebuildNav();
   updateCameraForExpansion(true);
@@ -3570,6 +4020,51 @@ function canExpand(stage) {
   return { ok: true, reason: '', reqs };
 }
 
+/* ---------------- KITCHEN EXPANSIONS ---------------- */
+function kitchenExpansionRequirements(level) {
+  return [
+    {
+      ok: state.kitchen >= level - 1,
+      label: level > 1 ? 'Anexo anterior concluído' : 'Cozinha base em funcionamento'
+    }
+  ];
+}
+function canExpandKitchen(level) {
+  const exp = KITCHEN_EXPANSION_BY_LEVEL[level];
+  if (!exp) return { ok: false, reason: 'Anexo inválido.' };
+  if (state.kitchen >= level) return { ok: false, reason: 'Anexo já concluído.' };
+  if (state.kitchen !== level - 1) return { ok: false, reason: 'Conclua o anexo anterior primeiro.' };
+  const reqs = kitchenExpansionRequirements(level);
+  if (reqs.some((r) => !r.ok)) return { ok: false, reason: 'Requisitos pendentes.', reqs };
+  if (!hasFunds(exp.cost)) return { ok: false, reason: 'Dinheiro insuficiente.', reqs };
+  return { ok: true, reason: '', reqs };
+}
+function buyKitchenExpansion(level) {
+  const exp = KITCHEN_EXPANSION_BY_LEVEL[level];
+  const gate = canExpandKitchen(level);
+  if (!exp) return;
+  if (!gate.ok) {
+    sfx.error();
+    toast(gate.reason, 'bad', '🔒');
+    return;
+  }
+  spendMoney(exp.cost);
+  state.stats.spent += exp.cost;
+  state.dayStats.spent += exp.cost;
+  state.kitchen = level;
+  syncKitchenEnvironment();
+  rebuildNav();
+  validationCache.clear();
+  if (state.buildMode) refreshBuildMarkers();
+  updateCameraForExpansion(false);
+  sfx.hire();
+  sfx.build();
+  toast(`${exp.name} inaugurado! Cozinha com ${1 + state.kitchen}× o espaço original.`, 'good', exp.icon);
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+}
+
 /* ---------------- FRANCHISE / PRESTIGE ---------------- */
 function franchisePerkLevel(id) {
   return state.franchisePerks[id] || 0;
@@ -3691,6 +4186,29 @@ function openFranchise() {
   writeSave();
 }
 function renderExpansionContent() {
+  const kitchenCards = KITCHEN_EXPANSIONS.map((exp) => {
+    const built = state.kitchen >= exp.level;
+    const next = state.kitchen + 1 === exp.level;
+    const gate = canExpandKitchen(exp.level);
+    const reqs = kitchenExpansionRequirements(exp.level);
+    const reqHtml = reqs.map((r) => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '•'} ${r.label}</li>`).join('');
+    const unlockHtml = exp.unlocks.map((u) => `<span class="exp-unlock">${u}</span>`).join('');
+    const button = built ? 'Concluído' : !next ? 'Bloqueado'
+      : gate.ok ? 'Ampliar'
+        : (!hasFunds(exp.cost) && reqs.every((r) => r.ok)) ? 'Sem caixa' : 'Requisitos';
+    return cardHTML({
+      icon: exp.icon, name: exp.name,
+      sub: built ? `Cozinha com ${1 + exp.level}× o espaço original`
+        : next ? `Anexo ${exp.level} de ${KITCHEN_EXPANSIONS.length}`
+          : `Depois de ${KITCHEN_EXPANSION_BY_LEVEL[exp.level - 1].name}`,
+      desc: exp.desc,
+      price: built ? 'Concluído' : fmtMoney(exp.cost),
+      button,
+      disabled: built || !next || !gate.ok,
+      extra: `<ul class="exp-reqs">${reqHtml}</ul><div class="exp-unlocks">${unlockHtml}</div>`,
+      data: next ? `data-kitchen-expand="${exp.level}"` : ''
+    });
+  }).join('');
   const cards = EXPANSIONS.map((exp) => {
     const built = state.expansion >= exp.id;
     const next = state.expansion + 1 === exp.id;
@@ -3714,7 +4232,11 @@ function renderExpansionContent() {
       data: next ? `data-expand="${exp.id}"` : ''
     });
   }).join('');
-  return `<p class="manage-section-note">Expanda quando a equipe base estiver no máximo, todas as melhorias concluídas e todos os uniformes comprados. Cada etapa abre espaço físico, um funcionário especialista e itens exclusivos.</p>
+  return `<div class="franchise-section-title">Cozinha · ${1 + state.kitchen}× de espaço</div>
+    <p class="manage-section-note">Cada anexo adiciona uma ala inteira atrás da cozinha e cinco novos espaços para máquinas. A cozinha base já conta como 1×; os dois anexos levam o total a 3×.</p>
+    <div class="manage-grid exp-grid">${kitchenCards}</div>
+    <div class="franchise-section-title">Salão e jardins</div>
+    <p class="manage-section-note">Expanda o salão quando a equipe base estiver no máximo, todas as melhorias concluídas e todos os uniformes comprados. Cada etapa abre espaço físico, um funcionário especialista e itens exclusivos.</p>
     <div class="manage-grid exp-grid">${cards}</div>`;
 }
 
@@ -3840,9 +4362,11 @@ function refreshExpansionGeometry() {
   markShadowsDirty();
 }
 function updateCameraForExpansion(instant = false) {
-  // Slide the isometric focus east as the restaurant grows.
+  // Slide the isometric focus east as the dining wings grow and pull the
+  // target north as the kitchen gains annexes.
   CAM_VIEW.x = state.expansion ? 2.2 + (state.expansion - 1) * 0.7 : 0;
-  CAM_VIEW.dist = 45 + state.expansion * 6;
+  CAM_VIEW.z = 3.6 - state.kitchen * 1.7;
+  CAM_VIEW.dist = 45 + state.expansion * 6 + state.kitchen * 5.5;
   resetCameraView(instant);
 }
 function buyExpansion(stage) {
@@ -3981,6 +4505,7 @@ let manageWasRunning = false;
 function openManage(tab) {
   if (tab) state.manageTab = tab;
   if (state.buildMode) exitBuildMode();
+  if (state.editMode) exitEditMode();
   $('#manageModal').classList.remove('hidden');
   if (state.started && !state.paused && !state.summaryOpen) {
     manageWasRunning = true;
@@ -3996,6 +4521,11 @@ function closeManage() {
   if (manageWasRunning) {
     manageWasRunning = false;
     if (state.started && !state.summaryOpen) setSpeed(1);
+  }
+  if (editAddMenuOpen) {
+    editAddMenuOpen = false;
+    returnToEditAfterBuild = false;
+    enterEditMode();
   }
 }
 function renderAllPanels() {
@@ -4202,6 +4732,45 @@ function updateHover(x, y) {
     hideTooltip();
     return;
   }
+  if (state.editMode) {
+    if (state.editMoving) {
+      const p = getGroundPoint(x, y);
+      if (p) {
+        const slot = nearestSlot(state.buildType, p.x, p.z);
+        updateGhost(slot);
+        if (slot) {
+          const check = checkPlacement(state.buildType, slot.x, slot.z, { ignoreId: ghostIgnoreId });
+          showTooltip(
+            check.ok ? 'Mover ' + BUILD_ITEMS[state.buildType].name : 'Posição inválida',
+            check.ok ? 'Clique para confirmar' : check.reason,
+            x, y
+          );
+        } else {
+          hideTooltip();
+        }
+      } else {
+        updateGhost(null);
+        hideTooltip();
+      }
+      hoverRing.visible = false;
+      renderer.domElement.style.cursor = 'crosshair';
+      return;
+    }
+    const hit = pickInteractive(x, y);
+    if (hit && (hit.kind === 'table' || BUILD_ITEMS[hit.kind])) {
+      const f = hit.ref;
+      hoverRing.position.set(f.x, 0.045, f.z);
+      hoverRing.scale.setScalar(editRingSize(f));
+      hoverRing.visible = true;
+      showTooltip('Editar ' + editItemName(f), 'Clique para selecionar', x, y);
+      renderer.domElement.style.cursor = 'pointer';
+    } else {
+      hoverRing.visible = false;
+      hideTooltip();
+      renderer.domElement.style.cursor = 'default';
+    }
+    return;
+  }
   if (state.buildMode) {
     const p = getGroundPoint(x, y);
     if (p) {
@@ -4251,6 +4820,10 @@ function updateHover(x, y) {
 
 function handleClick(x, y) {
   if (!state.started || state.summaryOpen) return;
+  if (state.editMode) {
+    handleEditClick(x, y);
+    return;
+  }
   if (state.buildMode) {
     const p = getGroundPoint(x, y);
     if (p) placeAtPointer(p.x, p.z);
@@ -4293,7 +4866,7 @@ function handleClick(x, y) {
 }
 
 function updateCamera(dt) {
-  if (state.started) {
+  if (state.started && !state.editMode) {
     let dx = 0, dz = 0;
     if (keys['KeyW'] || keys['ArrowUp']) dz -= 1;
     if (keys['KeyS'] || keys['ArrowDown']) dz += 1;
@@ -4308,7 +4881,7 @@ function updateCamera(dt) {
       camRig.goal.x += (fx * dz + rx * dx) * speed * dt;
       camRig.goal.z += (fz * dz + rz * dx) * speed * dt;
       camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
-      camRig.goal.z = clamp(camRig.goal.z, -4, 14);
+      camRig.goal.z = clamp(camRig.goal.z, -4 - state.kitchen * 5, 14);
     }
     if (keys['KeyQ']) camRig.goalYaw -= 1.7 * dt;
     if (keys['KeyE']) camRig.goalYaw += 1.7 * dt;
@@ -4380,7 +4953,7 @@ function setupInput() {
         camRig.goal.x -= (rx * dx - fx * dy) * scale;
         camRig.goal.z -= (rz * dx - fz * dy) * scale;
         camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
-        camRig.goal.z = clamp(camRig.goal.z, -4, 14);
+        camRig.goal.z = clamp(camRig.goal.z, -4 - state.kitchen * 5, 14);
       }
     }
     pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
@@ -4429,9 +5002,31 @@ function setupInput() {
     keys[e.code] = true;
     if (e.code === 'Escape') {
       if ($('#criticReview')?.classList.contains('show')) closeCriticReview();
+      else if (state.editMode) {
+        if (state.editMoving) cancelEditMove();
+        else exitEditMode();
+        return;
+      }
       else if (!$('#manageModal').classList.contains('hidden')) closeManage();
       else if (state.buildMode) exitBuildMode();
       else if (!$('#helpModal').classList.contains('hidden')) closeHelp();
+    }
+    if (e.code === 'KeyF' && state.started) {
+      e.preventDefault();
+      if (state.editMode) exitEditMode();
+      else enterEditMode();
+      return;
+    }
+    if (state.editMode) {
+      if (e.code === 'KeyR' && state.editSelected) { e.preventDefault(); rotateSelected(); return; }
+      if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); removeSelected(); return; }
+      if (e.code === 'ArrowLeft') { e.preventDefault(); nudgeSelected(-1, 0); return; }
+      if (e.code === 'ArrowRight') { e.preventDefault(); nudgeSelected(1, 0); return; }
+      if (e.code === 'ArrowUp') { e.preventDefault(); nudgeSelected(0, -1); return; }
+      if (e.code === 'ArrowDown') { e.preventDefault(); nudgeSelected(0, 1); return; }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoEdit(); return; }
+      if (e.code === 'KeyG') { e.preventDefault(); toggleEditGrid(); return; }
+      if (e.code === 'KeyP' || e.code === 'KeyB' || e.code === 'KeyM' || /^Digit[0-2]$/.test(e.code)) return;
     }
     if (e.code === 'KeyP') { e.preventDefault(); togglePause(); }
     if (e.code === 'Digit0') setSpeed(0);
@@ -4451,6 +5046,7 @@ function setupInput() {
    ============================================================ */
 let helpWasRunning = false;
 function openHelp() {
+  if (state.editMode) exitEditMode();
   $('#helpModal').classList.remove('hidden');
   if (state.started && !state.paused && !state.summaryOpen) {
     helpWasRunning = true;
@@ -4526,6 +5122,27 @@ function setupUI() {
   $('#crClose')?.addEventListener('click', closeCriticReview);
   $('#criticReview')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCriticReview(); });
   $('#bbCancel').addEventListener('click', exitBuildMode);
+  $('#editBtn')?.addEventListener('click', () => {
+    if (state.editMode) exitEditMode();
+    else enterEditMode();
+  });
+  $('#editDone')?.addEventListener('click', exitEditMode);
+  $('#editMove')?.addEventListener('click', startEditMove);
+  $('#editRotate')?.addEventListener('click', rotateSelected);
+  $('#editDuplicate')?.addEventListener('click', duplicateSelected);
+  $('#editRemove')?.addEventListener('click', removeSelected);
+  $('#editUndo')?.addEventListener('click', undoEdit);
+  $('#editAdd')?.addEventListener('click', openEditAddMenu);
+  $('#editGridToggle')?.addEventListener('click', toggleEditGrid);
+  $('#editAdvancedToggle')?.addEventListener('click', () => {
+    state.editAdvanced = !state.editAdvanced;
+    refreshEditUI();
+    sfx.click();
+  });
+  $$('.edit-nudge [data-nudge]').forEach((button) => button.addEventListener('click', () => {
+    const [dx, dz] = button.dataset.nudge.split(',').map(Number);
+    nudgeSelected(dx, dz);
+  }));
   $$('.manage-tab').forEach((b) => b.addEventListener('click', () => switchManageTab(b.dataset.mtab)));
   $('#manageBody').addEventListener('click', (e) => {
     const store = e.target.closest('[data-store]');
@@ -4540,7 +5157,12 @@ function setupUI() {
       return;
     }
     const build = e.target.closest('[data-build]');
-    if (build) { closeManage(); enterBuildMode(build.dataset.build); return; }
+    if (build) {
+      if (editAddMenuOpen) editAddMenuOpen = false;
+      closeManage();
+      enterBuildMode(build.dataset.build);
+      return;
+    }
     const recipe = e.target.closest('[data-recipe]');
     if (recipe) { toggleRecipe(recipe.dataset.recipe); return; }
     const upgrade = e.target.closest('[data-upgrade]');
@@ -4553,6 +5175,8 @@ function setupUI() {
     if (testMoney) { toggleInfiniteMoney(); return; }
     const expand = e.target.closest('[data-expand]');
     if (expand) { buyExpansion(Number(expand.dataset.expand)); return; }
+    const kitchenExpand = e.target.closest('[data-kitchen-expand]');
+    if (kitchenExpand) { buyKitchenExpansion(Number(kitchenExpand.dataset.kitchenExpand)); return; }
     const perk = e.target.closest('[data-perk]');
     if (perk) { buyFranchisePerk(perk.dataset.perk); return; }
     const exchange = e.target.closest('[data-exchange]');
@@ -4577,14 +5201,35 @@ function setupUI() {
   window.addEventListener('pointerdown', () => sfx.ensure(), { once: true });
 }
 
+let envKitchenLevel = 0;
+function clearEnvironmentGroup() {
+  for (const child of envGroup.children.slice()) {
+    envGroup.remove(child);
+    child.traverse((o) => {
+      if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    });
+  }
+}
 function buildEnvironment() {
+  envKitchenLevel = state.kitchen;
   buildOutdoors();
-  buildFloor();
-  buildWalls();
-  buildCounter();
-  buildKitchenDressing();
+  buildFloor(state.kitchen);
+  buildWalls(state.kitchen);
+  buildCounter(state.kitchen);
+  buildKitchenDressing(state.kitchen);
   // The room never moves, so batch it into a handful of material groups.
   mergeStaticByMaterial(envGroup);
+}
+function rebuildEnvironment() {
+  clearEnvironmentGroup();
+  buildEnvironment();
+  freezeStaticGroup(envGroup);
+  markShadowsDirty();
+  applyEnvironmentReflections(state.quality === 'quality');
+}
+function syncKitchenEnvironment() {
+  if (envKitchenLevel !== state.kitchen) rebuildEnvironment();
+  updateBuildGrid();
 }
 function freezeStaticGroup(group) {
   group.updateMatrixWorld(true);
