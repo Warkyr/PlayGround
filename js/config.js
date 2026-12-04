@@ -32,6 +32,22 @@ const ROOM = { minX: -12, maxX: 12, minZ: -10, maxZ: 12, wallH: 3.35 };
 const DOOR = { x: 0, z: 11.15, outsideZ: 13.4 };
 const PAY = { x: 3.3, z: -4.55 };
 const KITCHEN = { minZ: -9.4, maxZ: -5.2 };
+// Each kitchen annex adds a full 24 x 4.6 m strip behind the previous one,
+// so the two purchasable stages take the work area from 1x to 3x.
+const KITCHEN_DEPTH = 4.6;
+const KITCHEN_EXPANSIONS = [
+  {
+    level: 1, name: 'Anexo da Cozinha', icon: '🍳', cost: 3200,
+    desc: 'Abre uma nova ala atrás da cozinha, com bancadas e espaço para mais máquinas.',
+    unlocks: ['+5 espaços de máquina', 'Nova ala atrás da cozinha', 'Bancadas de apoio']
+  },
+  {
+    level: 2, name: 'Cozinha Industrial', icon: '🏭', cost: 6800,
+    desc: 'Uma terceira ala transforma a cozinha em uma operação industrial.',
+    unlocks: ['+5 espaços de máquina', 'Terceira ala de trabalho', 'Ilha de apoio']
+  }
+];
+const KITCHEN_EXPANSION_BY_LEVEL = Object.fromEntries(KITCHEN_EXPANSIONS.map((k) => [k.level, k]));
 
 const DISHES = [
   { id: 'burger', name: 'Burger da casa', icon: '🍔', price: 18, time: 5.2, station: 'grill' },
@@ -283,7 +299,7 @@ const UNIFORM_BY_ID = Object.fromEntries(UNIFORMS.map((u) => [u.id, u]));
 export {
   $, $$, clamp, lerp, damp, rand, randInt, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
-  ROOM, DOOR, PAY, KITCHEN,
+  ROOM, DOOR, PAY, KITCHEN, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
   DISHES, DISH_BY_ID, MACHINES, STATION_TYPES, isStationType, stationName,
   BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
