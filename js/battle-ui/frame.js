@@ -29,6 +29,15 @@ function drawCastAura(g, state, x, y, col, p, ringW) {
   g.restore();
 }
 
+function drawContactShadow(g, x, y, rx, alpha = 0.28) {
+  g.save();
+  g.fillStyle = `rgba(0,0,0,${alpha})`;
+  g.beginPath();
+  g.ellipse(x, y + 1, rx, rx * 0.24, 0, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
 export function drawBattleFrame(state, now) {
   let dt = state.lastTime ? Math.min(0.05, (now - state.lastTime) / 1000) : 0.016;
   state.lastTime = now;
@@ -147,6 +156,7 @@ export function drawBattleFrame(state, now) {
         state.fx.burst(m.bx - 6, m.by, { count: 1, colors: ['#c9b98a', '#8a7a5a'], speedMin: 8, speedMax: 38, gravity: -8, sizeMin: 1, sizeMax: 2.4, lifeMin: 0.2, lifeMax: 0.45, glow: false });
       }
     }
+    drawContactShadow(g, m.bx, m.by, m.bs * 6);
     drawCharacter(g, m.sprite, m.bx + dx + rx, m.by + bob + dy, 'right', 0, m.bs, { flash: m.flashT > 0, pose, blink, scaleX: sx, scaleY: sy, rot });
     if (state.current === m && state.phase === 'command') {
       g.fillStyle = 'rgba(231,199,123,.85)';
@@ -204,6 +214,7 @@ export function drawBattleFrame(state, now) {
         drawEnemy(g, e.id, e.x + (e.anim.dx || -34) * pp, e.y, e.scale, state.time, { alpha: 0.08 * (4 - k), bob: false, pose: epose });
       }
     }
+    drawContactShadow(g, e.x, e.y, clamp(e.drawW * 0.3, 24, 96), 0.3);
     drawEnemy(g, e.id, e.x + dx + rx, e.y, e.scale, state.time, { flash: e.flashT > 0, phase: e.bobPhase, pose: epose, blink: eblink, scaleX: sx, scaleY: sy, rot });
     // HP bar — anchored to the sprite's real drawn height so it never floats.
     // Bosses already have the top strip, so skip the duplicate world-space bar.

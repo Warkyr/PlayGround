@@ -139,7 +139,11 @@ export function drawBattleBG(g, w, h, theme, time) {
   }
 
   // ground
-  const gy = h * 0.68;
+  // Horizon sits behind the enemy line on every aspect ratio, so every actor
+  // stands on the floor plane instead of floating in front of the treeline.
+  const portrait = h > w * 1.15;
+  const compact = w < 780;
+  const gy = h * (portrait ? 0.3 : compact ? 0.4 : 0.46);
   const gg = g.createLinearGradient(0, gy, 0, h);
   gg.addColorStop(0, a.ground);
   gg.addColorStop(1, shade(a.ground, -0.4));
@@ -149,11 +153,38 @@ export function drawBattleBG(g, w, h, theme, time) {
   g.fillRect(0, gy, w, 2);
   g.fillStyle = 'rgba(20,30,16,.25)';
   g.fillRect(0, gy + 2, w, 1);
-  // arena ellipse
-  g.fillStyle = 'rgba(0,0,0,.18)';
-  g.beginPath(); g.ellipse(w * 0.52, gy + 14, w * 0.42, 22, 0, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = hexA(a.glow, 0.12); g.lineWidth = 1;
-  g.beginPath(); g.ellipse(w * 0.52, gy + 12, w * 0.38, 16, 0, 0, Math.PI * 2); g.stroke();
+
+  // Perspective floor grid: rows compress toward the horizon and columns
+  // converge on a central vanishing point, so the arena reads as a real floor
+  // receding into the background instead of a flat colour band.
+  const floorH = h - gy;
+  g.save();
+  g.strokeStyle = hexA(a.glow, 0.1);
+  g.lineWidth = 1;
+  for (let i = 1; i <= 8; i++) {
+    const t = i / 8;
+    const y = gy + floorH * Math.pow(t, 2);
+    g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+  }
+  const vpx = w * 0.5;
+  for (let i = -8; i <= 8; i++) {
+    const bx = vpx + i * (w * 0.075);
+    g.beginPath(); g.moveTo(vpx, gy); g.lineTo(bx, h); g.stroke();
+  }
+  // Distance fade keeps the grid from cutting through the foreground.
+  const fade = g.createLinearGradient(0, gy, 0, h);
+  fade.addColorStop(0, 'rgba(0,0,0,.22)');
+  fade.addColorStop(0.5, 'rgba(0,0,0,0)');
+  fade.addColorStop(1, 'rgba(0,0,0,.12)');
+  g.fillStyle = fade; g.fillRect(0, gy, w, floorH);
+  g.restore();
+
+  // Raised arena ring around the combatants.
+  const arenaY = gy + floorH * (compact ? 0.22 : 0.34);
+  g.fillStyle = 'rgba(0,0,0,.16)';
+  g.beginPath(); g.ellipse(w * 0.5, arenaY, w * 0.44, floorH * 0.16, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = hexA(a.glow, 0.14); g.lineWidth = 1;
+  g.beginPath(); g.ellipse(w * 0.5, arenaY, w * 0.4, floorH * 0.13, 0, 0, Math.PI * 2); g.stroke();
 
   // Ground scatter: pebbles, grass tufts and a few meadow flowers.
   for (let i = 0; i < 30; i++) {
