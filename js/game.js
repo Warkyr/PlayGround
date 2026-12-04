@@ -2792,14 +2792,20 @@ function getObjective() {
       progress: clamp(0.55 + 0.35 * (done / reqs.length), 0, 0.89)
     };
   }
-  if (allUpgradesMaxed() && state.reputation >= 4.99) {
+  if (allUpgradesMaxed() && state.reputation >= FRANCHISE.minStars) {
     return {
       title: 'Abra sua franquia',
       desc: 'Restaurante completo! Em Gerenciar → Franquia, troque caixa por francos e abra uma nova unidade.',
       progress: 0.99
     };
   }
-  return { title: 'Torne-se 5 estrelas', desc: 'Reputação máxima, equipe afiada e um salão lotado.', progress: clamp(state.reputation / 5, 0, 0.99) };
+  const upgradeList = Object.values(UPGRADES);
+  const upgradeProgress = upgradeList.reduce((sum, u) => sum + (state.upgrades[u.id] || 0) / u.max, 0) / upgradeList.length;
+  return {
+    title: 'Maximize as melhorias',
+    desc: 'Todas as melhorias no nível máximo liberam a franquia.',
+    progress: clamp(0.5 + upgradeProgress * 0.45, 0, 0.98)
+  };
 }
 function updateHUD(force = false) {
   const money = state.infiniteMoney ? '∞' : fmtMoney(Math.round(state.money));
@@ -3064,7 +3070,7 @@ function franchisePerkLevel(id) {
 function franchiseRequirements() {
   return [
     { ok: allUpgradesMaxed(), label: 'Todas as melhorias no nível máximo' },
-    { ok: state.reputation >= 4.99, label: 'Reputação de 5 estrelas' }
+    { ok: state.reputation >= FRANCHISE.minStars, label: `Reputação de ${FRANCHISE.minStars} estrelas` }
   ];
 }
 function franchiseReady() {
@@ -3098,7 +3104,7 @@ function franchiseCustomerFlow() {
 function exchangeMoney(amount) {
   if (!franchiseReady() && state.franchises === 0) {
     sfx.error();
-    toast('O câmbio é liberado ao concluir as melhorias e alcançar 5 estrelas.', 'bad', '🔒');
+    toast(`O câmbio é liberado ao concluir as melhorias e alcançar ${FRANCHISE.minStars} estrelas.`, 'bad', '🔒');
     return;
   }
   const available = Math.floor(Math.max(0, state.money));
@@ -3142,7 +3148,7 @@ function buyFranchisePerk(id) {
 function requestFranchise() {
   if (!franchiseReady()) {
     sfx.error();
-    toast('Conclua todas as melhorias e alcance 5 estrelas para abrir uma franquia.', 'bad', '🔒');
+    toast(`Conclua todas as melhorias e alcance ${FRANCHISE.minStars} estrelas para abrir uma franquia.`, 'bad', '🔒');
     return;
   }
   state.franchiseConfirm = true;
@@ -3265,7 +3271,7 @@ function renderFranchiseContent() {
       </div>
       <div class="fr-actions">
         ${exchangeLocked
-          ? `<div class="fr-locked">🔒 Conclua as melhorias e alcance 5 estrelas para liberar o câmbio.</div>`
+          ? `<div class="fr-locked">🔒 Conclua as melhorias e alcance ${FRANCHISE.minStars} estrelas para liberar o câmbio.</div>`
           : `${exchangeBtn(1000, '$1.000')}${exchangeBtn(5000, '$5.000')}${exchangeBtn('all', 'Tudo (' + fmtMoney(state.money) + ')')}`}
       </div>
       <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
@@ -4211,7 +4217,7 @@ function initGame() {
     renderFranchiseContent, tipMultiplier, franchiseStaffSpeed, franchiseCustomerFlow,
     validateLayout, findPath, getBuildSlots, payroll, removeFurnitureObject,
     rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
-    updateGame, endDay,
+    updateGame, endDay, getObjective,
     pickInteractive, getGroundPoint, interactables, placeCamera, applyQualityMode, qualityMaxRatio,
     get tables() { return state.furniture.filter((f) => f.type === 'table'); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
