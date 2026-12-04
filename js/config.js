@@ -18,6 +18,7 @@ const fmtClock = (f) => {
 let uidCounter = 1;
 const uid = (p = 'id') => p + '_' + (uidCounter++) + '_' + Math.floor(Math.random() * 9999);
 
+// Never rename this key: old saves must keep being found after updates.
 const SAVE_KEY = 'sabor-e-cia-save-v1';
 const SETTINGS_KEY = 'mini-restaurante-3d-settings-v1';
 const GAME_NAME = 'Mini Restaurante 3D';

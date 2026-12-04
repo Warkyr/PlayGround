@@ -85,26 +85,102 @@ const state = {
 };
 
 /* ---------------- SAVE / LOAD ---------------- */
+// Bump SAVE_VERSION whenever the persisted shape changes and register the
+// matching upgrade step in SAVE_MIGRATIONS. The storage key itself must never
+// change: keeping it stable is what lets old saves meet new code.
+const SAVE_VERSION = 7;
+const SAVE_BACKUP_KEY = SAVE_KEY + '-backup';
+const SAVE_BACKUP_KEY_2 = SAVE_KEY + '-backup-2';
+const SAVE_TEMP_KEY = SAVE_KEY + '-tmp';
+const SAVE_CORRUPT_KEY = SAVE_KEY + '-corrupt';
+const SAVE_READ_KEYS = [SAVE_KEY, SAVE_TEMP_KEY, SAVE_BACKUP_KEY, SAVE_BACKUP_KEY_2];
+
+// Each entry upgrades a save from its key version to key + 1. Steps must be
+// additive and defensive: old saves simply lack fields that did not exist yet,
+// so every new field needs a default instead of making the whole save invalid.
+const SAVE_MIGRATIONS = {
+  // v6 kept a single flat restaurant. v7 stores one snapshot per branch.
+  6: (data) => {
+    if (Array.isArray(data.stores) && data.stores.length) return data;
+    return {
+      ...data,
+      stores: [{ ...data, version: undefined }],
+      storeIndex: 0,
+      franchises: Math.max(0, Math.round(Number(data.franchises) || 0))
+    };
+  }
+};
+
+function migrateSave(data) {
+  const rawVersion = Math.floor(Number(data.version));
+  const version = Number.isFinite(rawVersion) && rawVersion > 0 ? rawVersion : 1;
+  if (version >= SAVE_VERSION) return data;
+  let working = data;
+  for (let v = version; v < SAVE_VERSION; v++) {
+    const step = SAVE_MIGRATIONS[v];
+    if (step) working = step(working) || working;
+  }
+  return { ...working, version: SAVE_VERSION };
+}
+function parseStoredSave(raw) {
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    // A save with no known shape is foreign/corrupt; keep it untouched and
+    // let the player start fresh instead of crashing the game.
+    if (
+      !Array.isArray(data.stores) &&
+      !Array.isArray(data.furniture) &&
+      !Number.isFinite(Math.floor(Number(data.version)))
+    ) return null;
+    return migrateSave(data);
+  } catch (e) { return null; }
+}
+function isUsableStoredSave(raw) {
+  const data = parseStoredSave(raw);
+  if (!data) return false;
+  if (Array.isArray(data.stores) && data.stores.length) return true;
+  return Array.isArray(data.furniture) || Number.isFinite(Number(data.day));
+}
+// If the main slot was damaged, promote the newest readable backup so the
+// next autosave does not overwrite the only good copy.
+function healSaveFromFallback(data) {
+  try {
+    if (parseStoredSave(localStorage.getItem(SAVE_KEY))) return;
+    const damaged = localStorage.getItem(SAVE_KEY);
+    if (damaged) localStorage.setItem(SAVE_CORRUPT_KEY, damaged);
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (e) { /* storage can be unavailable in private mode */ }
+}
 function hasSave() {
-  try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
+  return !!readSave();
 }
 function readSave() {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    if (!data || typeof data !== 'object') return null;
-    // Version 7 saves keep one snapshot per store; older saves are flat.
-    if (!Array.isArray(data.stores) && !Array.isArray(data.furniture)) return null;
-    return data;
-  } catch (e) { return null; }
+  let invalidPrimary = null;
+  for (const key of SAVE_READ_KEYS) {
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch (e) { return null; }
+    if (!raw) continue;
+    const data = parseStoredSave(raw);
+    if (data) {
+      if (key !== SAVE_KEY) healSaveFromFallback(data);
+      return data;
+    }
+    if (key === SAVE_KEY) invalidPrimary = raw;
+  }
+  if (invalidPrimary) {
+    // Preserve the unreadable payload for diagnostics instead of deleting it.
+    try { localStorage.setItem(SAVE_CORRUPT_KEY, invalidPrimary); } catch (e) { /* ignore */ }
+  }
+  return null;
 }
 function writeSave() {
   if (!state.started) return;
   try {
     snapshotActiveStore();
     const data = {
-      version: 7,
+      version: SAVE_VERSION,
       restaurantName: state.restaurantName,
       muted: state.muted,
       francos: Math.round(state.francos),
@@ -115,12 +191,32 @@ function writeSave() {
       stores: state.stores,
       savedAt: Date.now()
     };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    const json = JSON.stringify(data);
+    // Rotate the last readable save before replacing it. If an update ever
+    // writes a broken save, the previous snapshot still opens next time.
+    // Backups are best effort: a full storage quota must not block the main
+    // save from being written.
+    try {
+      const previous = localStorage.getItem(SAVE_KEY);
+      if (previous && previous !== json && isUsableStoredSave(previous)) {
+        const backup = localStorage.getItem(SAVE_BACKUP_KEY);
+        if (backup) localStorage.setItem(SAVE_BACKUP_KEY_2, backup);
+        localStorage.setItem(SAVE_BACKUP_KEY, previous);
+      }
+    } catch (e) { /* keep going with the primary slot */ }
+    // Write through a temp key so a failure never leaves a half-written save.
+    try { localStorage.setItem(SAVE_TEMP_KEY, json); } catch (e) { /* optional */ }
+    localStorage.setItem(SAVE_KEY, json);
+    try { localStorage.removeItem(SAVE_TEMP_KEY); } catch (e) { /* optional */ }
     state.saveTimer = 0;
   } catch (e) { /* storage can be unavailable in private mode */ }
 }
 function deleteSave() {
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  try {
+    for (const key of [SAVE_KEY, SAVE_TEMP_KEY, SAVE_BACKUP_KEY, SAVE_BACKUP_KEY_2, SAVE_CORRUPT_KEY]) {
+      localStorage.removeItem(key);
+    }
+  } catch (e) { /* ignore */ }
 }
 function emptyStoreStats() {
   return { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
