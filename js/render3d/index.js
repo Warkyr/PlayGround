@@ -20,9 +20,9 @@ export function init3D() {
       antialias: false,
       alpha: false,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
-    renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -42,7 +42,7 @@ export function resize3D() {
   if (!ready) return;
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
   renderer.setSize(w, h, false);
   resizeWorld(w, h);
   resizeBattle(w, h);
@@ -51,7 +51,19 @@ export function resize3D() {
 
 export function is3DReady() { return ready; }
 
-export function debug3D() { return worldDebug(); }
+export function debug3D() {
+  const base = worldDebug();
+  return {
+    ...(base || {}),
+    info: renderer ? {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      pixelRatio: renderer.getPixelRatio(),
+    } : null,
+  };
+}
 
 export function renderTitleFrame(dt = 0.016) {
   if (!ready) return false;

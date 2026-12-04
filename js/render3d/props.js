@@ -570,7 +570,13 @@ export function createProp(p, themeName = 'village') {
     }
     case 'crystal': {
       part = group();
-      const c = new THREE.Mesh(new THREE.OctahedronGeometry(6, 0), mat(th.accent || '#8ae8d8', { emissive: th.accent || '#8ae8d8', emissiveIntensity: 1.6, transparent: true, opacity: 0.9 }));
+      const c = new THREE.Mesh(
+        new THREE.OctahedronGeometry(6, 0),
+        mat(th.accent || '#8ae8d8', {
+          emissive: th.accent || '#8ae8d8', emissiveIntensity: 0.55,
+          transparent: true, opacity: 0.92, roughness: 0.25, metalness: 0.15,
+        }),
+      );
       c.position.y = 8;
       part.add(c);
       part.userData.crystal = true;

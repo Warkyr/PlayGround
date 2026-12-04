@@ -112,7 +112,7 @@ function build() {
   const warm = new THREE.DirectionalLight(0xff9a5a, 1.6);
   warm.position.set(420, 180, 340);
   root.add(warm);
-  const heroFill = new THREE.DirectionalLight(0xffd8b0, 1.05);
+  const heroFill = new THREE.DirectionalLight(0xffd8b0, 1.55);
   heroFill.position.set(-220, 280, 700);
   root.add(heroFill);
 
@@ -212,8 +212,8 @@ function build() {
   ledge.scale.set(1.5, 0.42, 1.1);
   ledge.position.set(-238, -6, 196);
   root.add(ledge);
-  const heroLight = new THREE.PointLight('#ffb060', 260, 320, 2);
-  heroLight.position.set(-210, 60, 250);
+  const heroLight = new THREE.PointLight('#ffb060', 420, 360, 2);
+  heroLight.position.set(-205, 70, 260);
   root.add(heroLight);
   for (let i = 0; i < 5; i++) {
     const rock = new THREE.Mesh(

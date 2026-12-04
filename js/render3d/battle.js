@@ -238,20 +238,28 @@ function build(st) {
   sky.position.y = 350;
   root.add(sky);
 
+  const darkTheme = ['night', 'castle', 'prison', 'shrine'].includes(themeName);
   root.add(new THREE.HemisphereLight(
-    themeName === 'night' || themeName === 'castle' || themeName === 'prison' ? 0x5a6a98 : 0xffe8c4,
+    darkTheme ? 0x7a86b0 : 0xffe8c4,
     0x2a3020,
-    themeName === 'night' || themeName === 'castle' || themeName === 'prison' ? 1.2 : 1.5,
+    darkTheme ? 1.7 : 1.5,
   ));
   const sun = new THREE.DirectionalLight(
-    themeName === 'night' || themeName === 'castle' || themeName === 'prison' ? 0xa8bcff : 0xffdca8,
-    themeName === 'night' || themeName === 'castle' || themeName === 'prison' ? 1.35 : 2.0,
+    darkTheme ? 0xbcc8ff : 0xffdca8,
+    darkTheme ? 1.9 : 2.0,
   );
   sun.position.set(-320, 640, 340);
   root.add(sun);
-  const rim = new THREE.DirectionalLight(0x88a8d0, 0.7);
+  const rim = new THREE.DirectionalLight(0x88a8d0, darkTheme ? 0.95 : 0.7);
   rim.position.set(380, 260, -300);
   root.add(rim);
+  if (darkTheme) {
+    // Dark arenas get a warm front fill so the fighters read against the
+    // shadowed floor instead of dissolving into it.
+    const fill = new THREE.DirectionalLight(0xffb27a, 1.15);
+    fill.position.set(120, 300, 640);
+    root.add(fill);
+  }
 
   buildFloor(themeName, th);
   addArenaDressing(themeName, th);
@@ -281,10 +289,18 @@ function build(st) {
   castRing.visible = false;
   root.add(castRing);
 
-  turnMarker = new THREE.Mesh(
-    new THREE.OctahedronGeometry(7, 0),
-    new THREE.MeshBasicMaterial({ color: '#f2c96b', transparent: true, opacity: 0.9, depthWrite: false }),
-  );
+  // Turn marker: a floating chevron pointing down at the active actor, which
+  // reads as "acting now" far better than a spinning gem.
+  turnMarker = new THREE.Group();
+  const mkMat = new THREE.MeshBasicMaterial({
+    color: '#ffd98a', transparent: true, opacity: 0.95, depthWrite: false,
+  });
+  const mkGeo = new THREE.BoxGeometry(9, 2.4, 2.4);
+  const barL = new THREE.Mesh(mkGeo, mkMat);
+  barL.position.x = -3.5; barL.rotation.z = -0.62;
+  const barR = new THREE.Mesh(mkGeo, mkMat);
+  barR.position.x = 3.5; barR.rotation.z = 0.62;
+  turnMarker.add(barL, barR);
   turnMarker.visible = false;
   root.add(turnMarker);
 
@@ -459,9 +475,11 @@ function updateBattleScene(st, dt) {
     const e = actors.get(current);
     turnMarker.visible = true;
     const base = e.model.position;
-    const topY = e.targetH + 16 + Math.sin(st.time * 4) * 3;
+    const topY = e.targetH + 15 + Math.sin(st.time * 4) * 3;
     turnMarker.position.set(base.x, topY, base.z);
-    turnMarker.rotation.y = st.time * 2;
+    const pulse = 0.85 + Math.sin(st.time * 4) * 0.12;
+    turnMarker.scale.setScalar(pulse);
+    turnMarker.rotation.y = 0;
   } else turnMarker.visible = false;
 
   if (ambient && ambientData) {

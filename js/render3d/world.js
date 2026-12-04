@@ -77,21 +77,29 @@ function createScene(themeName) {
   sky.position.y = 300;
   root.add(sky);
 
+  const darkWorld = ['night', 'castle', 'prison', 'shrine'].includes(themeName);
   const hemi = new THREE.HemisphereLight(
-    themeName === 'night' || themeName === 'castle' || themeName === 'prison' ? 0x4a5a88 : 0xffe8c4,
+    darkWorld ? 0x6a78a0 : 0xffe8c4,
     themeName === 'night' ? 0x181422 : 0x2e3a24,
-    themeName === 'night' || themeName === 'prison' || themeName === 'castle' ? 1.1 : 1.45,
+    darkWorld ? 1.35 : 1.45,
   );
   root.add(hemi);
   const sun = new THREE.DirectionalLight(
-    themeName === 'night' ? 0x9ab0ff : themeName === 'prison' || themeName === 'castle' ? 0xffa060 : 0xffd9a0,
-    themeName === 'night' || themeName === 'prison' || themeName === 'castle' ? 1.3 : 1.95,
+    themeName === 'night' ? 0x9ab0ff : darkWorld ? 0xffb070 : 0xffd9a0,
+    darkWorld ? 1.7 : 1.95,
   );
   sun.position.set(-380, 640, 420);
   root.add(sun);
   const fill = new THREE.DirectionalLight(0x88a0c0, 0.45);
   fill.position.set(420, 280, -380);
   root.add(fill);
+  if (darkWorld) {
+    // A gentle front fill keeps the hero and interactables legible in the
+    // gloomier rooms without flattening the mood.
+    const front = new THREE.DirectionalLight(0xffb888, 0.6);
+    front.position.set(120, 300, 600);
+    root.add(front);
+  }
 }
 
 function addGroundMap(st) {
@@ -116,17 +124,20 @@ function addGroundMap(st) {
   floor.position.set(w / 2, 0, h / 2);
   root.add(floor);
 
-  // Outer terrain and a cliff-like edge keep the map from floating in space.
+  // Outer terrain and a low, grass-coloured lip keep the map from reading as a
+  // floating platform. The lip matches the apron so the south edge (now often
+  // visible behind the hero) blends into the field instead of showing a bright
+  // stone seam.
   const apron = new THREE.Mesh(
     new THREE.PlaneGeometry(w + 2600, h + 2600),
-    new THREE.MeshStandardMaterial({ color: th.grassDark, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: th.grass, roughness: 1 }),
   );
   apron.rotation.x = -Math.PI / 2;
   apron.position.set(w / 2, -0.55, h / 2);
   root.add(apron);
   const slab = new THREE.Mesh(
     new THREE.BoxGeometry(w + 18, 14, h + 18),
-    new THREE.MeshStandardMaterial({ color: th.stone2, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: th.grassDark, roughness: 1 }),
   );
   slab.position.set(w / 2, -7.4, h / 2);
   root.add(slab);
@@ -497,14 +508,14 @@ function updateWorld(st, dt) {
   }
 
   if (camera) {
-    // Follow the hero, but stop the camera a couple of tiles from the map
-    // boundary. Clamping keeps the near edge of the ground from filling half
-    // the screen when the player stands at the south gate, while still letting
-    // the player walk close to the edge before the view locks.
+    // Follow the hero, but stop the camera a little inside the map boundary so
+    // the apron/outer forest frames the edge. The margins are intentionally
+    // small: clamping too hard pushes the hero to the bottom of the screen when
+    // standing at the south gate.
     const w = map.w * TILE;
     const h = map.h * TILE;
-    const halfW = 132;
-    const halfH = 132;
+    const halfW = 100;
+    const halfH = 76;
     let tx = pp.x;
     let tz = pp.y - 12;
     tx = w <= halfW * 2 ? w / 2 : Math.max(halfW, Math.min(w - halfW, tx));
