@@ -218,11 +218,11 @@ const artTexB = canvasTexture(320, 256, (ctx, w, h) => {
 
 
 /* Anisotropic filtering is one of the cheapest quality knobs to turn: quality
-   mode uses the GPU maximum, performance mode keeps just enough to avoid
-   shimmering on the floor. */
+   mode uses 8x for crisp grazing angles, performance mode keeps just enough
+   to avoid shimmering on the floor. */
 function applyTextureQuality(mode) {
   const max = renderer.capabilities.getMaxAnisotropy();
-  const anisotropy = mode === 'performance' ? Math.min(2, max) : Math.min(16, max);
+  const anisotropy = mode === 'performance' ? Math.min(2, max) : Math.min(8, max);
   for (const tex of textureList) {
     tex.anisotropy = anisotropy;
     tex.needsUpdate = true;
