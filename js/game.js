@@ -50,6 +50,7 @@ const state = {
   reputation: 2.2,
   day: 1,
   dayTime: 0,
+  criticVisits: { 4: false, 5: false },
   dayLength: 120,
   upgrades: { speed: 0, price: 0, marketing: 0 },
   furniture: [],
@@ -125,6 +126,7 @@ function makeFreshStore(label) {
     reputation: 2.2,
     day: 1,
     dayTime: 0,
+    criticVisits: { 4: false, 5: false },
     upgrades: { speed: 0, price: 0, marketing: 0 },
     menu: { ...DEFAULT_MENU },
     furniture: INITIAL_LAYOUT.map((d) => ({ id: uid('f'), type: d.type, x: d.x, z: d.z })),
@@ -153,6 +155,7 @@ function sanitizeStore(raw, index) {
   }
   const stats = emptyStoreStats();
   for (const key of Object.keys(stats)) stats[key] = Math.max(0, Number(r.stats?.[key]) || 0);
+  const visits = r.criticVisits && typeof r.criticVisits === 'object' ? r.criticVisits : {};
   const label = index === 0
     ? 'Matriz'
     : (typeof r.label === 'string' && r.label.trim() ? r.label.trim().slice(0, 24) : 'Filial ' + index);
@@ -166,6 +169,7 @@ function sanitizeStore(raw, index) {
     reputation: clamp(Number(r.reputation) || 2.2, 0.5, 5),
     day: Math.max(1, Math.round(r.day || 1)),
     dayTime: clamp(Number(r.dayTime) || 0, 0, 0.75),
+    criticVisits: { 4: !!visits[4], 5: !!visits[5] },
     upgrades,
     menu,
     furniture: sanitizeFurnitureList(r.furniture),
@@ -187,6 +191,7 @@ function snapshotStore(label = state.storeLabel) {
     reputation: state.reputation,
     day: state.day,
     dayTime: state.dayTime,
+    criticVisits: { ...state.criticVisits },
     upgrades: { ...state.upgrades },
     menu: { ...state.menu },
     furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z })),
@@ -209,6 +214,8 @@ function hydrateStore(store) {
   state.reputation = store.reputation;
   state.day = store.day;
   state.dayTime = store.dayTime;
+  state.criticVisits = { 4: !!store.criticVisits?.[4], 5: !!store.criticVisits?.[5] };
+  criticCooldownUntil = 0;
   state.upgrades = { ...store.upgrades };
   state.menu = { ...store.menu };
   state.furniture = store.furniture.map((f) => ({ ...f }));
@@ -1033,6 +1040,7 @@ const runtime = {
   staff: [],
   orders: [],
   player: null,
+  critics: [],
   customerSeq: 0,
   staffSeq: 0,
   orderSeq: 0,
@@ -1790,6 +1798,256 @@ function removeCustomer(c) {
 }
 
 /* ============================================================
+   CRITIC COUPLE — MILESTONE REVIEWS
+   ============================================================ */
+// Pedro and Letícia are a scripted duo, not part of the random event pool.
+// They visit once when the restaurant reaches four stars and again at five,
+// walking through the room and inspecting both the kitchen and the dining area.
+const CRITIC_PROFILES = {
+  pedro: {
+    name: 'Pedro', icon: '🎩',
+    style: {
+      skin: '#8d5a3b', hair: '#1c140e', hairStyle: 'short',
+      shirt: '#252a33', pants: '#1b1f26', apron: '#1b1f26', suit: true, tie: '#7a2b2e',
+      lipColor: '#6f3c34', scale: 1.05
+    }
+  },
+  leticia: {
+    name: 'Letícia', icon: '💃',
+    style: {
+      skin: '#f2d5c0', hair: '#2a1b13', hairStyle: 'long',
+      shirt: '#15151a', pants: '#15151a', apron: '#15151a', dress: true, dressTrim: '#2c2c35',
+      lipColor: '#a8323f', scale: 0.99
+    }
+  }
+};
+const CRITIC_MILESTONES = {
+  4: {
+    stars: 4,
+    title: 'Quatro estrelas',
+    arrival: 'Pedro e Letícia, críticos gastronômicos, chegaram para avaliar a cozinha e o salão.',
+    quote: '“A cozinha tem personalidade e o salão é acolhedor. Ainda há espaço para refinar a experiência — mas o resultado merece quatro estrelas.”',
+    note: 'A crítica registrou a evolução do restaurante. Continue se dedicando: cinco estrelas é logo ali.',
+    thanks: '',
+    reward: 320
+  },
+  5: {
+    stars: 5,
+    title: 'Cinco estrelas',
+    arrival: 'Pedro e Letícia voltaram. Desta vez, querem ver o restaurante no seu melhor.',
+    quote: '“Chegamos com expectativa e saímos encantados. Cada detalhe, do prato ao serviço, conta uma história. Obrigado pelo esforço, chef: cinco estrelas!”',
+    note: 'A crítica se rendeu ao seu restaurante.',
+    thanks: 'Pedro e Letícia agradecem o carinho e a dedicação de toda a equipe.',
+    reward: 780
+  }
+};
+let criticVisit = null;
+let criticCooldownUntil = 0;
+
+class Critic extends Actor {
+  constructor(profile, offset) {
+    super('critic', makeCharacter('critic', profile.style), {
+      x: DOOR.x + offset, z: DOOR.outsideZ, speed: 2.8, navMode: 'customer', rot: Math.PI, labelClass: 'critic'
+    });
+    this.profile = profile;
+    this.name = profile.name;
+    this.stateText = 'Chegando...';
+    runtime.critics.push(this);
+  }
+  remove() {
+    const i = runtime.critics.indexOf(this);
+    if (i >= 0) runtime.critics.splice(i, 1);
+    super.remove();
+  }
+}
+
+function findCriticSpot(mode, candidates, avoid = null) {
+  for (const p of candidates) {
+    if (avoid && dist2(p.x, p.z, avoid.x, avoid.z) < 1.0) continue;
+    if (blockedWorld(p.x, p.z, mode)) continue;
+    if (!findPath(DOOR.x, 10.8, p.x, p.z, mode).length) continue;
+    return p;
+  }
+  return null;
+}
+
+function criticArrived(actor) {
+  if (!criticVisit) return;
+  if (actor) actor.stateText = 'Pronto para a nota';
+  criticVisit.arrived++;
+  if (criticVisit.arrived >= 2 && criticVisit.phase === 'enter') {
+    criticVisit.phase = 'review';
+    criticVisit.timer = 0.7;
+  }
+}
+
+function startCriticVisit(stars) {
+  const def = CRITIC_MILESTONES[stars];
+  if (!def || criticVisit) return;
+  closeCriticReview();
+  const pedro = new Critic(CRITIC_PROFILES.pedro, -0.42);
+  const leticia = new Critic(CRITIC_PROFILES.leticia, 0.42);
+  const kitchen = findCriticSpot('staff', [
+    { x: -3.9, z: -6.75 }, { x: -2.9, z: -6.75 }, { x: 0, z: -6.75 },
+    { x: 2.9, z: -6.75 }, { x: 3.9, z: -6.75 }, { x: -4, z: -4.2 }, { x: 0, z: -4.2 }
+  ]) || { x: -3.9, z: -6.75 };
+  const dining = findCriticSpot('customer', [
+    { x: 2.8, z: 2.4 }, { x: 0, z: 2.4 }, { x: -2.8, z: 2.4 },
+    { x: 2.8, z: 4.6 }, { x: -2.8, z: 4.6 }, { x: 0, z: 4.6 },
+    { x: 2.8, z: 6.4 }, { x: 0, z: 6.4 }
+  ]) || { x: 2.8, z: 2.4 };
+  const finalPedro = findCriticSpot('staff', [
+    { x: -0.8, z: 3.1 }, { x: -1.4, z: 3.1 }, { x: -0.8, z: 4.0 }, { x: 0, z: 4.0 }
+  ]) || { x: -0.8, z: 3.1 };
+  const finalLeticia = findCriticSpot('customer', [
+    { x: 0.8, z: 3.1 }, { x: 1.4, z: 3.1 }, { x: 0.8, z: 4.0 }, { x: 0, z: 4.0 }
+  ], finalPedro) || { x: 0.8, z: 3.1 };
+  criticVisit = {
+    stars, def, pedro, leticia, arrived: 0, phase: 'enter', timer: 0,
+    reviewShown: false, reviewPaused: false, resumeSpeed: 1, autoClose: 0,
+    finalPedro, finalLeticia, deadline: state.elapsed + 24, leaveDeadline: 0
+  };
+  toast(def.arrival, 'gold', '🎩');
+  sfx.ding();
+  // Pedro uses staff navigation so he can step up to the kitchen pass.
+  startTask(pedro, [
+    { type: 'direct', target: { x: DOOR.x - 0.4, z: 10.8 }, speed: 2.8, label: 'Entrando...' },
+    { type: 'move', target: kitchen, mode: 'staff', label: 'Avaliando a cozinha...' },
+    { type: 'wait', duration: 3.6, label: 'Avaliando a cozinha...', onEnd: () => { pedro.stateText = 'Cozinha avaliada'; } },
+    { type: 'move', target: finalPedro, mode: 'staff', label: 'Voltando ao salão...' },
+    { type: 'do', fn: (a) => { a.root.rotation.y = 0; criticArrived(a); } }
+  ], { label: 'Avaliando...' });
+  // Letícia stays in the dining room and studies the whole front of house.
+  startTask(leticia, [
+    { type: 'direct', target: { x: DOOR.x + 0.4, z: 10.8 }, speed: 2.8, label: 'Entrando...' },
+    { type: 'move', target: dining, mode: 'customer', label: 'Observando o salão...' },
+    { type: 'wait', duration: 3.9, label: 'Observando o salão...', onEnd: () => { leticia.stateText = 'Salão avaliado'; } },
+    { type: 'move', target: finalLeticia, mode: 'customer', label: 'Voltando ao centro...' },
+    { type: 'do', fn: (a) => { a.root.rotation.y = 0; criticArrived(a); } }
+  ], { label: 'Observando...' });
+}
+
+function showCriticReview(stars, def) {
+  const v = criticVisit;
+  if (!v || v.reviewShown) return;
+  v.reviewShown = true;
+  state.criticVisits[stars] = true;
+  writeSave();
+  const reward = def.reward || 0;
+  if (reward > 0) {
+    addMoney(reward, null, null);
+    toast('Prêmio da crítica: +' + fmtMoney(reward) + ' no caixa!', 'gold', '💰');
+  }
+  const el = $('#criticReview');
+  if (el) {
+    $('#crSub').textContent = def.title;
+    $('#crStars').innerHTML = '<span class="on">' + '★'.repeat(stars) + '</span>' +
+      (stars < 5 ? '<span class="off">' + '★'.repeat(5 - stars) + '</span>' : '');
+    $('#crQuote').textContent = def.quote;
+    $('#crNote').textContent = def.thanks ? def.note + ' ' + def.thanks : def.note;
+    el.classList.add('show');
+    el.setAttribute('aria-hidden', 'false');
+  }
+  sfx.tone(523, 0.18, 'sine', 0.06);
+  sfx.tone(659, 0.18, 'sine', 0.05, 0.12);
+  sfx.tone(784, 0.28, 'sine', 0.05, 0.24);
+  // Pause the simulation while the review card is open so nobody is served
+  // (or gets impatient) behind the overlay.
+  v.resumeSpeed = state.speed > 0 ? state.speed : 1;
+  if (!state.paused) {
+    v.reviewPaused = true;
+    setSpeed(0);
+  }
+  clearTimeout(v.autoClose);
+  v.autoClose = setTimeout(() => { if (criticVisit === v) closeCriticReview(); }, 9000);
+}
+
+function closeCriticReview() {
+  const el = $('#criticReview');
+  if (el) {
+    el.classList.remove('show');
+    el.setAttribute('aria-hidden', 'true');
+  }
+  const v = criticVisit;
+  if (!v) return;
+  clearTimeout(v.autoClose);
+  v.autoClose = 0;
+  if (v.reviewPaused) {
+    v.reviewPaused = false;
+    if (state.started && !state.summaryOpen) setSpeed(v.resumeSpeed || 1);
+  }
+}
+
+function finishCriticVisit() {
+  const v = criticVisit;
+  if (!v) return;
+  closeCriticReview();
+  criticVisit = null;
+  criticCooldownUntil = state.elapsed + 28;
+  if (v.pedro && runtime.critics.includes(v.pedro)) v.pedro.remove();
+  if (v.leticia && runtime.critics.includes(v.leticia)) v.leticia.remove();
+}
+
+function checkCriticMilestone() {
+  if (!state.started || state.closing || state.summaryOpen || criticVisit) return;
+  if (state.elapsed < criticCooldownUntil) return;
+  if (state.reputation >= 4 && !state.criticVisits[4]) startCriticVisit(4);
+  else if (state.reputation >= 5 && !state.criticVisits[5]) startCriticVisit(5);
+}
+
+function updateCriticVisit(dt) {
+  const v = criticVisit;
+  if (!v) return;
+  if (v.phase === 'enter') {
+    if (state.elapsed > v.deadline) {
+      // Safety net for unusual furniture layouts: bring the pair to the
+      // review marks instead of letting the milestone stall forever.
+      cancelTask(v.pedro, true);
+      cancelTask(v.leticia, true);
+      v.pedro.setPosition(v.finalPedro.x, v.finalPedro.z);
+      v.leticia.setPosition(v.finalLeticia.x, v.finalLeticia.z);
+      v.pedro.root.rotation.y = 0;
+      v.leticia.root.rotation.y = 0;
+      v.pedro.stateText = 'Pronto para a nota';
+      v.leticia.stateText = 'Pronto para a nota';
+      v.arrived = 2;
+      v.phase = 'review';
+      v.timer = 0.4;
+    }
+    return;
+  }
+  if (v.phase === 'review') {
+    v.timer -= dt;
+    if (!v.reviewShown && v.timer <= 0) {
+      showCriticReview(v.stars, v.def);
+      v.timer = 1.2;
+    } else if (v.reviewShown && v.timer <= 0) {
+      v.phase = 'leave';
+      v.leaveDeadline = state.elapsed + 14;
+      closeCriticReview();
+      v.pedro.stateText = 'Saindo...';
+      v.leticia.stateText = 'Saindo...';
+      startTask(v.pedro, [
+        { type: 'move', target: { x: DOOR.x - 0.4, z: 10.8 }, mode: 'staff', label: 'Saindo...' },
+        { type: 'direct', target: { x: DOOR.x - 0.4, z: DOOR.outsideZ + 1.6 }, speed: 2.6, label: 'Até logo!' },
+        { type: 'do', fn: () => { v.pedro.remove(); } }
+      ], { label: 'Saindo...' });
+      startTask(v.leticia, [
+        { type: 'move', target: { x: DOOR.x + 0.4, z: 10.8 }, mode: 'customer', label: 'Saindo...' },
+        { type: 'direct', target: { x: DOOR.x + 0.4, z: DOOR.outsideZ + 1.6 }, speed: 2.6, label: 'Até logo!' },
+        { type: 'do', fn: () => { v.leticia.remove(); } }
+      ], { label: 'Saindo...' });
+    }
+    return;
+  }
+  if (v.phase === 'leave') {
+    const pedroGone = runtime.critics.indexOf(v.pedro) < 0;
+    const leticiaGone = runtime.critics.indexOf(v.leticia) < 0;
+    if ((pedroGone && leticiaGone) || state.elapsed > v.leaveDeadline) finishCriticVisit();
+  }
+}
+
+/* ============================================================
    STAFF AI
    ============================================================ */
 class Staff extends Actor {
@@ -2426,6 +2684,8 @@ function trySpawnCustomer() {
 function updateGame(dt) {
   if (!state.running || state.summaryOpen) return;
   updateRandomEvents(dt);
+  updateCriticVisit(dt);
+  checkCriticMilestone();
   if (!state.closing) {
     state.dayTime += dt / state.dayLength;
     if (state.dayTime >= 0.84 && !state.spawnStopped) {
@@ -2449,6 +2709,7 @@ function updateGame(dt) {
     }
   }
   for (const c of runtime.customers.slice()) c.update(dt);
+  for (const c of runtime.critics.slice()) c.update(dt);
   for (const s of runtime.staff.slice()) s.update(dt);
   if (runtime.player) runtime.player.update(dt);
   for (const f of state.furniture) {
@@ -2471,6 +2732,7 @@ function endDay() {
   state.summaryOpen = true;
   state.running = false;
   state.closing = true;
+  finishCriticVisit();
   resetEventState(rand(20, 32));
   const salaries = payroll();
   state.dayStats.salaries = salaries;
@@ -2514,6 +2776,7 @@ function endDay() {
 
 function nextDay() {
   $('#dayModal').classList.add('hidden');
+  finishCriticVisit();
   state.summaryOpen = false;
   state.day++;
   state.dayTime = 0;
@@ -2577,6 +2840,15 @@ function updateLabels() {
     }
     setLabel(c, { icon, text, fill, tone, tiny: c.state === 'eating' });
     positionLabel(c, c.seated ? 2.02 : 2.38, true);
+  }
+  for (const c of runtime.critics) {
+    const p = taskProgress(c);
+    setLabel(c, {
+      icon: c.profile?.icon || '🎩',
+      text: c.taskLabel || c.stateText || 'Avaliando...',
+      fill: p, tone: 'good'
+    });
+    positionLabel(c, 2.42, true);
   }
   for (const s of runtime.staff) {
     const p = taskProgress(s);
@@ -2684,10 +2956,14 @@ function updateEffects(dt) {
    ============================================================ */
 function resetRuntime() {
   for (const c of runtime.customers.slice()) c.remove();
+  for (const c of runtime.critics.slice()) c.remove();
   for (const s of runtime.staff.slice()) s.remove();
   if (runtime.player) runtime.player.remove();
   for (const a of runtime.showcase.slice()) a.remove();
+  if (criticVisit) closeCriticReview();
+  criticVisit = null;
   runtime.customers = [];
+  runtime.critics = [];
   runtime.staff = [];
   runtime.orders = [];
   runtime.player = null;
@@ -2719,6 +2995,8 @@ function resetStateToNew() {
   state.expansion = 0;
   state.day = 1;
   state.dayTime = 0;
+  state.criticVisits = { 4: false, 5: false };
+  criticCooldownUntil = 0;
   state.upgrades = { speed: 0, price: 0, marketing: 0 };
   state.menu = { ...DEFAULT_MENU };
   state.furniture = [];
@@ -3845,7 +4123,7 @@ function pickInteractive(x, y) {
   let first = null;
   let actor = null;
   let actorRank = Infinity;
-  const rank = { customer: 0, staff: 1, player: 2 };
+  const rank = { customer: 0, staff: 1, player: 2, critic: 3 };
   for (const hit of hits) {
     let o = hit.object;
     while (o && !o.userData.interactive) o = o.parent;
@@ -3907,6 +4185,9 @@ function tooltipFor(kind, ref) {
   }
   if (kind === 'staff') {
     return { text: ref.name, sub: (STAFF_DEFS[ref.role]?.name || 'Funcionário') + ' · ' + (ref.taskLabel || 'Ocioso') };
+  }
+  if (kind === 'critic') {
+    return { text: ref.name, sub: 'Crítico(a) gastronômico(a) · ' + (ref.taskLabel || 'avaliando o restaurante') };
   }
   if (kind === 'player') return { text: 'Chef', sub: ref.taskLabel || (ref.carry ? 'Carregando um prato' : 'Pronto para agir') };
   if (kind === 'plant') return { text: 'Vaso de planta', sub: '+charme e satisfação' };
@@ -3996,6 +4277,8 @@ function handleClick(x, y) {
       if (runtime.player) runtime.player.cookAtStove(ref);
     } else if (kind === 'staff') {
       toast(ref.name + ' · ' + (STAFF_DEFS[ref.role]?.name || '') + ' · ' + (ref.taskLabel || 'Ocioso'), 'gold', STAFF_DEFS[ref.role]?.icon || '👥');
+    } else if (kind === 'critic') {
+      toast(ref.name + ' · crítico(a) gastronômico(a) · ' + (ref.taskLabel || 'avaliando o restaurante'), 'gold', ref.profile?.icon || '🎩');
     } else if (kind === 'player') {
       toast('Chef · ' + (ref.taskLabel || (ref.carry ? 'Carregando um prato' : 'Pronto para agir')), 'gold', '👨‍🍳');
     } else if (kind === 'plant' || kind === 'lamp') {
@@ -4145,7 +4428,8 @@ function setupInput() {
     if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
     keys[e.code] = true;
     if (e.code === 'Escape') {
-      if (!$('#manageModal').classList.contains('hidden')) closeManage();
+      if ($('#criticReview')?.classList.contains('show')) closeCriticReview();
+      else if (!$('#manageModal').classList.contains('hidden')) closeManage();
       else if (state.buildMode) exitBuildMode();
       else if (!$('#helpModal').classList.contains('hidden')) closeHelp();
     }
@@ -4239,6 +4523,8 @@ function setupUI() {
   });
   $('#manageModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeManage(); });
   $('#nextDayBtn').addEventListener('click', nextDay);
+  $('#crClose')?.addEventListener('click', closeCriticReview);
+  $('#criticReview')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCriticReview(); });
   $('#bbCancel').addEventListener('click', exitBuildMode);
   $$('.manage-tab').forEach((b) => b.addEventListener('click', () => switchManageTab(b.dataset.mtab)));
   $('#manageBody').addEventListener('click', (e) => {
@@ -4497,6 +4783,9 @@ function initGame() {
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
     toggleRecipe, openManage, closeManage, reconcileMenu, enabledDishes,
     triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
+    CRITIC_MILESTONES, startCriticVisit, checkCriticMilestone, finishCriticVisit,
+    get criticVisit() { return criticVisit; },
+    get critics() { return runtime.critics; },
     get orders() { return runtime.orders; },
     get customers() { return runtime.customers; },
     get staff() { return runtime.staff; }
