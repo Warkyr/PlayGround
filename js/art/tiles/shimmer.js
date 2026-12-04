@@ -2,7 +2,7 @@
 import { hash2 } from '../../util.js';
 import { THEMES } from './themes.js';
 
-export function drawWaterShimmer(g, map, cam, time, zoom) {
+export function drawWaterShimmer(g, map, cam, time, zoom, pitch = 1) {
   const th = THEMES[map.theme] || THEMES.village;
   const x0 = Math.max(0, Math.floor(cam.x / 16));
   const y0 = Math.max(0, Math.floor(cam.y / 16));
@@ -18,7 +18,7 @@ export function drawWaterShimmer(g, map, cam, time, zoom) {
       const phase = hash2(x, y) * 6.28;
       const off = Math.sin(time * 1.8 + phase) * 3;
       const wx = (x * 16 + 3 + off) * zoom - cam.x * zoom;
-      const wy = (y * 16 + 6 + Math.cos(time * 1.2 + phase) * 2) * zoom - cam.y * zoom;
+      const wy = ((y * 16 + 6 + Math.cos(time * 1.2 + phase) * 2) - cam.y) * zoom * pitch;
       g.fillRect(Math.round(wx), Math.round(wy), 5 * zoom, Math.max(1, Math.round(zoom * 0.7)));
     }
   }
