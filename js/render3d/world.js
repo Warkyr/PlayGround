@@ -9,7 +9,7 @@ import { createProp, createChest } from './props.js';
 import { createCharacter, updateCharacterRig } from './characters.js';
 import {
   TILE, group, canvasTexture, contactShadow, mat, hash, billboard, disposeScene,
-  coneGeo, sphereGeo, cylGeo,
+  coneGeo, sphereGeo, cylGeo, shade,
 } from './util.js';
 
 const CAM_OFFSET = new THREE.Vector3(0, 186, 236);
@@ -102,6 +102,24 @@ function createScene(themeName) {
   }
 }
 
+function apronTexture(th) {
+  const tex = canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = th.grass; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1100; i++) {
+      const x = hash(i, 21) * w;
+      const y = hash(i, 22) * h;
+      g.fillStyle = i % 5 === 0 ? th.grass2 : i % 9 === 0 ? th.grassDark : shade(th.grass, (hash(i, 23) - 0.5) * 0.1);
+      g.fillRect(x, y, 2, 2);
+    }
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = th.blade || th.grass2;
+      g.fillRect(hash(i, 24) * w, hash(i, 25) * h, 1, 3);
+    }
+  }, { nearest: false });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
 function addGroundMap(st) {
   const map = st.currentMap;
   const th = THEMES[map.theme] || THEMES.village;
@@ -124,22 +142,26 @@ function addGroundMap(st) {
   floor.position.set(w / 2, 0, h / 2);
   root.add(floor);
 
-  // Outer terrain and a low, grass-coloured lip keep the map from reading as a
-  // floating platform. The lip matches the apron so the south edge (now often
-  // visible behind the hero) blends into the field instead of showing a bright
-  // stone seam.
+  // Outer terrain is textured grass rather than a flat colour so the edge of
+  // the playable map reads as a field continuing into the distance instead of a
+  // hard seam.
+  const apronTex = apronTexture(th);
+  apronTex.repeat.set((w + 2600) / 64, (h + 2600) / 64);
   const apron = new THREE.Mesh(
     new THREE.PlaneGeometry(w + 2600, h + 2600),
-    new THREE.MeshStandardMaterial({ color: th.grass, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: apronTex, roughness: 1 }),
   );
   apron.rotation.x = -Math.PI / 2;
   apron.position.set(w / 2, -0.55, h / 2);
   root.add(apron);
+  // The slab sits exactly under the map footprint and just below the apron, so
+  // it gives the ground thickness without its top face poking out as a dark rim
+  // around the playable area.
   const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(w + 18, 14, h + 18),
-    new THREE.MeshStandardMaterial({ color: th.grassDark, roughness: 1 }),
+    new THREE.BoxGeometry(w, 14, h),
+    new THREE.MeshStandardMaterial({ color: th.grass, roughness: 1 }),
   );
-  slab.position.set(w / 2, -7.4, h / 2);
+  slab.position.set(w / 2, -7.7, h / 2);
   root.add(slab);
 
   addWalls(map, th);
@@ -508,18 +530,18 @@ function updateWorld(st, dt) {
   }
 
   if (camera) {
-    // Follow the hero, but stop the camera a little inside the map boundary so
-    // the apron/outer forest frames the edge. The margins are intentionally
-    // small: clamping too hard pushes the hero to the bottom of the screen when
-    // standing at the south gate.
+    // Follow the hero smoothly. The clamp is deliberately loose: the textured
+    // apron and outer forest already fill the space beyond the map, so letting
+    // the camera travel a little past the boundary keeps the hero framed in the
+    // lower third instead of being clipped at the south edge.
     const w = map.w * TILE;
     const h = map.h * TILE;
-    const halfW = 100;
-    const halfH = 76;
+    const padX = 48;
+    const padZ = 48;
     let tx = pp.x;
     let tz = pp.y - 12;
-    tx = w <= halfW * 2 ? w / 2 : Math.max(halfW, Math.min(w - halfW, tx));
-    tz = h <= halfH * 2 ? h / 2 : Math.max(halfH, Math.min(h - halfH, tz));
+    tx = w <= padX * 2 ? w / 2 : Math.max(-padX, Math.min(w + padX, tx));
+    tz = h <= padZ * 2 ? h / 2 : Math.max(-padZ, Math.min(h + padZ, tz));
     if (camStart) { camTarget.set(tx, 0, tz); camStart = false; }
     else camTarget.lerp(new THREE.Vector3(tx, 0, tz), Math.min(1, dt * 6));
     const angle = 0.0028;

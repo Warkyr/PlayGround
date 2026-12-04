@@ -5,23 +5,78 @@ import * as THREE from '../vendor/three.module.js';
 import { THEMES } from '../art/tiles/themes.js';
 import { propSize } from '../art/props/core.js';
 import {
-  TILE, box, cyl, sphere, cone, group, mat, shade, contactShadow, hash,
+  TILE, box, cyl, sphere, cone, group, mat, shade, contactShadow, hash, canvasTexture,
 } from './util.js';
+
+// Shingle texture shared by every roof of a given colour. Generated once and
+// cached so a village of houses stays cheap while the roofs stop reading as
+// flat coloured slabs.
+const roofTexCache = new Map();
+function roofTexture(color) {
+  let tex = roofTexCache.get(color);
+  if (tex) return tex;
+  tex = canvasTexture(96, 96, (g, w, h) => {
+    g.fillStyle = color; g.fillRect(0, 0, w, h);
+    const row = 12;
+    for (let y = 0; y < h; y += row) {
+      g.fillStyle = shade(color, -0.16);
+      g.fillRect(0, y, w, 2);
+      const off = ((y / row) % 2) * 12;
+      for (let x = off; x < w; x += 24) {
+        g.fillStyle = shade(color, -0.1);
+        g.fillRect(x, y, 1.6, row);
+      }
+    }
+    for (let i = 0; i < 46; i++) {
+      g.fillStyle = shade(color, (hash(i, 7) - 0.5) * 0.14);
+      g.fillRect(hash(i, 8) * w, hash(i, 9) * h, 3, 2);
+    }
+  }, { nearest: false });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  roofTexCache.set(color, tex);
+  return tex;
+}
+
+const roofMatCache = new Map();
+function roofMaterial(color) {
+  let m = roofMatCache.get(color);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({
+      map: roofTexture(color), color: '#ffffff',
+      roughness: 0.9, metalness: 0, side: THREE.DoubleSide, flatShading: true,
+    });
+    m.userData.shared = true;
+    roofMatCache.set(color, m);
+  }
+  return m;
+}
 
 function gableRoof(w, d, h, color) {
   const W = w / 2, D = d / 2;
-  const verts = [];
-  const tri = (a, b, c) => { verts.push(...a, ...b, ...c); };
+  const pos = [], uv = [];
+  const slope = Math.hypot(D, h) / 16;
+  const add = (p, u, v) => { pos.push(p[0], p[1], p[2]); uv.push(u, v); };
+  const tri = (a, b, c, ua, ub, uc) => {
+    add(a, ua[0], ua[1]); add(b, ub[0], ub[1]); add(c, uc[0], uc[1]);
+  };
   const A = [-W, 0, D], B = [W, 0, D], C = [W, h, 0], Dv = [-W, h, 0];
   const E = [-W, 0, -D], F = [W, 0, -D], G = [W, h, 0], H = [-W, h, 0];
-  tri(A, B, C); tri(A, C, Dv);       // front slope
-  tri(F, E, H); tri(F, H, G);        // back slope
-  tri(E, A, Dv); tri(E, Dv, H);      // left gable
-  tri(B, F, G); tri(B, G, C);        // right gable
+  const uW = W / 16, uD = D / 16, uH = h / 16;
+  // Front and back slopes: U runs across the roof, V climbs the slope.
+  tri(A, B, C, [-uW, 0], [uW, 0], [uW, slope]);
+  tri(A, C, Dv, [-uW, 0], [uW, slope], [-uW, slope]);
+  tri(F, E, H, [uW, 0], [-uW, 0], [-uW, slope]);
+  tri(F, H, G, [uW, 0], [-uW, slope], [uW, slope]);
+  // Gable ends: U runs along the depth, V up the wall.
+  tri(E, A, Dv, [-uD, 0], [uD, 0], [uD, uH]);
+  tri(E, Dv, H, [-uD, 0], [uD, uH], [-uD, uH]);
+  tri(B, F, G, [-uD, 0], [uD, 0], [uD, uH]);
+  tri(B, G, C, [-uD, 0], [uD, uH], [-uD, uH]);
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, mat(color, { side: THREE.DoubleSide, flatShading: true }));
+  return new THREE.Mesh(geo, roofMaterial(color));
 }
 
 function flame(size = 3, color = '#ffb347') {
@@ -42,35 +97,42 @@ function tree(p, th, snowy, pine) {
   const trunk = cyl(1.6, 2.4, trunkH, th.wood2, {}, 6);
   trunk.position.y = trunkH / 2;
   g.add(trunk);
+  // Small root flare hides the hard cylinder/ground intersection.
+  const root = cone(3, 3.4, shade(th.wood2, -0.12), {}, 6);
+  root.position.y = 1.4;
+  g.add(root);
 
   const leaf = snowy ? '#eef6fb' : pine ? th.grassDark : th.grass;
   const leaf2 = snowy ? '#d8e8f2' : pine ? th.grass : th.grass2;
   if (pine) {
-    for (let i = 0; i < 3; i++) {
-      const cr = 12 - i * 2.4;
-      const ch = h * 0.38;
+    for (let i = 0; i < 4; i++) {
+      const cr = 12.5 - i * 2.2;
+      const ch = h * 0.32;
       const c = cone(cr, ch, i % 2 ? leaf2 : leaf, {}, 7);
-      c.position.y = trunkH + i * h * 0.2 + ch * 0.32;
+      c.position.y = trunkH + i * h * 0.17 + ch * 0.32;
       g.add(c);
     }
     if (snowy) {
-      const cap = cone(7.5, 8, '#ffffff', {}, 7);
+      const cap = cone(6.5, 8, '#ffffff', {}, 7);
       cap.position.y = h * 0.9;
       g.add(cap);
     }
   } else {
     const crownY = trunkH + h * 0.28;
-    const crown = sphere(h * 0.27, leaf, { flatShading: false }, 8, 6);
-    crown.scale.set(1.15, 0.9, 1.15);
+    const crown = sphere(h * 0.25, leaf, { flatShading: true }, 8, 6);
+    crown.scale.set(1.2, 0.95, 1.2);
     crown.position.y = crownY;
     g.add(crown);
-    const crown2 = sphere(h * 0.18, leaf2, { flatShading: false }, 7, 5);
-    crown2.position.set(h * 0.12, crownY + h * 0.14, -h * 0.05);
+    const crown2 = sphere(h * 0.17, leaf2, { flatShading: true }, 7, 5);
+    crown2.position.set(h * 0.14, crownY + h * 0.12, -h * 0.05);
     g.add(crown2);
+    const crown3 = sphere(h * 0.15, leaf, { flatShading: true }, 7, 5);
+    crown3.position.set(-h * 0.12, crownY + h * 0.09, h * 0.06);
+    g.add(crown3);
     if (snowy) {
-      const cap = sphere(h * 0.2, '#ffffff', { flatShading: false }, 7, 5);
+      const cap = sphere(h * 0.19, '#ffffff', { flatShading: true }, 7, 5);
       cap.scale.set(1.1, 0.55, 1.1);
-      cap.position.set(-h * 0.04, crownY + h * 0.19, 0);
+      cap.position.set(-h * 0.04, crownY + h * 0.2, 0);
       g.add(cap);
     }
   }
@@ -104,6 +166,18 @@ function house(p, th, s, opts = {}) {
   const ridge = box(W * 0.96, 1.6, 1.6, roofD);
   ridge.position.y = wallH + (opts.hut ? 14 : 18);
   g.add(ridge);
+  // Eave fascia gives the roof a solid edge and hides the wall/roof seam.
+  const eaveW = W * 0.94, eaveD = D * 0.9;
+  for (const sz of [-1, 1]) {
+    const fascia = box(eaveW, 1.8, 1.8, roofD);
+    fascia.position.set(0, wallH + 0.2, sz * eaveD / 2);
+    g.add(fascia);
+  }
+  for (const sx of [-1, 1]) {
+    const fascia = box(1.8, 1.8, eaveD, roofD);
+    fascia.position.set(sx * eaveW / 2, wallH + 0.2, 0);
+    g.add(fascia);
+  }
 
   // Door on the south face, aligned with the portal tile when enterable.
   let doorX = 0;
@@ -119,15 +193,24 @@ function house(p, th, s, opts = {}) {
   g.add(doorTop);
 
   const warm = th.dark || p.v === 'thatch';
-  const winCol = warm ? '#ffd27a' : '#9ad4e8';
-  const winOpts = warm ? { emissive: '#ffb347', emissiveIntensity: 1.8 } : { emissive: '#6aa8c0', emissiveIntensity: 0.6 };
+  const winCol = warm ? '#ffd27a' : '#7fa6bc';
+  const winOpts = warm
+    ? { emissive: '#ffb347', emissiveIntensity: 1.0 }
+    : { emissive: '#4a7a90', emissiveIntensity: 0.28 };
   for (const wx of [-wallW * 0.28, wallW * 0.28]) {
+    // Timber frame behind the glass stops the panes looking like glowing slabs.
+    const frame = box(7.6, 8.6, 0.6, th.wood2);
+    frame.position.set(wx, wallH * 0.62, wallD / 2 + 0.42);
+    g.add(frame);
     const win = box(6, 7, 0.8, winCol, winOpts);
     win.position.set(wx, wallH * 0.62, wallD / 2 + 0.62);
     g.add(win);
     const bar = box(6.6, 0.8, 1, th.wood2);
     bar.position.set(wx, wallH * 0.62, wallD / 2 + 0.68);
     g.add(bar);
+    const mullion = box(0.7, 7, 1, th.wood2);
+    mullion.position.set(wx, wallH * 0.62, wallD / 2 + 0.68);
+    g.add(mullion);
   }
   // Chimney.
   if (hash(p.x, p.y) > 0.45) {
@@ -186,6 +269,23 @@ function well(p, th, s) {
   return g;
 }
 
+let awningTex = null;
+function getAwningTexture() {
+  if (awningTex) return awningTex;
+  awningTex = canvasTexture(64, 64, (g, w, h) => {
+    const a = '#a83a3a', b = '#e8d8b0';
+    for (let x = 0; x < w; x += 10) {
+      g.fillStyle = (x / 10) % 2 ? b : a;
+      g.fillRect(x, 0, 10, h);
+    }
+    g.fillStyle = 'rgba(0,0,0,.08)';
+    g.fillRect(0, h - 9, w, 9);
+  }, { nearest: false });
+  awningTex.wrapS = awningTex.wrapT = THREE.RepeatWrapping;
+  awningTex.repeat.set(3, 1);
+  return awningTex;
+}
+
 function stall(p, th, s) {
   const g = group();
   const W = s.w * TILE, D = s.h * TILE;
@@ -194,13 +294,24 @@ function stall(p, th, s) {
     post.position.set(sx * W * 0.36, 9, sz * D * 0.3);
     g.add(post);
   }
-  const awning = box(W * 0.9, 1.2, D * 0.75, p.v === 'red' ? '#9a3a3a' : th.roof);
+  const awningMat = new THREE.MeshStandardMaterial({
+    map: getAwningTexture(), roughness: 0.95, side: THREE.DoubleSide,
+  });
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(W * 0.92, 1.1, D * 0.8), awningMat);
   awning.position.y = 18;
+  awning.rotation.x = -0.06;
   g.add(awning);
+  // Scalloped valance along the front edge.
+  for (let i = 0; i < 7; i++) {
+    const fx = -W * 0.46 + i * (W * 0.92 / 6);
+    const v = box((W * 0.92 / 7) * 0.94, 3.4, 0.8, i % 2 ? '#e8d8b0' : '#a83a3a');
+    v.position.set(fx, 15.6, D * 0.4);
+    g.add(v);
+  }
   const counter = box(W * 0.82, 6, D * 0.36, th.wood);
   counter.position.set(0, 4, D * 0.2);
   g.add(counter);
-  const goods = box(W * 0.5, 2.2, D * 0.2, '#ffd27a', { emissive: '#ffb347', emissiveIntensity: 1 });
+  const goods = box(W * 0.5, 2.2, D * 0.2, '#e8c070', { emissive: '#c89a50', emissiveIntensity: 0.35 });
   goods.position.set(0, 7.4, D * 0.2);
   g.add(goods);
   g.add(contactShadow(W * 0.5, D * 0.35));
@@ -416,16 +527,31 @@ export function createProp(p, themeName = 'village') {
     }
     case 'lamp': {
       part = group();
-      const post = cyl(0.9, 1.4, 28, th.wood2, {}, 6);
-      post.position.y = 14;
+      const post = cyl(0.8, 1.2, 26, th.wood2, {}, 6);
+      post.position.y = 13;
       part.add(post);
-      const arm = box(7, 1.2, 1.2, th.wood2);
-      arm.position.set(3, 28, 0);
+      const arm = box(6, 1, 1, th.wood2);
+      arm.position.set(2.5, 26, 0);
       part.add(arm);
-      const lantern = box(5, 7, 5, '#ffd27a', { emissive: '#ffb347', emissiveIntensity: 2.2 });
-      lantern.position.set(6, 26, 0);
-      part.add(lantern);
-      part.userData.light = { color: '#ffb060', intensity: 18, distance: 90, y: 26, x: 6 };
+      // Proper little lantern: glowing glass box held by four dark corner
+      // posts, with a cap and base plate. Reads as a lamp, not a floating cube.
+      const lx = 6, ly = 24.4;
+      const glass = box(3.4, 4.4, 3.4, '#ffe0a0', { emissive: '#ffb347', emissiveIntensity: 1.5 });
+      glass.position.set(lx, ly, 0);
+      part.add(glass);
+      for (const cx of [-1, 1]) for (const cz of [-1, 1]) {
+        const bar = box(0.6, 5, 0.6, '#2a1e14');
+        bar.position.set(lx + cx * 1.9, ly, cz * 1.9);
+        part.add(bar);
+      }
+      const cap = cone(3.2, 2.2, '#2a1e14', {}, 4);
+      cap.rotation.y = Math.PI / 4;
+      cap.position.set(lx, ly + 3.4, 0);
+      part.add(cap);
+      const foot = box(4.6, 1, 4.6, '#2a1e14');
+      foot.position.set(lx, ly - 2.7, 0);
+      part.add(foot);
+      part.userData.light = { color: '#ffb060', intensity: 16, distance: 80, y: 24, x: 6 };
       break;
     }
     case 'well': part = well(p, th, s); break;
@@ -524,18 +650,42 @@ export function createProp(p, themeName = 'village') {
     case 'fountain': part = fountain(p, th, s); break;
     case 'dummy': {
       part = group();
+      const base = box(9, 2, 9, th.wood2);
+      base.position.y = 1;
+      part.add(base);
       const post = box(2.2, 18, 2.2, th.wood2);
       post.position.y = 9;
       part.add(post);
-      const body = box(10, 12, 7, '#b8a070');
-      body.position.y = 17;
+      const body = box(9, 13, 6, '#c8a860');
+      body.position.y = 18;
       part.add(body);
-      const head = sphere(4.5, '#c8b080', {}, 6, 4);
-      head.position.y = 27;
+      // Rope belts make the straw body read as a training dummy.
+      for (const yy of [13, 18, 23]) {
+        const belt = box(9.6, 1.1, 6.6, '#8a6a3a');
+        belt.position.y = yy;
+        part.add(belt);
+      }
+      const head = sphere(4.4, '#d8bc78', {}, 6, 4);
+      head.position.y = 28;
       part.add(head);
-      const arms = box(18, 2, 2, th.wood2);
-      arms.position.y = 20;
+      // Crossed eyes and a stitched mouth.
+      for (const sx of [-1, 1]) {
+        const eye = box(1.6, 1.6, 0.6, '#3a2a1a');
+        eye.position.set(sx * 1.6, 28.4, 4.1);
+        part.add(eye);
+      }
+      const mouth = box(3, 0.7, 0.6, '#3a2a1a');
+      mouth.position.set(0, 26.4, 4.2);
+      part.add(mouth);
+      const arms = box(20, 2.2, 2.2, th.wood2);
+      arms.position.y = 21;
       part.add(arms);
+      for (const sx of [-1, 1]) {
+        const tuft = cone(2.2, 3.4, '#d8bc78', {}, 5);
+        tuft.rotation.z = sx * Math.PI / 2;
+        tuft.position.set(sx * 10, 21, 0);
+        part.add(tuft);
+      }
       break;
     }
     case 'tent': {
