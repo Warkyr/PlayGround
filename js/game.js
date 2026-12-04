@@ -42,6 +42,9 @@ const state = {
   franchisePerks: {},
   franchiseExchanged: 0,
   franchiseConfirm: false,
+  stores: [],
+  storeIndex: 0,
+  storeLabel: 'Matriz',
   uniforms: [],
   uniform: 'default',
   reputation: 2.2,
@@ -76,34 +79,26 @@ function readSave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || typeof data !== 'object' || !Array.isArray(data.furniture)) return null;
+    if (!data || typeof data !== 'object') return null;
+    // Version 7 saves keep one snapshot per store; older saves are flat.
+    if (!Array.isArray(data.stores) && !Array.isArray(data.furniture)) return null;
     return data;
   } catch (e) { return null; }
 }
 function writeSave() {
   if (!state.started) return;
   try {
+    snapshotActiveStore();
     const data = {
-      version: 6,
+      version: 7,
       restaurantName: state.restaurantName,
-      expansion: state.expansion,
-      money: Math.round(state.money),
-      infiniteMoney: state.infiniteMoney,
+      muted: state.muted,
       francos: Math.round(state.francos),
-      franchises: state.franchises,
+      franchises: Math.max(0, state.stores.length - 1),
       franchisePerks: { ...state.franchisePerks },
       franchiseExchanged: Math.round(state.franchiseExchanged),
-      uniforms: [...state.uniforms],
-      uniform: state.uniform,
-      reputation: state.reputation,
-      day: state.day,
-      dayTime: state.dayTime,
-      upgrades: { ...state.upgrades },
-      menu: { ...state.menu },
-      furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z })),
-      staff: state.staff.map((s) => ({ id: s.id, role: s.role, name: s.name })),
-      stats: { ...state.stats },
-      muted: state.muted,
+      storeIndex: state.storeIndex,
+      stores: state.stores,
       savedAt: Date.now()
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -113,11 +108,125 @@ function writeSave() {
 function deleteSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
 }
+function emptyStoreStats() {
+  return { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
+}
+// A brand-new branch starts from the same base as the main restaurant, with
+// the permanent Capital de Giro perk applied. It is independent from every
+// other store: only one store is ever loaded into the 3D scene at a time.
+function makeFreshStore(label) {
+  return {
+    label,
+    expansion: 0,
+    money: 420 + franchisePerkLevel('capital') * 250,
+    infiniteMoney: false,
+    uniforms: [],
+    uniform: 'default',
+    reputation: 2.2,
+    day: 1,
+    dayTime: 0,
+    upgrades: { speed: 0, price: 0, marketing: 0 },
+    menu: { ...DEFAULT_MENU },
+    furniture: INITIAL_LAYOUT.map((d) => ({ id: uid('f'), type: d.type, x: d.x, z: d.z })),
+    staff: [],
+    stats: emptyStoreStats()
+  };
+}
+function sanitizeFurnitureList(list) {
+  const legacyType = (type) => (type === 'stove' ? 'grill' : type);
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((f) => f && BUILD_ITEMS[legacyType(f.type)] && Number.isFinite(f.x) && Number.isFinite(f.z))
+    .map((f) => ({ id: f.id || uid('f'), type: legacyType(f.type), x: f.x, z: f.z }));
+}
+function sanitizeStore(raw, index) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const uniforms = Array.isArray(r.uniforms) ? r.uniforms.filter((id) => !!UNIFORM_BY_ID[id]) : [];
+  const upgrades = {
+    speed: clamp(Math.round(r.upgrades?.speed || 0), 0, 5),
+    price: clamp(Math.round(r.upgrades?.price || 0), 0, 5),
+    marketing: clamp(Math.round(r.upgrades?.marketing || 0), 0, 5)
+  };
+  const menu = {};
+  for (const d of DISHES) {
+    menu[d.id] = r.menu && r.menu[d.id] !== undefined ? !!r.menu[d.id] : !!DEFAULT_MENU[d.id];
+  }
+  const stats = emptyStoreStats();
+  for (const key of Object.keys(stats)) stats[key] = Math.max(0, Number(r.stats?.[key]) || 0);
+  const label = index === 0
+    ? 'Matriz'
+    : (typeof r.label === 'string' && r.label.trim() ? r.label.trim().slice(0, 24) : 'Filial ' + index);
+  return {
+    label,
+    expansion: clamp(Math.round(Number(r.expansion) || 0), 0, EXPANSIONS.length),
+    money: Number.isFinite(r.money) ? Math.max(0, r.money) : 420 + franchisePerkLevel('capital') * 250,
+    infiniteMoney: !!r.infiniteMoney,
+    uniforms,
+    uniform: uniforms.includes(r.uniform) ? r.uniform : 'default',
+    reputation: clamp(Number(r.reputation) || 2.2, 0.5, 5),
+    day: Math.max(1, Math.round(r.day || 1)),
+    dayTime: clamp(Number(r.dayTime) || 0, 0, 0.75),
+    upgrades,
+    menu,
+    furniture: sanitizeFurnitureList(r.furniture),
+    staff: Array.isArray(r.staff)
+      ? r.staff.filter((s) => s && STAFF_DEFS[s.role])
+        .map((s) => ({ id: s.id || uid('s'), role: s.role, name: s.name || pick(STAFF_NAMES) }))
+      : [],
+    stats
+  };
+}
+function snapshotStore(label = state.storeLabel) {
+  return {
+    label: label || 'Matriz',
+    expansion: state.expansion,
+    money: Math.round(state.money),
+    infiniteMoney: !!state.infiniteMoney,
+    uniforms: [...state.uniforms],
+    uniform: state.uniform,
+    reputation: state.reputation,
+    day: state.day,
+    dayTime: state.dayTime,
+    upgrades: { ...state.upgrades },
+    menu: { ...state.menu },
+    furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z })),
+    staff: state.staff.map((s) => ({ id: s.id, role: s.role, name: s.name })),
+    stats: { ...state.stats }
+  };
+}
+function snapshotActiveStore() {
+  if (!Array.isArray(state.stores)) state.stores = [];
+  state.stores[state.storeIndex] = snapshotStore(state.storeLabel);
+  state.franchises = Math.max(0, state.stores.length - 1);
+}
+function hydrateStore(store) {
+  state.storeLabel = store.label;
+  state.expansion = store.expansion;
+  state.money = store.money;
+  state.infiniteMoney = store.infiniteMoney;
+  state.uniforms = [...store.uniforms];
+  state.uniform = store.uniform;
+  state.reputation = store.reputation;
+  state.day = store.day;
+  state.dayTime = store.dayTime;
+  state.upgrades = { ...store.upgrades };
+  state.menu = { ...store.menu };
+  state.furniture = store.furniture.map((f) => ({ ...f }));
+  state.staff = store.staff.map((s) => ({ ...s }));
+  state.stats = { ...store.stats };
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  state.dayStartRep = state.reputation;
+  state.closing = false;
+  state.spawnStopped = false;
+  state.spawnTimer = 1.2;
+  state.summaryOpen = false;
+  state.franchiseConfirm = false;
+  state.buildMode = false;
+  state.buildType = null;
+  state.saveTimer = 0;
+}
 function applySave(data) {
-  state.money = Number.isFinite(data.money) ? data.money : 420;
-  state.infiniteMoney = !!data.infiniteMoney;
   state.francos = Math.max(0, Math.round(Number(data.francos) || 0));
-  state.franchises = Math.max(0, Math.round(Number(data.franchises) || 0));
   state.franchisePerks = {};
   for (const perk of FRANCHISE.perks) {
     const level = clamp(Math.round(Number(data.franchisePerks?.[perk.id]) || 0), 0, perk.max);
@@ -125,44 +234,25 @@ function applySave(data) {
   }
   state.franchiseExchanged = Math.max(0, Math.round(Number(data.franchiseExchanged) || 0));
   state.franchiseConfirm = false;
-  state.uniforms = Array.isArray(data.uniforms)
-    ? data.uniforms.filter((id) => !!UNIFORM_BY_ID[id])
-    : [];
-  state.uniform = state.uniforms.includes(data.uniform) ? data.uniform : 'default';
-  state.reputation = clamp(Number(data.reputation) || 2.2, 0.5, 5);
-  state.expansion = clamp(Math.round(Number(data.expansion) || 0), 0, EXPANSIONS.length);
-  state.day = Math.max(1, Math.round(data.day || 1));
-  state.dayTime = clamp(Number(data.dayTime) || 0, 0, 0.75);
-  state.upgrades = {
-    speed: clamp(Math.round(data.upgrades?.speed || 0), 0, 5),
-    price: clamp(Math.round(data.upgrades?.price || 0), 0, 5),
-    marketing: clamp(Math.round(data.upgrades?.marketing || 0), 0, 5)
-  };
-  state.stats = {
-    served: data.stats?.served || 0, angry: data.stats?.angry || 0,
-    earned: data.stats?.earned || 0, spent: data.stats?.spent || 0,
-    built: data.stats?.built || 0, hired: data.stats?.hired || 0
-  };
   // Audio preferences live in their own settings key. Older saves stored the
   // flag here, so keep it as a fallback when no settings exist yet.
   if (!readSettings() && typeof data.muted === 'boolean') state.muted = !!data.muted;
   state.restaurantName = data.restaurantName
     ? sanitizeRestaurantName(data.restaurantName)
     : state.restaurantName;
-  // Older saves used a single "stove" type; migrate it to the grill machine.
-  const legacyType = (type) => (type === 'stove' ? 'grill' : type);
-  state.furniture = data.furniture
-    .filter((f) => f && BUILD_ITEMS[legacyType(f.type)] && Number.isFinite(f.x) && Number.isFinite(f.z))
-    .map((f) => ({ id: f.id || uid('f'), type: legacyType(f.type), x: f.x, z: f.z }));
-  state.menu = {};
-  for (const d of DISHES) {
-    state.menu[d.id] = data.menu && data.menu[d.id] !== undefined
-      ? !!data.menu[d.id]
-      : !!DEFAULT_MENU[d.id];
-  }
-  state.staff = (data.staff || [])
-    .filter((s) => s && STAFF_DEFS[s.role])
-    .map((s) => ({ id: s.id || uid('s'), role: s.role, name: s.name || pick(STAFF_NAMES) }));
+
+  // Version 7 keeps a full snapshot for every store. Legacy saves hold a
+  // single flat restaurant, which becomes the main store.
+  const stores = Array.isArray(data.stores) && data.stores.length
+    ? data.stores.map((raw, i) => sanitizeStore(raw, i))
+    : [sanitizeStore({ ...data, label: 'Matriz' }, 0)];
+  const franchiseCount = Math.max(0, Math.round(Number(data.franchises) || (stores.length - 1)));
+  while (stores.length < franchiseCount + 1) stores.push(makeFreshStore('Filial ' + stores.length));
+  if (stores.length > franchiseCount + 1) stores.length = franchiseCount + 1;
+  state.stores = stores;
+  state.franchises = stores.length - 1;
+  state.storeIndex = clamp(Math.round(Number(data.storeIndex) || 0), 0, stores.length - 1);
+  hydrateStore(stores[state.storeIndex]);
 }
 
 /* ---------------- SETTINGS / RESTAURANT NAME ---------------- */
@@ -2613,8 +2703,14 @@ function resetFranchiseProgress() {
   state.franchisePerks = {};
   state.franchiseExchanged = 0;
   state.franchiseConfirm = false;
+  state.stores = [];
+  state.storeIndex = 0;
+  state.storeLabel = 'Matriz';
 }
 function resetStateToNew() {
+  state.stores = [];
+  state.storeIndex = 0;
+  state.storeLabel = 'Matriz';
   state.money = 420 + franchisePerkLevel('capital') * 250;
   state.infiniteMoney = false;
   state.uniforms = [];
@@ -2672,7 +2768,7 @@ function startGame(continueSave, opts = {}) {
   refreshExpansionGeometry();
   if (save) {
     applySave(save);
-    const defs = state.furniture.map((f) => ({ type: f.type, x: f.x, z: f.z }));
+    const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z }));
     state.furniture = [];
     if (defs.length) {
       for (const d of defs) state.furniture.push(makeFurnitureObject(d));
@@ -2730,10 +2826,129 @@ function startGame(continueSave, opts = {}) {
   else toast('Bem-vindo! Monte sua cozinha e escolha o cardápio no menu Gerenciar.', 'gold', '👨‍🍳');
 }
 
+/* ---------------- STORE NETWORK (main unit + franchises) ---------------- */
+// Every store is a self-contained snapshot. Only the active one is materialized
+// in the 3D scene, so visiting a branch costs one rebuild and releases the
+// previous meshes instead of keeping the whole network in memory.
+function ensureStoreSnapshots() {
+  if (!Array.isArray(state.stores)) state.stores = [];
+  if (!state.stores.length) {
+    state.storeIndex = 0;
+    state.stores[0] = snapshotStore(state.storeLabel || 'Matriz');
+  } else {
+    const i = clamp(state.storeIndex, 0, state.stores.length - 1);
+    state.storeIndex = i;
+    state.stores[i] = snapshotStore(state.storeLabel || state.stores[i].label);
+  }
+  state.franchises = Math.max(0, state.stores.length - 1);
+  return state.stores;
+}
+function enterStore(index, opts = {}) {
+  ensureStoreSnapshots();
+  const target = state.stores[index];
+  if (!target) return false;
+  if (!opts.force && index === state.storeIndex && state.started) return false;
+  if (state.buildMode) exitBuildMode();
+  resetRuntime();
+  clearFurniture();
+  $('#dayModal').classList.add('hidden');
+  $('#closingChip').classList.remove('show');
+  $('#pauseChip').classList.remove('show');
+  state.storeIndex = index;
+  hydrateStore(target);
+  const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z }));
+  state.furniture = [];
+  if (defs.length) {
+    for (const d of defs) state.furniture.push(makeFurnitureObject(d));
+  } else {
+    buildInitialFurniture();
+  }
+  refreshExpansionGeometry();
+  rebuildNav();
+  updateCameraForExpansion(true);
+  reconcileMenu();
+  validationCache.clear();
+  setActiveUniform(state.uniform);
+  runtime.player = new Player();
+  for (const rec of state.staff) {
+    const s = new Staff(rec.role, rec.name);
+    s.id = rec.id;
+    runtime.staff.push(s);
+  }
+  state.started = true;
+  state.running = true;
+  state.summaryOpen = false;
+  state.closing = false;
+  state.spawnStopped = false;
+  state.spawnTimer = 1.2;
+  state.dayStartRep = state.reputation;
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  resetEventState(rand(24, 38));
+  state.saveTimer = 0;
+  hudCache.store = null;
+  updateHUD(true);
+  renderAllPanels();
+  writeSave();
+  closeStoreMenu();
+  if (!opts.silent) {
+    toast(`Agora em ${state.storeLabel} · Dia ${state.day} · ${fmtMoney(state.money)}`, 'gold', index === 0 ? '🏠' : '🏷️');
+    sfx.click();
+  }
+  return true;
+}
+function escapeText(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+function renderStoreMenu() {
+  const menu = $('#storeMenu');
+  if (!menu) return;
+  const stores = ensureStoreSnapshots();
+  const items = stores.map((s, i) => {
+    const current = i === state.storeIndex;
+    const money = s.infiniteMoney ? '∞' : fmtMoney(Math.round(s.money || 0));
+    return `<button type="button" class="store-item${current ? ' current' : ''}" data-store="${i}" role="menuitem">
+      <span class="si-ico">${i === 0 ? '🏠' : '🏷️'}</span>
+      <span class="si-main">
+        <span class="si-name">${escapeText(s.label)}${current ? ' <em>aqui</em>' : ''}</span>
+        <span class="si-meta">Dia ${s.day} · ${money} · ${(s.reputation || 0).toFixed(1)}★</span>
+      </span>
+      <span class="si-go">${current ? '●' : '›'}</span>
+    </button>`;
+  }).join('');
+  menu.innerHTML = `<div class="store-menu-head">Sua rede <b>${stores.length}</b> loja${stores.length === 1 ? '' : 's'}</div>
+    ${items}
+    <button type="button" class="store-item store-manage" data-store-manage="1" role="menuitem">
+      <span class="si-ico">🏷️</span><span class="si-main"><span class="si-name">Gerenciar franquia</span><span class="si-meta">Câmbio, vantagens e nova filial</span></span><span class="si-go">›</span>
+    </button>`;
+}
+function openStoreMenu() {
+  const menu = $('#storeMenu');
+  if (!menu) return;
+  renderStoreMenu();
+  menu.classList.remove('hidden');
+  const chip = $('#storeChip');
+  if (chip) { chip.classList.add('open'); chip.setAttribute('aria-expanded', 'true'); }
+  sfx.click();
+}
+function closeStoreMenu() {
+  const menu = $('#storeMenu');
+  if (menu) menu.classList.add('hidden');
+  const chip = $('#storeChip');
+  if (chip) { chip.classList.remove('open'); chip.setAttribute('aria-expanded', 'false'); }
+}
+function toggleStoreMenu() {
+  const menu = $('#storeMenu');
+  if (!menu) return;
+  if (menu.classList.contains('hidden')) openStoreMenu();
+  else closeStoreMenu();
+}
+
 /* ============================================================
    UI / HUD
    ============================================================ */
-const hudCache = { money: null, rep: null, day: null, clock: null, speed: null, muted: null, objective: null, franco: null };
+const hudCache = { money: null, rep: null, day: null, clock: null, speed: null, muted: null, objective: null, franco: null, store: null };
 function toast(text, kind = '', icon = '') {
   const box = $('#toasts');
   while (box.children.length >= 4) box.removeChild(box.firstChild);
@@ -2812,6 +3027,20 @@ function updateHUD(force = false) {
   if (force || hudCache.money !== money) {
     $('#moneyVal').textContent = money;
     hudCache.money = money;
+  }
+  const storeKey = (state.storeLabel || 'Matriz') + '|' + state.stores.length;
+  if (force || hudCache.store !== storeKey) {
+    const label = $('#storeVal');
+    if (label) label.textContent = state.storeLabel || 'Matriz';
+    const chip = $('#storeChip');
+    if (chip) {
+      const branches = Math.max(0, state.stores.length - 1);
+      chip.title = branches > 0
+        ? `Trocar de loja · ${state.stores.length} lojas na rede`
+        : 'Trocar de loja';
+      chip.classList.toggle('network', branches > 0);
+    }
+    hudCache.store = storeKey;
   }
   const francos = Math.round(state.francos);
   const showFranco = state.franchises > 0 || francos > 0;
@@ -3166,15 +3395,20 @@ function openFranchise() {
   const exchangeGain = francosFor(exchangeValue);
   const signingGain = franchiseSigningBonus();
   const totalGain = signingGain + exchangeGain;
+  // Snapshot the current unit, invest its cash in the network and add a brand
+  // new branch. The main store is never destroyed: it stays one click away.
+  ensureStoreSnapshots();
+  state.stores[state.storeIndex].money = 0;
+  state.money = 0;
   state.francos += totalGain;
   state.franchiseExchanged += exchangeValue;
-  state.franchises += 1;
+  const newIndex = state.stores.length;
+  state.stores.push(makeFreshStore('Filial ' + newIndex));
   state.franchiseConfirm = false;
-  const unit = state.franchises;
-  // Reset the run in place while keeping the franchise meta (francos + perks).
+  const unit = newIndex;
   closeManage();
-  startGame(false, { franchise: true });
-  toast(`Franquia #${unit} aberta! +₣${totalGain} (₣${signingGain} de bônus + ₣${exchangeGain} de câmbio).`, 'gold', '🏷️');
+  enterStore(newIndex, { silent: true });
+  toast(`Filial ${unit} aberta! +₣${totalGain} (₣${signingGain} de bônus + ₣${exchangeGain} de câmbio).`, 'gold', '🏷️');
   openManage('franchise');
   writeSave();
 }
@@ -3213,7 +3447,23 @@ function renderFranchiseContent() {
   const rate = franchiseDollarsPerFranco();
   const exchangeGain = francosFor(state.money);
   const signing = franchiseSigningBonus();
+  const stores = ensureStoreSnapshots();
+  const currentIdx = state.storeIndex;
   const reqHtml = reqs.map((r) => `<li class="${r.ok ? 'ok' : 'no'}">${r.ok ? '✓' : '•'} ${r.label}</li>`).join('');
+  const storeCards = stores.map((s, i) => {
+    const money = s.infiniteMoney ? '∞' : fmtMoney(Math.round(s.money || 0));
+    const here = i === currentIdx;
+    return `<button type="button" class="store-card${here ? ' current' : ''}" data-store="${i}">
+      <div class="sc-head">
+        <span class="sc-ico">${i === 0 ? '🏠' : '🏷️'}</span>
+        <span class="sc-name">${escapeText(s.label)}</span>
+        ${here ? '<span class="sc-badge">Aqui</span>' : ''}
+      </div>
+      <div class="sc-stats"><span>Dia ${s.day}</span><span>${money}</span><span>${(s.reputation || 0).toFixed(1)}★</span></div>
+      <div class="sc-sub">${i === 0 ? 'Loja principal' : 'Franquia'} · Expansão ${s.expansion}/${EXPANSIONS.length} · ${s.staff.length} func.</div>
+      <div class="sc-visit">${here ? 'Você está aqui' : 'Visitar loja →'}</div>
+    </button>`;
+  }).join('');
   const perkCards = FRANCHISE.perks.map((perk) => {
     const level = franchisePerkLevel(perk.id);
     const max = level >= perk.max;
@@ -3243,22 +3493,22 @@ function renderFranchiseContent() {
   const confirmHtml = state.franchiseConfirm
     ? `<div class="fo-confirm">
         <div class="fo-confirm-title">Confirmar a abertura?</div>
-        <div class="fo-confirm-sub">Esta ação recomeça o restaurante do zero. Não dá para desfazer.</div>
+        <div class="fo-confirm-sub">A nova filial começa do zero. A loja atual continua disponível na rede.</div>
         <div class="fo-confirm-actions">
           <button type="button" class="fo-cancel" data-franchise="cancel">Cancelar</button>
-          <button type="button" class="fo-danger" data-franchise="confirm">Sim, abrir Unidade ${state.franchises + 1}</button>
+          <button type="button" class="fo-danger" data-franchise="confirm">Sim, abrir Filial ${stores.length}</button>
         </div>
       </div>`
     : `<button type="button" class="fo-btn" data-franchise="open" ${ready ? '' : 'disabled'}>
-        ${ready ? 'Abrir franquia e recomeçar' : 'Requisitos pendentes'}
+        ${ready ? 'Abrir nova filial' : 'Requisitos pendentes'}
       </button>`;
   return `
     <div class="franchise-hero">
       <div class="fh-badge">₣</div>
       <div class="fh-main">
         <div class="fh-kicker">Rede de franquias</div>
-        <div class="fh-title">Unidade ${state.franchises + 1}</div>
-        <div class="fh-sub">${state.franchises} franquia${state.franchises === 1 ? '' : 's'} aberta${state.franchises === 1 ? '' : 's'} · <b>₣${state.francos}</b> disponíveis</div>
+        <div class="fh-title">${escapeText(state.storeLabel)} · loja ${currentIdx + 1} de ${stores.length}</div>
+        <div class="fh-sub">${state.franchises} filial${state.franchises === 1 ? '' : 'is'} na rede · <b>₣${state.francos}</b> disponíveis</div>
       </div>
     </div>
     <div class="franchise-rate">
@@ -3276,23 +3526,25 @@ function renderFranchiseContent() {
       </div>
       <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
     </div>
+    <div class="franchise-section-title">Sua rede de lojas</div>
+    <div class="store-list">${storeCards}</div>
     <div class="franchise-section-title">Vantagens permanentes</div>
     <div class="manage-grid">${perkCards}</div>
     <div class="franchise-open${ready ? ' ready' : ''}">
       <div class="fo-head">
         <div class="fo-ico">🏷️</div>
         <div class="fo-main">
-          <div class="fo-title">Abrir a Unidade ${state.franchises + 1}</div>
-          <div class="fo-sub">Recomece do zero com uma moeda nova e vantagens para sempre.</div>
+          <div class="fo-title">Abrir a Filial ${stores.length}</div>
+          <div class="fo-sub">Uma loja nova, independente, com a mesma estrutura inicial.</div>
         </div>
       </div>
       <ul class="fo-reqs">${reqHtml}</ul>
       <div class="fo-bonus">
         <div><span>Bônus de inauguração</span><b>₣${signing}</b></div>
-        <div><span>Câmbio automático do caixa</span><b>₣${exchangeGain}</b></div>
+        <div><span>Câmbio do caixa desta loja</span><b>₣${exchangeGain}</b></div>
         <div class="fo-total"><span>Total ao abrir</span><b>₣${signing + exchangeGain}</b></div>
       </div>
-      <div class="fo-warn">Dinheiro, móveis, equipe, melhorias, uniformes e expansões voltam ao início. <b>Francos e vantagens permanecem.</b></div>
+      <div class="fo-warn">A nova filial começa do zero. O caixa desta loja é convertido em francos; móveis, equipe e expansões daqui continuam salvos na rede.</div>
       ${confirmHtml}
     </div>`;
 }
@@ -3539,10 +3791,15 @@ function updateStartInfo() {
   const data = readSave();
   if (data) {
     if (data.restaurantName) state.restaurantName = sanitizeRestaurantName(data.restaurantName);
-    const moneyLabel = data.infiniteMoney ? '∞' : fmtMoney(data.money || 0);
-    const network = Number(data.franchises) || 0;
-    const francoLabel = network > 0 ? ` · ₣${Math.round(Number(data.francos) || 0)} · ${network} unidade${network === 1 ? '' : 's'}` : '';
-    $('#startSaveInfo').textContent = `Continuar: Dia ${data.day || 1} · ${moneyLabel} · ${(Number(data.reputation) || 2.2).toFixed(1)}★${francoLabel}`;
+    const stores = Array.isArray(data.stores) ? data.stores : null;
+    const active = stores && stores.length
+      ? (stores[clamp(Math.round(Number(data.storeIndex) || 0), 0, stores.length - 1)] || stores[0])
+      : data;
+    const moneyLabel = active.infiniteMoney ? '∞' : fmtMoney(active.money || 0);
+    const network = stores ? Math.max(0, stores.length - 1) : (Number(data.franchises) || 0);
+    const francoLabel = network > 0 ? ` · ₣${Math.round(Number(data.francos) || 0)} · ${network} filial${network === 1 ? '' : 'is'}` : '';
+    const storeLabel = active.label ? `${active.label} · ` : '';
+    $('#startSaveInfo').textContent = `Continuar: ${storeLabel}Dia ${active.day || 1} · ${moneyLabel} · ${(Number(active.reputation) || 2.2).toFixed(1)}★${francoLabel}`;
     $('#newGameBtn').classList.remove('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Continuar';
   } else {
@@ -3966,12 +4223,27 @@ function setupUI() {
   });
   $$('.speed-btn').forEach((b) => b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))));
   $('#soundBtn').addEventListener('click', toggleSound);
-  $('#manageBtn').addEventListener('click', () => openManage());
+  $('#manageBtn').addEventListener('click', () => { closeStoreMenu(); openManage(); });
+  $('#storeChip').addEventListener('click', (e) => { e.stopPropagation(); toggleStoreMenu(); });
+  $('#storeMenu').addEventListener('click', (e) => {
+    const manage = e.target.closest('[data-store-manage]');
+    if (manage) { closeStoreMenu(); openManage('franchise'); return; }
+    const store = e.target.closest('[data-store]');
+    if (store) { closeStoreMenu(); enterStore(Number(store.dataset.store)); return; }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    const menu = $('#storeMenu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    if (e.target.closest('#storeMenu') || e.target.closest('#storeChip')) return;
+    closeStoreMenu();
+  });
   $('#manageModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeManage(); });
   $('#nextDayBtn').addEventListener('click', nextDay);
   $('#bbCancel').addEventListener('click', exitBuildMode);
   $$('.manage-tab').forEach((b) => b.addEventListener('click', () => switchManageTab(b.dataset.mtab)));
   $('#manageBody').addEventListener('click', (e) => {
+    const store = e.target.closest('[data-store]');
+    if (store) { enterStore(Number(store.dataset.store)); return; }
     const cat = e.target.closest('[data-cat]');
     if (cat) { switchBuildCat(cat.dataset.cat); return; }
     const lockedBuild = e.target.closest('[data-build-locked]');
@@ -4214,6 +4486,7 @@ function initGame() {
     franchiseReady, franchiseRequirements, franchiseDollarsPerFranco, francosFor,
     franchiseSigningBonus, franchisePerkLevel, franchisePerkCost, exchangeMoney,
     buyFranchisePerk, requestFranchise, cancelFranchise, openFranchise, resetFranchiseProgress,
+    enterStore, ensureStoreSnapshots, renderStoreMenu, openStoreMenu, closeStoreMenu,
     renderFranchiseContent, tipMultiplier, franchiseStaffSpeed, franchiseCustomerFlow,
     validateLayout, findPath, getBuildSlots, payroll, removeFurnitureObject,
     rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
