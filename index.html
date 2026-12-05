@@ -112,7 +112,7 @@ body.playing #topbar{opacity:1;transform:none}
 .top-tools{display:flex;align-items:center;gap:7px}
 .camera-group{display:flex;align-items:center;gap:1px;padding:3px;border-radius:11px;
   background:rgba(0,0,0,.20);border:1px solid rgba(255,247,234,.06)}
-.camera-group .icon-btn{width:29px;height:29px;font-size:10px}
+.camera-group .icon-btn{width:26px;height:26px;font-size:10px}
 .speed-group{display:flex;align-items:center;gap:1px;padding:3px;border-radius:11px;
   background:rgba(0,0,0,.20);border:1px solid rgba(255,247,234,.06)}
 .speed-btn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:800;color:var(--muted);
@@ -333,9 +333,20 @@ body.editing #pauseChip{display:none}
 .exp-unlock{font-size:7.5px;font-weight:800;letter-spacing:.2px;color:var(--gold-2);
   background:rgba(245,185,66,.1);border:1px solid rgba(245,185,66,.18);padding:2px 5px;border-radius:4px}
 .recipe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(246px,1fr));gap:8px}
-.recipe-card{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;text-align:left;
+.recipe-card{display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:12px;text-align:left;
   border:1px solid rgba(255,247,234,.09);background:linear-gradient(160deg,rgba(255,247,234,.06),rgba(255,247,234,.025));
   transition:transform .16s,border-color .16s,background .16s}
+.rc-toggle-btn{display:flex;align-items:center;gap:10px;width:100%;padding:0;border:0;background:none;
+  color:inherit;text-align:left;cursor:pointer}
+.rc-toggle-btn:disabled{cursor:not-allowed}
+.rc-price{display:flex;align-items:center;gap:7px;padding-top:7px;border-top:1px solid rgba(255,247,234,.08);
+  font-size:8px;letter-spacing:.3px;text-transform:uppercase;color:var(--dim)}
+.rc-price b{flex:1;text-align:center;font-size:11px;color:var(--gold-2);letter-spacing:0;text-transform:none}
+.rc-price button{width:24px;height:22px;border-radius:6px;background:rgba(255,247,234,.08);
+  border:1px solid var(--line);color:var(--cream);font-weight:900;font-size:12px;line-height:1}
+.rc-price button:hover:not(:disabled){background:rgba(245,185,66,.18);color:#ffd479}
+.rc-price button:disabled{opacity:.35;cursor:not-allowed}
+.rc-mark{color:var(--gold-2);font-weight:800}
 .recipe-card:hover{transform:translateY(-1px);border-color:rgba(245,185,66,.3)}
 .recipe-card.active{border-color:rgba(116,214,141,.45);background:linear-gradient(160deg,rgba(116,214,141,.14),rgba(255,247,234,.03))}
 .recipe-card.locked{opacity:.5;cursor:not-allowed}
@@ -826,12 +837,12 @@ body.editing #pauseChip{display:none}
   .utility-group{gap:1px}
   .utility-group .icon-btn{width:30px;height:30px;font-size:12px}
 
-  /* Speed and camera are spread vertically along the right lateral edge */
-  .camera-group{position:fixed;right:6px;top:66px;z-index:21;display:flex;flex-direction:column;
-    gap:3px;padding:3px;border-radius:12px;background:rgba(24,19,14,.94);
+  /* Speed and camera are spread along the right lateral edge */
+  .camera-group{position:fixed;right:6px;top:66px;z-index:21;display:grid;grid-template-columns:repeat(2,30px);
+    grid-auto-rows:30px;gap:3px;padding:3px;border-radius:12px;background:rgba(24,19,14,.94);
     box-shadow:0 8px 18px rgba(0,0,0,.24)}
   .camera-group .icon-btn{width:30px;height:30px;font-size:10px}
-  .speed-group{position:fixed;right:6px;top:146px;z-index:21;display:flex;flex-direction:column;
+  .speed-group{position:fixed;right:6px;top:150px;z-index:21;display:flex;flex-direction:column;
     gap:3px;padding:3px;border-radius:12px;background:rgba(24,19,14,.94);
     box-shadow:0 8px 18px rgba(0,0,0,.24)}
   .speed-btn{width:30px;height:30px;font-size:9px}
@@ -880,9 +891,11 @@ body.editing #pauseChip{display:none}
   </div>
   <div class="spacer"></div>
   <div class="top-tools">
-    <div class="camera-group" aria-label="Mover câmera">
-      <button class="icon-btn" data-camera="left" title="Mover câmera para esquerda" aria-label="Mover câmera para esquerda">◀</button>
-      <button class="icon-btn" data-camera="right" title="Mover câmera para direita" aria-label="Mover câmera para direita">▶</button>
+    <div class="camera-group" aria-label="Câmera: girar e aproximar">
+      <button class="icon-btn" data-camera="orbit-left" title="Girar câmera para a esquerda" aria-label="Girar câmera para a esquerda">⟲</button>
+      <button class="icon-btn" data-camera="orbit-right" title="Girar câmera para a direita" aria-label="Girar câmera para a direita">⟳</button>
+      <button class="icon-btn" data-camera="zoom-in" title="Aproximar câmera" aria-label="Aproximar câmera">＋</button>
+      <button class="icon-btn" data-camera="zoom-out" title="Afastar câmera" aria-label="Afastar câmera">−</button>
     </div>
     <div class="speed-group" aria-label="Velocidade do jogo">
       <button class="speed-btn" data-speed="0" title="Pausar (P)">❚❚</button>
@@ -995,6 +1008,7 @@ body.editing #pauseChip{display:none}
       <div><kbd>WASD</kbd><span>Mover câmera</span></div>
       <div><kbd>Scroll</kbd><span>Zoom</span></div>
       <div><kbd>Q</kbd><kbd>E</kbd><span>Girar câmera</span></div>
+      <div><kbd>⟲</kbd><kbd>＋</kbd><span>Girar e aproximar</span></div>
       <div><kbd>Clique</kbd><span>Interagir</span></div>
       <div><kbd>Esc</kbd><span>Cancelar</span></div>
     </div>
@@ -1011,7 +1025,7 @@ body.editing #pauseChip{display:none}
     <div class="help-grid">
       <div class="help-item"><span class="hi-ico">🍳</span><div><b>Monte a cozinha</b><p>Coloque grelha, forno, ilha de preparo e cafeteira nos espaços da cozinha. Cada máquina só faz as receitas dela.</p></div></div>
       <div class="help-item"><span class="hi-ico">🏗️</span><div><b>Construa</b><p>Abra Gerenciar → Construir para instalar máquinas, mesas e decoração. Escolha o item e clique em um espaço verde.</p></div></div>
-      <div class="help-item"><span class="hi-ico">📜</span><div><b>Escolha o cardápio</b><p>Abra Gerenciar → Cardápio e ative as receitas que quer servir. Clientes só pedem o que está no menu.</p></div></div>
+      <div class="help-item"><span class="hi-ico">📜</span><div><b>Escolha o cardápio</b><p>Abra Gerenciar → Cardápio e ative as receitas que quer servir. Use os botões − e + para ajustar o preço de cada prato: preços maiores rendem mais, mas satisfazem um pouco menos.</p></div></div>
       <div class="help-item"><span class="hi-ico">🍽️</span><div><b>Sirva</b><p>Clique no cliente: o chef cozinha na máquina certa e serve. Ou clique em uma máquina para preparar o pedido daquela estação.</p></div></div>
       <div class="help-item"><span class="hi-ico">🧹</span><div><b>Limpe</b><p>Mesas com pratos sujos ficam bloqueadas. Clique nelas para limpar ou deixe um garçom cuidar.</p></div></div>
       <div class="help-item"><span class="hi-ico">👥</span><div><b>Contrate</b><p>Garçons servem e limpam. Cozinheiros preparam pedidos sozinhos. Salários são pagos no fim do dia.</p></div></div>
@@ -1021,7 +1035,7 @@ body.editing #pauseChip{display:none}
       <div class="help-item"><span class="hi-ico">🎲</span><div><b>Imprevistos</b><p>Eventos aleatórios podem acelerar o salão, trazer promoções ou atrapalhar a cozinha. Acompanhe o aviso no topo.</p></div></div>
     </div>
     <div class="help-controls">
-      <span><kbd>WASD</kbd> / <kbd>Setas</kbd> câmera</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Q</kbd><kbd>E</kbd> / botão direito girar</span><span><kbd>P</kbd> pausa</span><span><kbd>1</kbd><kbd>2</kbd> velocidade</span><span>📱 pinça com dois dedos para zoom</span>
+      <span><kbd>WASD</kbd> / <kbd>Setas</kbd> mover</span><span><kbd>Scroll</kbd> / <kbd>＋</kbd><kbd>−</kbd> zoom</span><span><kbd>Q</kbd><kbd>E</kbd> / botão direito / <kbd>⟲</kbd><kbd>⟳</kbd> girar</span><span><kbd>P</kbd> pausa</span><span><kbd>1</kbd><kbd>2</kbd> velocidade</span><span>📱 arraste para mover, pinça para zoom, botões para girar</span>
     </div>
     <div class="help-actions">
       <button class="primary-btn" data-close="helpModal">Entendi</button>

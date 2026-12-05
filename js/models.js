@@ -10,21 +10,17 @@ function buildFloor(kitchenLevel = 0) {
   }), 0, 0, 1, 0, { rotX: -Math.PI / 2, cast: false });
   floor.receiveShadow = true;
 
+  // One continuous plane avoids a visible seam (and z-fighting) where the
+  // kitchen annexes meet the base floor. The texture repeat follows the total
+  // depth so the checker tiles stay square at every expansion level.
+  const kitchenDepth = KITCHEN_DEPTH * (1 + kitchenLevel);
+  kitchenTex.repeat.set(6, kitchenDepth / 4);
   const kitchenMat = new THREE.MeshStandardMaterial({
     map: kitchenTex, roughness: 0.72, metalness: 0.05
   });
-  const kitchenFloor = addMesh(envGroup, new THREE.PlaneGeometry(24, KITCHEN_DEPTH), kitchenMat,
-    0, 0.012, -7.7, 0, { rotX: -Math.PI / 2, cast: false });
+  const kitchenFloor = addMesh(envGroup, new THREE.PlaneGeometry(24, kitchenDepth), kitchenMat,
+    0, 0.012, -5.4 - kitchenDepth / 2, 0, { rotX: -Math.PI / 2, cast: false });
   kitchenFloor.receiveShadow = true;
-
-  // Each annex is a full-width strip, keeping the kitchen rectangular and
-  // easy to read from the isometric camera.
-  for (let stage = 1; stage <= kitchenLevel; stage++) {
-    const centerZ = -9.95 - KITCHEN_DEPTH * (stage - 0.5);
-    const strip = addMesh(envGroup, new THREE.PlaneGeometry(24, KITCHEN_DEPTH), kitchenMat,
-      0, 0.012, centerZ, 0, { rotX: -Math.PI / 2, cast: false });
-    strip.receiveShadow = true;
-  }
 
   // Threshold strip between kitchen and dining
   addBox(envGroup, 24, 0.07, 0.22, MAT.metalDark, 0, 0.035, -5.2, 0, { cast: false });
@@ -50,7 +46,7 @@ function buildFloor(kitchenLevel = 0) {
   addBox(envGroup, 0.12, 0.18, 22, MAT.trim, 11.77, 0.09, 1, 0, { cast: false });
 }
 
-function buildWalls(kitchenLevel = 0) {
+function buildWalls(kitchenLevel = 0, expansionLevel = 0) {
   const backZ = -9.95 - KITCHEN_DEPTH * kitchenLevel;
   // Back wall (full height) with wainscoting. When the kitchen grows, this
   // wall moves to the far end of the annex and the old line becomes a low
@@ -100,13 +96,28 @@ function buildWalls(kitchenLevel = 0) {
     }
   }
 
-  // Left wall with windows
-  addBox(envGroup, 0.4, 3.35, 22.4, MAT.wallWarm, -11.95, 1.675, 1, 0, { cast: false });
-  addBox(envGroup, 0.1, 1.08, 22.2, MAT.woodDark, -11.72, 0.54, 1, 0, { cast: false });
-  addBox(envGroup, 0.16, 0.1, 22.2, MAT.trim, -11.7, 1.12, 1, 0, { cast: false });
-  addBox(envGroup, 0.14, 0.12, 22.2, MAT.trim, -11.7, 3.2, 1, 0, { cast: false });
+  // Left wall. Once the noble hall opens (expansion 4) a central doorway is
+  // cut into it, so the wall is built as two segments around the opening.
+  const westGap = expansionLevel >= 4;
+  const westSegments = westGap
+    ? [{ z: -4.5, len: 11.4 }, { z: 9.5, len: 5.4 }]
+    : [{ z: 1, len: 22.4 }];
+  for (const seg of westSegments) {
+    addBox(envGroup, 0.4, 3.35, seg.len, MAT.wallWarm, -11.95, 1.675, seg.z, 0, { cast: false });
+    addBox(envGroup, 0.1, 1.08, seg.len - 0.2, MAT.woodDark, -11.72, 0.54, seg.z, 0, { cast: false });
+    addBox(envGroup, 0.16, 0.1, seg.len - 0.2, MAT.trim, -11.7, 1.12, seg.z, 0, { cast: false });
+    addBox(envGroup, 0.14, 0.12, seg.len - 0.2, MAT.trim, -11.7, 3.2, seg.z, 0, { cast: false });
+  }
+  if (westGap) {
+    addBox(envGroup, 0.26, 1.3, 0.18, MAT.brass, -11.9, 0.65, 1.15);
+    addBox(envGroup, 0.26, 1.3, 0.18, MAT.brass, -11.9, 0.65, 6.85);
+    addBox(envGroup, 0.34, 0.1, 0.34, MAT.brass, -11.9, 1.3, 1.15);
+    addBox(envGroup, 0.34, 0.1, 0.34, MAT.brass, -11.9, 1.3, 6.85);
+    addBox(envGroup, 0.18, 0.07, 5.7, MAT.brass, -11.9, 1.33, 4);
+  }
 
-  [-2.2, 5.6].forEach((z) => {
+  const westWindows = westGap ? [-2.2] : [-2.2, 5.6];
+  westWindows.forEach((z) => {
     const win = new THREE.Group();
     win.position.set(-11.72, 1.95, z);
     envGroup.add(win);
@@ -173,7 +184,7 @@ function buildWalls(kitchenLevel = 0) {
 
   // Illuminated house sign between the two side windows.
   const sign = new THREE.Group();
-  sign.position.set(-11.66, 2.42, 1.7);
+  sign.position.set(-11.66, 2.42, westGap ? -6.3 : 1.7);
   sign.rotation.y = Math.PI / 2;
   envGroup.add(sign);
   addBox(sign, 5.45, 1.5, 0.12, MAT.woodDark, 0, 0, -0.03, 0, { cast: false });
@@ -781,6 +792,54 @@ function makeWineRackMesh() {
   return g;
 }
 
+function makeChandelierMesh() {
+  const g = new THREE.Group();
+  const crystal = makeMat('#cfeaff', {
+    roughness: 0.18, metalness: 0.1, emissive: '#7fb8d8', emissiveIntensity: 0.25, flat: false
+  });
+  addCyl(g, 0.3, 0.4, 0.14, 12, MAT.brass, 0, 0.07, 0);
+  addCyl(g, 0.07, 0.07, 2.0, 8, MAT.brass, 0, 1.07, 0);
+  addCyl(g, 0.52, 0.24, 0.12, 12, MAT.brass, 0, 2.08, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const x = Math.cos(a) * 0.44, z = Math.sin(a) * 0.44;
+    addCyl(g, 0.05, 0.05, 0.34, 6, MAT.cream, x, 2.3, z);
+    addSphere(g, 0.07, MAT.glowWarm, x, 2.52, z, 6, { cast: false });
+    addSphere(g, 0.055, crystal, x * 1.06, 1.95, z * 1.06, 5, { cast: false });
+    addCyl(g, 0.015, 0.015, 0.24, 5, MAT.brass, x, 2.14, z);
+  }
+  addSphere(g, 0.11, MAT.glowWarm, 0, 2.24, 0, 7, { cast: false });
+  const halo = new THREE.Sprite(HALO_MAT);
+  halo.position.set(0, 2.3, 0); halo.scale.set(1.5, 1.5, 1);
+  g.add(halo);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeGazeboMesh() {
+  const g = new THREE.Group();
+  for (const x of [-0.95, 0.95]) for (const z of [-0.95, 0.95]) {
+    addBox(g, 0.12, 2.1, 0.12, MAT.woodDark, x, 1.05, z);
+    addBox(g, 0.3, 0.1, 0.3, MAT.woodDark, x, 0.05, z);
+  }
+  addCyl(g, 1.42, 1.42, 0.09, 4, MAT.woodDark, 0, 2.12, 0);
+  addCone(g, 1.28, 0.7, 4, MAT.terracotta, 0, 2.5, 0);
+  addCone(g, 0.14, 0.24, 6, MAT.brass, 0, 2.95, 0);
+  // Low railings between the posts, leaving the front open.
+  addBox(g, 1.9, 0.08, 0.07, MAT.wood, 0, 0.85, -0.95, 0, { cast: false });
+  addBox(g, 0.07, 0.08, 1.9, MAT.wood, -0.95, 0.85, 0, 0, { cast: false });
+  addBox(g, 0.07, 0.08, 1.9, MAT.wood, 0.95, 0.85, 0, 0, { cast: false });
+  // A small bench inside.
+  addBox(g, 0.9, 0.1, 0.32, MAT.wood, 0, 0.5, -0.5, 0, { cast: false });
+  addBox(g, 0.8, 0.34, 0.08, MAT.wood, 0, 0.68, -0.64, 0, { cast: false });
+  addSphere(g, 0.08, MAT.glowWarm, 0, 2.3, 0, 6, { cast: false });
+  const halo = new THREE.Sprite(HALO_MAT);
+  halo.position.set(0, 2.28, 0); halo.scale.set(1.6, 1.6, 1);
+  g.add(halo);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
 function makeDecorMesh(type) {
   if (type === 'plant') return addPlantMesh(new THREE.Group(), 0, 0, 1);
   if (type === 'bench') return makeBenchMesh();
@@ -789,6 +848,8 @@ function makeDecorMesh(type) {
   if (type === 'aquarium') return makeAquariumMesh();
   if (type === 'fireplace') return makeFireplaceMesh();
   if (type === 'wineRack') return makeWineRackMesh();
+  if (type === 'chandelier') return makeChandelierMesh();
+  if (type === 'gazebo') return makeGazeboMesh();
   return makeLampMesh();
 }
 
@@ -860,6 +921,52 @@ function makeDish(dishId) {
     addSphere(g, 0.045, makeMat('#b53b34'), 0.04, 0.55, 0.03, 7);
     addCyl(g, 0.012, 0.012, 0.16, 5, MAT.leaf3, 0.04, 0.63, 0.03);
     addBox(g, 0.05, 0.015, 0.18, makeMat('#8a512f'), 0, 0.54, -0.02, 0.4, { cast: false });
+  } else if (dishId === 'steak') {
+    addCyl(g, 0.3, 0.3, 0.05, 18, makeMat('#3f2a1c'), 0, 0.11, 0);
+    const steak = addSphere(g, 0.2, makeMat('#7d3b2c'), 0, 0.19, 0, 10);
+    steak.scale.set(1.35, 0.5, 1.0);
+    for (let i = 0; i < 3; i++) {
+      addBox(g, 0.34, 0.015, 0.03, makeMat('#4a2418'), 0, 0.235, -0.06 + i * 0.06, 0, { cast: false });
+    }
+    addSphere(g, 0.03, MAT.leaf2, 0.16, 0.23, 0.1, 5, { cast: false });
+    addSphere(g, 0.025, makeMat('#d9b24a'), -0.14, 0.22, 0.08, 5, { cast: false });
+  } else if (dishId === 'lasagna') {
+    addBox(g, 0.42, 0.06, 0.3, makeMat('#d9c79b'), 0, 0.1, 0);
+    addBox(g, 0.4, 0.04, 0.28, makeMat('#b9412f'), 0, 0.15, 0);
+    addBox(g, 0.4, 0.04, 0.28, makeMat('#e8d5a8'), 0, 0.19, 0);
+    addBox(g, 0.4, 0.04, 0.28, makeMat('#b9412f'), 0, 0.23, 0);
+    addBox(g, 0.42, 0.05, 0.3, makeMat('#e9b96b'), 0, 0.27, 0);
+    for (let i = 0; i < 4; i++) {
+      addBox(g, 0.05, 0.02, 0.05, makeMat('#8a512f'), rand(-0.15, 0.15), 0.3, rand(-0.1, 0.1), 0, { cast: false });
+    }
+    addSphere(g, 0.025, MAT.leaf2, 0.05, 0.31, 0.02, 5, { cast: false });
+  } else if (dishId === 'wrap') {
+    const wrap = addCyl(g, 0.12, 0.12, 0.42, 12, makeMat('#e8cfa0'), 0, 0.2, 0, { cast: false });
+    wrap.rotation.z = Math.PI / 2;
+    wrap.rotation.y = 0.4;
+    addSphere(g, 0.08, makeMat('#6d8b47'), 0.2, 0.2, 0.05, 6, { cast: false });
+    addSphere(g, 0.07, makeMat('#d64c3e'), -0.2, 0.2, -0.03, 6, { cast: false });
+    addBox(g, 0.05, 0.02, 0.16, makeMat('#f2e6c8'), 0, 0.27, 0.03, 0.5, { cast: false });
+  } else if (dishId === 'cappuccino') {
+    addCyl(g, 0.2, 0.2, 0.02, 16, MAT.cream, 0, 0.07, 0, { cast: false });
+    addCyl(g, 0.14, 0.11, 0.2, 14, MAT.cream, 0, 0.17, 0);
+    addCyl(g, 0.125, 0.125, 0.02, 14, makeMat('#6b4226'), 0, 0.26, 0, { cast: false });
+    addSphere(g, 0.1, makeMat('#f5ead6'), 0, 0.28, 0, 10).scale.set(1, 0.5, 1);
+    addCyl(g, 0.1, 0.1, 0.012, 12, makeMat('#c9a06a'), 0, 0.3, 0, { cast: false });
+    const handle = addMesh(g, new THREE.TorusGeometry(0.07, 0.02, 6, 12, Math.PI * 1.3), MAT.cream, 0.16, 0.18, 0, 0, { rotZ: -Math.PI / 2 });
+    handle.castShadow = false;
+  } else if (dishId === 'smoothie') {
+    addCyl(g, 0.13, 0.11, 0.4, 14, MAT.glass, 0, 0.24, 0, { cast: false });
+    addCyl(g, 0.115, 0.1, 0.3, 14, makeMat('#f08a6a', { roughness: 0.3, transparent: true, opacity: 0.9 }), 0, 0.22, 0, { cast: false });
+    addCyl(g, 0.02, 0.02, 0.34, 5, makeMat('#e8c85a'), 0.06, 0.44, 0, { cast: false }).rotation.z = -0.2;
+    addCyl(g, 0.07, 0.07, 0.02, 12, makeMat('#f2c14e'), -0.12, 0.42, 0, { cast: false }).rotation.z = Math.PI / 2;
+    addSphere(g, 0.03, makeMat('#d64c3e'), 0.02, 0.4, 0.08, 5, { cast: false });
+  } else if (dishId === 'brownie') {
+    addBox(g, 0.28, 0.16, 0.26, makeMat('#4a2c1e'), 0, 0.14, 0, 0.2);
+    addBox(g, 0.3, 0.03, 0.28, makeMat('#5e3b24'), 0, 0.23, 0, 0.2, { cast: false });
+    addSphere(g, 0.11, makeMat('#f5ead6'), 0.02, 0.3, -0.02, 10).scale.set(1, 0.8, 1);
+    addSphere(g, 0.07, makeMat('#8c5638'), 0.02, 0.36, -0.02, 8).scale.set(1, 0.7, 1);
+    addBox(g, 0.06, 0.012, 0.16, makeMat('#3a1f14'), 0.1, 0.27, 0.06, 0.6, { cast: false });
   } else {
     addCyl(g, 0.2, 0.17, 0.2, 14, MAT.cream, 0, 0.15, 0);
     addCyl(g, 0.18, 0.18, 0.02, 14, makeMat('#5a3521'), 0, 0.25, 0);

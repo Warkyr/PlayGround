@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAT, makeMat, addBox, addCyl, addSphere, addMesh, mergeStaticByMaterial } from './mesh.js';
+import { MAT, makeMat, addBox, addCyl, addSphere, addMesh, HALO_MAT, mergeStaticByMaterial } from './mesh.js';
 import { addPlantMesh } from './models.js';
 
 /* ============================================================
@@ -182,7 +182,102 @@ function buildRoofGarden(g) {
   warmLight(g, 16.1, 2.4, 13.4, 12, 12);
 }
 
-const BUILDERS = [buildVeranda, buildGardenRoom, buildRoofGarden];
+function buildNobleHall(g) {
+  // Interior dining hall on the west side, reached through the doorway cut
+  // into the base room's left wall. The far walls are full height; the side
+  // facing the camera stays low so the isometric view is never blocked.
+  deckFloor(g, -16.0, 3.7, 8.1, 11.5, woodDeck);
+  addBox(g, 8.1, 0.12, 0.18, MAT.woodDark, -16.0, 0.06, -2.05);
+  addBox(g, 8.1, 0.12, 0.18, MAT.woodDark, -16.0, 0.06, 9.45);
+  addBox(g, 0.18, 0.12, 11.5, MAT.woodDark, -20.05, 0.06, 3.7);
+  addBox(g, 0.18, 0.12, 11.5, MAT.woodDark, -12.25, 0.06, 3.7);
+
+  // North and west walls with wainscoting.
+  addBox(g, 8.2, 3.1, 0.34, MAT.wallWarm, -16.15, 1.55, -2.05, 0, { cast: false });
+  addBox(g, 8.2, 1.0, 0.1, MAT.woodDark, -16.15, 0.5, -1.86, 0, { cast: false });
+  addBox(g, 8.2, 0.1, 0.14, MAT.trim, -16.15, 1.05, -1.84, 0, { cast: false });
+  addBox(g, 0.34, 3.1, 11.8, MAT.wallWarm, -20.05, 1.55, 3.7, 0, { cast: false });
+  addBox(g, 0.1, 1.0, 11.6, MAT.woodDark, -19.86, 0.5, 3.7, 0, { cast: false });
+  addBox(g, 0.14, 0.1, 11.6, MAT.trim, -19.84, 1.05, 3.7, 0, { cast: false });
+  addBox(g, 0.14, 0.12, 11.6, MAT.trim, -19.84, 3.0, 3.7, 0, { cast: false });
+
+  // Tall windows with brass frames on the far wall.
+  for (const z of [0.4, 6.9]) {
+    addBox(g, 0.05, 1.7, 2.4, MAT.window, -19.84, 1.95, z, 0, { cast: false });
+    addBox(g, 0.1, 1.86, 0.14, MAT.trim, -19.8, 1.95, z - 1.3);
+    addBox(g, 0.1, 1.86, 0.14, MAT.trim, -19.8, 1.95, z + 1.3);
+    addBox(g, 0.1, 0.14, 2.66, MAT.trim, -19.8, 2.85, z);
+    addBox(g, 0.1, 0.14, 2.66, MAT.trim, -19.8, 1.05, z);
+  }
+
+  // Low south half-wall keeps the hall open to the camera.
+  addBox(g, 7.8, 1.05, 0.3, MAT.wallWarm, -16.15, 0.52, 9.45, 0, { cast: false });
+  addBox(g, 7.9, 0.12, 0.5, MAT.woodDark, -16.15, 1.1, 9.44, 0, { cast: false });
+  addBox(g, 0.18, 0.07, 7.6, MAT.brass, -16.15, 1.16, 9.43, 0, { cast: false });
+
+  // Framed art and sconces along the walls.
+  addBox(g, 2.0, 1.5, 0.08, MAT.woodDark, -16.0, 2.25, -1.84);
+  addBox(g, 1.75, 1.28, 0.06, makeMat('#d8c9a8', { roughness: 0.9 }), -16.0, 2.25, -1.79, 0, { cast: false });
+  for (const z of [-0.6, 4.2, 8.2]) {
+    addBox(g, 0.18, 0.3, 0.1, MAT.brass, -19.82, 2.3, z, 0, { cast: false });
+    addSphere(g, 0.08, MAT.glowWarm, -19.76, 2.3, z, 6, { cast: false });
+  }
+
+  // Two crystal chandeliers and warm light for the noble hall.
+  for (const z of [1.6, 6.4]) {
+    addCyl(g, 0.02, 0.02, 0.9, 5, MAT.metalDark, -16.1, 3.0, z);
+    addCyl(g, 0.5, 0.2, 0.16, 12, MAT.brass, -16.1, 2.55, z);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      addSphere(g, 0.07, MAT.glowWarm, -16.1 + Math.cos(a) * 0.42, 2.42, z + Math.sin(a) * 0.42, 6, { cast: false });
+    }
+  }
+  addPlantMesh(g, -19.25, 8.7, 1.0);
+  addPlantMesh(g, -12.85, 8.7, 1.0);
+  warmLight(g, -16.0, 2.5, 3.7, 12, 12);
+}
+
+function buildPlaza(g) {
+  // Open-air plaza in front of the house, reached through the entrance. The
+  // centre corridor stays clear so customers can walk straight to the door.
+  deckFloor(g, 0, 14.65, 23.5, 5.3, stoneDeck);
+  addBox(g, 23.6, 0.12, 0.18, MAT.woodDark, 0, 0.06, 12.2);
+  addBox(g, 23.6, 0.12, 0.18, MAT.woodDark, 0, 0.06, 17.3);
+  addBox(g, 0.18, 0.12, 5.3, MAT.woodDark, -11.75, 0.06, 14.65);
+  addBox(g, 0.18, 0.12, 5.3, MAT.woodDark, 11.75, 0.06, 14.65);
+
+  // South railing leaves a central opening for the street path.
+  railing(g, -6.9, 17.24, 9.3, 0);
+  railing(g, 6.9, 17.24, 9.3, 0);
+  railing(g, -11.72, 14.75, 5.0, Math.PI / 2);
+  railing(g, 11.72, 14.75, 5.0, Math.PI / 2);
+
+  // String lights across the plaza and a pair of lamp posts by the entrance.
+  stringLights(g, -11.2, 13.1, 11.2, 13.1, 2.7, 13);
+  for (const x of [-3.2, 3.2]) {
+    addCyl(g, 0.08, 0.1, 2.4, 8, MAT.metalDark, x, 1.2, 12.55);
+    addCyl(g, 0.26, 0.16, 0.34, 10, MAT.brass, x, 2.5, 12.55);
+    addSphere(g, 0.12, MAT.glowWarm, x, 2.48, 12.55, 7, { cast: false });
+    const halo = new THREE.Sprite(HALO_MAT);
+    halo.position.set(x, 2.48, 12.55); halo.scale.set(1.4, 1.4, 1);
+    g.add(halo);
+  }
+
+  // Planters frame the corners without closing the view.
+  planterBox(g, -10.9, 12.7, 1.25, 0.5);
+  planterBox(g, 10.9, 12.7, 1.25, 0.5);
+  planterBox(g, -10.9, 16.9, 1.25, 0.5);
+  planterBox(g, 10.9, 16.9, 1.25, 0.5);
+  addPlantMesh(g, -10.6, 16.4, 1.0);
+  addPlantMesh(g, 10.6, 16.4, 1.0);
+  // A stone medallion marks the centre of the plaza.
+  const medallion = addMesh(g, new THREE.CircleGeometry(2.1, 28),
+    makeMat('#c9bda6', { roughness: 0.95 }), 0, 0.03, 15.2, 0, { rotX: -Math.PI / 2, cast: false });
+  medallion.receiveShadow = true;
+  warmLight(g, 0, 2.6, 14.8, 12, 14);
+}
+
+const BUILDERS = [buildVeranda, buildGardenRoom, buildRoofGarden, buildNobleHall, buildPlaza];
 
 export function buildExpansionStage(stage, parent, opts = {}) {
   const builder = BUILDERS[stage - 1];
