@@ -57,37 +57,48 @@ const DISHES = [
   { id: 'cake', name: 'Bolo de cenoura', icon: '🍰', price: 13, time: 3.6, station: 'oven' },
   { id: 'coffee', name: 'Café coado', icon: '☕', price: 9, time: 2.8, station: 'coffee' },
   { id: 'drink', name: 'Limonada da casa', icon: '🍹', price: 12, time: 3.0, station: 'bar' },
-  { id: 'sundae', name: 'Sundae de caramelo', icon: '🍨', price: 16, time: 3.6, station: 'dessert' }
+  { id: 'sundae', name: 'Sundae de caramelo', icon: '🍨', price: 16, time: 3.6, station: 'dessert' },
+  { id: 'steak', name: 'Picanha na brasa', icon: '🥩', price: 34, time: 8.4, station: 'grill' },
+  { id: 'lasagna', name: 'Lasanha da nonna', icon: '🍝', price: 26, time: 7.4, station: 'oven' },
+  { id: 'wrap', name: 'Wrap veggie', icon: '🌯', price: 17, time: 4.8, station: 'prep' },
+  { id: 'cappuccino', name: 'Cappuccino cremoso', icon: '🥛', price: 12, time: 3.2, station: 'coffee' },
+  { id: 'smoothie', name: 'Smoothie tropical', icon: '🥤', price: 14, time: 3.2, station: 'bar' },
+  { id: 'brownie', name: 'Brownie com sorvete', icon: '🍫', price: 20, time: 4.4, station: 'dessert' }
 ];
 const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
+
+// Per-dish price tiers chosen by the player in Gerenciar -> Cardápio.
+// Level 0 keeps the base price; each step raises revenue but costs a little
+// customer satisfaction, so a premium menu is a real trade-off.
+const PRICE_LEVELS = [1, 1.1, 1.2, 1.35, 1.5];
 
 /* Machines are the heart of the kitchen: each one only prepares the recipes
    that belong to it. Place them and then pick which recipes go on the menu. */
 const MACHINES = {
   grill: {
     id: 'grill', name: 'Grelha', icon: '🔥', cost: 340, cat: 'machines', zone: 'kitchen',
-    desc: 'Chapa quente para burgers suculentos.', tag: 'Burger', rep: 0.8
+    desc: 'Chapa quente para burgers e carnes suculentas.', tag: 'Burger · Picanha', rep: 0.8
   },
   oven: {
     id: 'oven', name: 'Forno a lenha', icon: '🍕', cost: 460, cat: 'machines', zone: 'kitchen',
-    desc: 'Assa pizzas e bolos com sabor de casa.', tag: 'Pizza · Bolo', rep: 0.9
+    desc: 'Assa pizzas, bolos e lasanhas com sabor de casa.', tag: 'Pizza · Bolo · Lasanha', rep: 0.9
   },
   prep: {
     id: 'prep', name: 'Ilha de preparo', icon: '🥗', cost: 260, cat: 'machines', zone: 'kitchen',
-    desc: 'Bancada fresca para montar saladas.', tag: 'Salada', rep: 0.5
+    desc: 'Bancada fresca para saladas e wraps.', tag: 'Salada · Wrap', rep: 0.5
   },
   coffee: {
     id: 'coffee', name: 'Cafeteira', icon: '☕', cost: 220, cat: 'machines', zone: 'kitchen',
-    desc: 'Café passado na hora para fechar a refeição.', tag: 'Café', rep: 0.4
+    desc: 'Café passado na hora e cappuccinos cremosos.', tag: 'Café · Cappuccino', rep: 0.4
   },
   bar: {
     id: 'bar', name: 'Bar de drinks', icon: '🍹', cost: 680, cat: 'machines', zone: 'expansion',
-    desc: 'Balcão com frutas e gelo para limonadas e drinks da casa.', tag: 'Limonada', rep: 0.7,
+    desc: 'Balcão com frutas e gelo para limonadas e smoothies.', tag: 'Limonada · Smoothie', rep: 0.7,
     expansion: 2
   },
   dessert: {
     id: 'dessert', name: 'Ilha de sobremesas', icon: '🍨', cost: 820, cat: 'machines', zone: 'expansion',
-    desc: 'Vitrine refrigerada para montar sundaes e sobremesas.', tag: 'Sundae', rep: 0.8,
+    desc: 'Vitrine refrigerada para sundaes e brownies.', tag: 'Sundae · Brownie', rep: 0.8,
     expansion: 3
   }
 };
@@ -138,6 +149,16 @@ const BUILD_ITEMS = {
     id: 'wineRack', name: 'Adega de vinhos', icon: '🍷', cost: 640, cat: 'special',
     desc: 'Garrafas selecionadas para acompanhar o menu premium.', tag: '+charme', rep: 1.7,
     zone: 'decor', expansion: 3
+  },
+  chandelier: {
+    id: 'chandelier', name: 'Lustre de cristal', icon: '💎', cost: 760, cat: 'special',
+    desc: 'Um lustre imponente para o salão nobre brilhar nas noites especiais.', tag: '+charme', rep: 2.4,
+    zone: 'decor', expansion: 4
+  },
+  gazebo: {
+    id: 'gazebo', name: 'Coreto do jardim', icon: '⛺', cost: 880, cat: 'special',
+    desc: 'Um coreto de madeira na praça externa, perfeito para receber ao ar livre.', tag: '+charme', rep: 2.6,
+    zone: 'decor', expansion: 5
   }
 };
 const DEFAULT_MENU = { burger: true, pizza: true, salad: false, cake: false, coffee: false, drink: false, sundae: false };
@@ -207,6 +228,18 @@ const EXPANSIONS = [
     desc: 'Um jardim alto com lareira e vista para a praça fecha a expansão.',
     unlocks: ['3 espaços de mesa', 'Gerente', 'Ilha de sobremesas', 'Lareira', 'Adega'],
     staffRole: 'manager', tables: 3, decor: 3
+  },
+  {
+    id: 4, name: 'Salão Nobre', icon: '🏛️', cost: 22000,
+    desc: 'Uma ala interna de pé-direito alto, com lustres e mesas de gala do outro lado do salão.',
+    unlocks: ['6 espaços de mesa', 'Lustre de cristal', 'Piso de madeira nobre', 'Paredes de gala'],
+    tables: 6, decor: 5
+  },
+  {
+    id: 5, name: 'Praça Externa', icon: '⛲', cost: 30000,
+    desc: 'Um pátio ao ar livre em frente à casa, com coreto, luzes e mesas sob o céu.',
+    unlocks: ['6 espaços de mesa', 'Coreto do jardim', 'Iluminação de praça', 'Piso de pedra'],
+    tables: 6, decor: 6
   }
 ];
 const EXPANSION_BY_ID = Object.fromEntries(EXPANSIONS.map((e) => [e.id, e]));
@@ -301,7 +334,7 @@ export {
   $, $$, clamp, lerp, damp, rand, randInt, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   ROOM, DOOR, PAY, KITCHEN, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
-  DISHES, DISH_BY_ID, MACHINES, STATION_TYPES, isStationType, stationName,
+  DISHES, DISH_BY_ID, PRICE_LEVELS, MACHINES, STATION_TYPES, isStationType, stationName,
   BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS

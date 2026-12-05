@@ -3,7 +3,7 @@ import {
   $, $$, clamp, lerp, damp, rand, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   ROOM, DOOR, PAY, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
-  DISHES, DISH_BY_ID, MACHINES, isStationType,
+  DISHES, DISH_BY_ID, PRICE_LEVELS, MACHINES, isStationType,
   BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS
@@ -30,6 +30,15 @@ function escapeHTML(value) {
   return String(value ?? '').replace(/[&<>'"]/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
   })[char]);
+}
+
+// The default menu keeps only the starter recipes enabled, but every dish id
+// must exist as a key so the UI and save shape stay predictable as recipes are
+// added in later versions.
+function fullDefaultMenu() {
+  const menu = {};
+  for (const d of DISHES) menu[d.id] = !!DEFAULT_MENU[d.id];
+  return menu;
 }
 
 const state = {
@@ -73,7 +82,8 @@ const state = {
   editAdvanced: false,
   editWasRunning: false,
   editShowGrid: true,
-  menu: { ...DEFAULT_MENU },
+  menu: fullDefaultMenu(),
+  prices: {},
   manageTab: 'build',
   closing: false,
   summaryOpen: false,
@@ -88,7 +98,7 @@ const state = {
 // Bump SAVE_VERSION whenever the persisted shape changes and register the
 // matching upgrade step in SAVE_MIGRATIONS. The storage key itself must never
 // change: keeping it stable is what lets old saves meet new code.
-const SAVE_VERSION = 7;
+const SAVE_VERSION = 8;
 const SAVE_BACKUP_KEY = SAVE_KEY + '-backup';
 const SAVE_BACKUP_KEY_2 = SAVE_KEY + '-backup-2';
 const SAVE_TEMP_KEY = SAVE_KEY + '-tmp';
@@ -107,6 +117,19 @@ const SAVE_MIGRATIONS = {
       stores: [{ ...data, version: undefined }],
       storeIndex: 0,
       franchises: Math.max(0, Math.round(Number(data.franchises) || 0))
+    };
+  },
+  // v8 adds a player-chosen price tier per dish. Missing entries simply mean
+  // "base price", so old branches keep working and only gain the new field.
+  7: (data) => {
+    if (!Array.isArray(data.stores)) return data;
+    return {
+      ...data,
+      stores: data.stores.map((store) => (
+        store && typeof store === 'object'
+          ? { ...store, prices: { ...(store.prices || {}) } }
+          : store
+      ))
     };
   }
 };
@@ -238,7 +261,8 @@ function makeFreshStore(label) {
     dayTime: 0,
     criticVisits: { 4: false, 5: false },
     upgrades: { speed: 0, price: 0, marketing: 0 },
-    menu: { ...DEFAULT_MENU },
+    menu: fullDefaultMenu(),
+    prices: {},
     furniture: INITIAL_LAYOUT.map((d) => ({ id: uid('f'), type: d.type, x: d.x, z: d.z })),
     staff: [],
     stats: emptyStoreStats()
@@ -266,6 +290,10 @@ function sanitizeStore(raw, index) {
   for (const d of DISHES) {
     menu[d.id] = r.menu && r.menu[d.id] !== undefined ? !!r.menu[d.id] : !!DEFAULT_MENU[d.id];
   }
+  const prices = {};
+  for (const d of DISHES) {
+    prices[d.id] = clamp(Math.round(Number(r.prices?.[d.id]) || 0), 0, PRICE_LEVELS.length - 1);
+  }
   const stats = emptyStoreStats();
   for (const key of Object.keys(stats)) stats[key] = Math.max(0, Number(r.stats?.[key]) || 0);
   const visits = r.criticVisits && typeof r.criticVisits === 'object' ? r.criticVisits : {};
@@ -286,6 +314,7 @@ function sanitizeStore(raw, index) {
     criticVisits: { 4: !!visits[4], 5: !!visits[5] },
     upgrades,
     menu,
+    prices,
     furniture: sanitizeFurnitureList(r.furniture),
     staff: Array.isArray(r.staff)
       ? r.staff.filter((s) => s && STAFF_DEFS[s.role])
@@ -317,6 +346,7 @@ function snapshotStore(label = state.storeLabel) {
     criticVisits: { ...state.criticVisits },
     upgrades: { ...state.upgrades },
     menu: { ...state.menu },
+    prices: { ...state.prices },
     furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 })),
     staff: state.staff.map((s) => ({
       id: s.id, role: s.role, name: s.name,
@@ -346,6 +376,7 @@ function hydrateStore(store) {
   criticCooldownUntil = 0;
   state.upgrades = { ...store.upgrades };
   state.menu = { ...store.menu };
+  state.prices = { ...store.prices };
   state.furniture = store.furniture.map((f) => ({ ...f }));
   state.staff = store.staff.map((s) => ({ ...s }));
   state.stats = { ...store.stats };
@@ -460,7 +491,7 @@ function applyRestaurantName(value, { source = null, persist = true } = {}) {
    ============================================================ */
 // The grid covers the base room plus the east wing so expansions can open
 // new walkable areas without reallocating the pathfinding buffers.
-const NAV = { cell: 0.5, minX: -11.75, maxX: 20.55, minZ: -19.35, maxZ: 17.75 };
+const NAV = { cell: 0.5, minX: -20.55, maxX: 20.55, minZ: -19.35, maxZ: 17.75 };
 NAV.cols = Math.round((NAV.maxX - NAV.minX) / NAV.cell);
 NAV.rows = Math.round((NAV.maxZ - NAV.minZ) / NAV.cell);
 const NAV_N = NAV.cols * NAV.rows;
@@ -536,18 +567,20 @@ function clearWalkRect(arr, x1, x2, z1, z2) {
 const EXPANSION_ZONES = {
   1: [{ x1: 12.25, x2: 20.05, z1: 0.55, z2: 9.45 }],
   2: [{ x1: 12.25, x2: 20.05, z1: -6.75, z2: 0.55 }],
-  3: [{ x1: 12.25, x2: 20.05, z1: 9.6, z2: 17.3 }]
+  3: [{ x1: 12.25, x2: 20.05, z1: 9.6, z2: 17.3 }],
+  4: [{ x1: -20.05, x2: -12.25, z1: -2.05, z2: 9.45 }],
+  5: [{ x1: -11.75, x2: 11.75, z1: 12.2, z2: 17.3 }]
 };
 function paintWalkable(arr) {
   arr.fill(1);
   // Base room. The kitchen annex is opened separately below so the walkable
   // grid does not leak into the city backdrop.
-  clearWalkRect(arr, NAV.minX, 11.75, -9.75, 11.75);
+  clearWalkRect(arr, -11.75, 11.75, -9.75, 11.75);
   if (state.kitchen >= 1) {
     for (let stage = 1; stage <= state.kitchen; stage++) {
       const z2 = -9.95 - KITCHEN_DEPTH * (stage - 1);
       const z1 = z2 - KITCHEN_DEPTH;
-      clearWalkRect(arr, NAV.minX, 11.75, z1, z2);
+      clearWalkRect(arr, -11.75, 11.75, z1, z2);
     }
   }
   if (state.expansion >= 1) {
@@ -560,6 +593,9 @@ function paintWalkable(arr) {
     }
     // Opening from the veranda into the terrace (stage 3).
     if (state.expansion >= 3) clearWalkRect(arr, 14.3, 18.7, 9.0, 10.1);
+    // Doorway into the noble hall (stage 4) and the front plaza (stage 5).
+    if (state.expansion >= 4) clearWalkRect(arr, -12.3, -11.4, 1.2, 6.8);
+    if (state.expansion >= 5) clearWalkRect(arr, -2.1, 2.1, 11.7, 12.4);
   }
 }
 function furnitureHalf(f) {
@@ -572,6 +608,8 @@ function furnitureHalf(f) {
     case 'aquarium': return [0.95, 0.4];
     case 'fireplace': return [1.0, 0.42];
     case 'wineRack': return [0.85, 0.3];
+    case 'chandelier': return [0.45, 0.45];
+    case 'gazebo': return [1.15, 1.15];
     case 'plant': return [0.52, 0.52];
     default: return [0.44, 0.44];
   }
@@ -844,7 +882,12 @@ for (let stage = 1; stage <= KITCHEN_EXPANSIONS.length; stage++) {
 const EXPANSION_TABLE_SLOTS = [
   { exp: 1, x: 14, z: 3 }, { exp: 1, x: 18, z: 3 }, { exp: 1, x: 14, z: 7 }, { exp: 1, x: 18, z: 7 },
   { exp: 2, x: 14, z: -1.8 }, { exp: 2, x: 18, z: -1.8 }, { exp: 2, x: 14, z: -5.2 },
-  { exp: 3, x: 13.8, z: 11.6 }, { exp: 3, x: 18.2, z: 11.6 }, { exp: 3, x: 13.8, z: 15.4 }
+  { exp: 3, x: 13.8, z: 11.6 }, { exp: 3, x: 18.2, z: 11.6 }, { exp: 3, x: 13.8, z: 15.4 },
+  { exp: 4, x: -17.5, z: 0.5 }, { exp: 4, x: -13.7, z: 0.5 },
+  { exp: 4, x: -17.5, z: 4.2 }, { exp: 4, x: -13.7, z: 4.2 },
+  { exp: 4, x: -17.5, z: 7.9 }, { exp: 4, x: -13.7, z: 7.9 },
+  { exp: 5, x: -8, z: 13.3 }, { exp: 5, x: -4, z: 13.3 }, { exp: 5, x: 4, z: 13.3 }, { exp: 5, x: 8, z: 13.3 },
+  { exp: 5, x: -8, z: 16.2 }, { exp: 5, x: 8, z: 16.2 }
 ];
 const EXPANSION_STATION_SLOTS = [
   { exp: 2, x: 18, z: -5.6 },   // bar in the garden room
@@ -853,7 +896,11 @@ const EXPANSION_STATION_SLOTS = [
 const EXPANSION_DECOR_SLOTS = [
   { exp: 1, x: 16, z: 1.5 }, { exp: 1, x: 19.4, z: 8.8 }, { exp: 1, x: 12.75, z: 1.2 }, { exp: 1, x: 12.75, z: 8.6 },
   { exp: 2, x: 16, z: -0.2 }, { exp: 2, x: 19.25, z: -0.25 }, { exp: 2, x: 12.5, z: -6.5 },
-  { exp: 3, x: 13.3, z: 13.5 }, { exp: 3, x: 16, z: 13.5 }, { exp: 3, x: 19.4, z: 13.5 }
+  { exp: 3, x: 13.3, z: 13.5 }, { exp: 3, x: 16, z: 13.5 }, { exp: 3, x: 19.4, z: 13.5 },
+  { exp: 4, x: -19.5, z: 1.8 }, { exp: 4, x: -19.5, z: 5.8 }, { exp: 4, x: -19.5, z: 8.8 },
+  { exp: 4, x: -17.5, z: -1.3 }, { exp: 4, x: -13.7, z: -1.3 },
+  { exp: 5, x: -10.6, z: 13.0 }, { exp: 5, x: 10.6, z: 13.0 },
+  { exp: 5, x: -10.6, z: 16.6 }, { exp: 5, x: 10.6, z: 16.6 }, { exp: 5, x: 0, z: 16.8 }
 ];
 
 const interactables = [];
@@ -894,7 +941,7 @@ buildGrid.material.depthWrite = false;
 buildGroup.add(buildGrid);
 function updateBuildGrid() {
   const north = state.kitchen > 0 ? -9.95 - KITCHEN_DEPTH * state.kitchen - 0.2 : -11;
-  const south = 13;
+  const south = state.expansion >= 5 ? 17.4 : 13;
   const length = south - north;
   buildGrid.position.z = (south + north) / 2;
   buildGrid.scale.z = length / 24;
@@ -2010,8 +2057,14 @@ function cookDuration(order, actor) {
   if (isEventActive('blackout')) t *= 1.4;
   return Math.max(1.2, t);
 }
+function dishPriceLevel(dishId) {
+  return clamp(Math.round(Number(state.prices?.[dishId]) || 0), 0, PRICE_LEVELS.length - 1);
+}
+function dishMarkup(dishId) {
+  return PRICE_LEVELS[dishPriceLevel(dishId)];
+}
 function priceFor(dishId) {
-  return DISH_BY_ID[dishId].price * UPGRADES.price.effect(state.upgrades.price);
+  return DISH_BY_ID[dishId].price * UPGRADES.price.effect(state.upgrades.price) * dishMarkup(dishId);
 }
 function updateTableDirty(table) {
   if (!table || !table.seats) return;
@@ -2159,7 +2212,12 @@ function serveDishToCustomer(actor, customer, silent = false) {
     customer.seat.dish = dishMesh;
   }
   customer.dishId = order.dishId;
-  customer.satisfaction = clamp(customer.patience / customer.maxPatience, 0, 1);
+  customer.orderPrice = order.price || priceFor(order.dishId);
+  customer.priceMarkup = order.markup || 1;
+  // A premium price is remembered when the dish is served; it lowers the
+  // satisfaction (and therefore the tip) without ever making the order fail.
+  const priceMood = clamp(1 - (customer.priceMarkup - 1) * 0.5, 0.7, 1);
+  customer.satisfaction = clamp(customer.patience / customer.maxPatience, 0, 1) * priceMood;
   customer.order = null;
   customer.state = 'eating';
   customer.eatTimer = rand(6.5, 11.5);
@@ -2242,12 +2300,15 @@ class Customer extends Actor {
     const options = enabledDishes();
     if (!options.length) { this.leaveAngry(); return; }
     const dish = pick(options);
+    const markup = dishMarkup(dish.id);
     const order = {
       id: uid('o'),
       customerId: this.id,
       tableId: this.table.id,
       seatId: this.seat.id,
       dishId: dish.id,
+      price: priceFor(dish.id),
+      markup,
       status: 'waiting',
       createdAt: state.elapsed,
       cookBy: null,
@@ -2321,7 +2382,7 @@ class Customer extends Actor {
   payBill() {
     if (this.paid) return;
     this.paid = true;
-    const base = priceFor(this.dishId);
+    const base = this.orderPrice || priceFor(this.dishId);
     const critic = isEventActive('critic');
     const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1) * tipMultiplier();
     const total = Math.max(1, Math.round(base + tip));
@@ -3576,7 +3637,8 @@ function resetStateToNew() {
   state.criticVisits = { 4: false, 5: false };
   criticCooldownUntil = 0;
   state.upgrades = { speed: 0, price: 0, marketing: 0 };
-  state.menu = { ...DEFAULT_MENU };
+  state.menu = fullDefaultMenu();
+  state.prices = {};
   state.furniture = [];
   state.staff = [];
   state.stats = { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
@@ -4019,20 +4081,29 @@ function recipeCardHTML(d) {
   const locked = !canMakeDish(d.id);
   const machine = MACHINES[d.station];
   const stationLabel = locked ? 'sem ' + machine.name : machine.name;
-  return `<button type="button" class="recipe-card${enabled && !locked ? ' active' : ''}${locked ? ' locked' : ''}"
-    data-recipe="${d.id}"
-    title="${locked ? 'Instale uma ' + machine.name + ' para servir esta receita' : 'Ativar ou tirar do cardápio'}">
-    <div class="rc-ico">${d.icon}</div>
-    <div class="rc-main">
-      <div class="rc-name">${d.name}<span class="rc-station">${stationLabel}</span></div>
-      <div class="rc-meta">${fmtMoney(priceFor(d.id))} · ${d.time}s de preparo</div>
+  const level = dishPriceLevel(d.id);
+  const markup = Math.round((dishMarkup(d.id) - 1) * 100);
+  return `<div class="recipe-card${enabled && !locked ? ' active' : ''}${locked ? ' locked' : ''}">
+    <button type="button" class="rc-toggle-btn" data-recipe="${d.id}" ${locked ? 'disabled' : ''}
+      title="${locked ? 'Instale uma ' + machine.name + ' para servir esta receita' : 'Ativar ou tirar do cardápio'}">
+      <div class="rc-ico">${d.icon}</div>
+      <div class="rc-main">
+        <div class="rc-name">${d.name}<span class="rc-station">${stationLabel}</span></div>
+        <div class="rc-meta">${d.time}s de preparo${markup > 0 ? ` · <b class="rc-mark">+${markup}% no preço</b>` : ''}</div>
+      </div>
+      <span class="rc-toggle"><i></i></span>
+    </button>
+    <div class="rc-price">
+      <span>Preço</span>
+      <button type="button" data-price="-1" data-dish="${d.id}" ${locked || level <= 0 ? 'disabled' : ''} title="Baixar preço">−</button>
+      <b>${fmtMoney(priceFor(d.id))}</b>
+      <button type="button" data-price="1" data-dish="${d.id}" ${locked || level >= PRICE_LEVELS.length - 1 ? 'disabled' : ''} title="Aumentar preço">+</button>
     </div>
-    <span class="rc-toggle"><i></i></span>
-  </button>`;
+  </div>`;
 }
 function renderMenuContent() {
   const active = enabledDishes().length;
-  return `<p class="manage-section-note">Escolha o que a casa serve. Clientes só pedem receitas ativas e cada receita precisa da máquina correspondente. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
+  return `<p class="manage-section-note">Escolha o que a casa serve e use os botões <b>−</b>/<b>+</b> para ajustar o preço de cada receita. Preços maiores rendem mais por prato, mas deixam os clientes um pouco menos satisfeitos. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
     <div class="recipe-grid">${DISHES.map(recipeCardHTML).join('')}</div>`;
 }
 function toggleRecipe(id) {
@@ -4058,6 +4129,24 @@ function toggleRecipe(id) {
   sfx.click();
   renderManageBody();
   writeSave();
+}
+
+function changeDishPrice(id, delta) {
+  const d = DISH_BY_ID[id];
+  if (!d) return;
+  if (!canMakeDish(id)) {
+    sfx.error();
+    toast('Instale uma ' + MACHINES[d.station].name + ' antes de ajustar o preço de ' + d.name + '.', 'bad', MACHINES[d.station].icon);
+    return;
+  }
+  const current = dishPriceLevel(id);
+  const next = clamp(current + delta, 0, PRICE_LEVELS.length - 1);
+  if (next === current) { sfx.error(); return; }
+  state.prices[id] = next;
+  snapshotActiveStore();
+  writeSave();
+  renderManageBody();
+  sfx.click();
 }
 
 /* ---------------- UPGRADES ---------------- */
@@ -4531,10 +4620,11 @@ function refreshExpansionGeometry() {
   markShadowsDirty();
 }
 function updateCameraForExpansion(instant = false) {
-  // Slide the isometric focus east as the dining wings grow and pull the
-  // target north as the kitchen gains annexes.
-  CAM_VIEW.x = state.expansion ? 2.2 + (state.expansion - 1) * 0.7 : 0;
-  CAM_VIEW.z = 3.6 - state.kitchen * 1.7;
+  // East wings pull the focus right; the noble hall (4) and the plaza (5)
+  // recentre the view and add distance so both sides stay visible.
+  const eastWings = Math.min(state.expansion, 3);
+  CAM_VIEW.x = state.expansion >= 4 ? 0 : (eastWings ? 2.2 + (eastWings - 1) * 0.7 : 0);
+  CAM_VIEW.z = 3.6 - state.kitchen * 1.7 + (state.expansion >= 5 ? 2.4 : 0);
   CAM_VIEW.dist = 45 + state.expansion * 6 + state.kitchen * 5.5;
   resetCameraView(instant);
 }
@@ -4551,6 +4641,7 @@ function buyExpansion(stage) {
   state.stats.spent += exp.cost;
   state.dayStats.spent += exp.cost;
   state.expansion = stage;
+  syncKitchenEnvironment();
   refreshExpansionGeometry();
   rebuildNav();
   validationCache.clear();
@@ -5050,8 +5141,8 @@ function updateCamera(dt) {
       const speed = 8.2;
       camRig.goal.x += (fx * dz + rx * dx) * speed * dt;
       camRig.goal.z += (fz * dz + rz * dx) * speed * dt;
-      camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
-      camRig.goal.z = clamp(camRig.goal.z, -4 - state.kitchen * 5, 14);
+      camRig.goal.x = clamp(camRig.goal.x, -19, 19);
+      camRig.goal.z = clamp(camRig.goal.z, -6 - state.kitchen * 5, 18);
     }
     if (keys['KeyQ']) camRig.goalYaw -= 1.7 * dt;
     if (keys['KeyE']) camRig.goalYaw += 1.7 * dt;
@@ -5122,8 +5213,8 @@ function setupInput() {
         const scale = 0.018 * (camRig.dist / 29);
         camRig.goal.x -= (rx * dx - fx * dy) * scale;
         camRig.goal.z -= (rz * dx - fz * dy) * scale;
-        camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
-        camRig.goal.z = clamp(camRig.goal.z, -4 - state.kitchen * 5, 14);
+        camRig.goal.x = clamp(camRig.goal.x, -19, 19);
+        camRig.goal.z = clamp(camRig.goal.z, -6 - state.kitchen * 5, 18);
       }
     }
     pointerState.lastX = e.clientX; pointerState.lastY = e.clientY;
@@ -5274,12 +5365,11 @@ function setupUI() {
   $$('.speed-btn').forEach((b) => b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))));
   $$('[data-camera]').forEach((b) => b.addEventListener('click', () => {
     if (!state.started || state.editMode) return;
-    const direction = b.dataset.camera === 'left' ? -1 : 1;
-    const rx = Math.cos(camRig.yaw), rz = -Math.sin(camRig.yaw);
-    camRig.goal.x += rx * direction * 1.8;
-    camRig.goal.z += rz * direction * 1.8;
-    camRig.goal.x = clamp(camRig.goal.x, -6.5, 6.5);
-    camRig.goal.z = clamp(camRig.goal.z, -4 - state.kitchen * 5, 14);
+    const action = b.dataset.camera;
+    if (action === 'orbit-left') camRig.goalYaw -= Math.PI / 8;
+    else if (action === 'orbit-right') camRig.goalYaw += Math.PI / 8;
+    else if (action === 'zoom-in') camRig.goalDist = clamp(camRig.goalDist * 0.86, camRig.minDist, camRig.maxDist);
+    else if (action === 'zoom-out') camRig.goalDist = clamp(camRig.goalDist * 1.16, camRig.minDist, camRig.maxDist);
     sfx.click();
   }));
   $('#soundBtn').addEventListener('click', toggleSound);
@@ -5343,6 +5433,8 @@ function setupUI() {
       enterBuildMode(build.dataset.build);
       return;
     }
+    const price = e.target.closest('[data-price][data-dish]');
+    if (price) { changeDishPrice(price.dataset.dish, Number(price.dataset.price)); return; }
     const recipe = e.target.closest('[data-recipe]');
     if (recipe) { toggleRecipe(recipe.dataset.recipe); return; }
     const upgrade = e.target.closest('[data-upgrade]');
@@ -5400,6 +5492,7 @@ function setupUI() {
 }
 
 let envKitchenLevel = 0;
+let envExpansionLevel = 0;
 function clearEnvironmentGroup() {
   for (const child of envGroup.children.slice()) {
     envGroup.remove(child);
@@ -5410,9 +5503,10 @@ function clearEnvironmentGroup() {
 }
 function buildEnvironment() {
   envKitchenLevel = state.kitchen;
+  envExpansionLevel = state.expansion;
   buildOutdoors();
   buildFloor(state.kitchen);
-  buildWalls(state.kitchen);
+  buildWalls(state.kitchen, state.expansion);
   buildCounter(state.kitchen);
   buildKitchenDressing(state.kitchen);
   // The room never moves, so batch it into a handful of material groups.
@@ -5426,7 +5520,7 @@ function rebuildEnvironment() {
   applyEnvironmentReflections(state.quality === 'quality');
 }
 function syncKitchenEnvironment() {
-  if (envKitchenLevel !== state.kitchen) rebuildEnvironment();
+  if (envKitchenLevel !== state.kitchen || envExpansionLevel !== state.expansion) rebuildEnvironment();
   updateBuildGrid();
 }
 function freezeStaticGroup(group) {
@@ -5624,7 +5718,7 @@ function initGame() {
     get tables() { return state.furniture.filter((f) => f.type === 'table'); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
-    toggleRecipe, openManage, closeManage, reconcileMenu, enabledDishes,
+    toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, openManage, closeManage, reconcileMenu, enabledDishes,
     triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
     CRITIC_MILESTONES, startCriticVisit, checkCriticMilestone, finishCriticVisit,
     get criticVisit() { return criticVisit; },
