@@ -30,6 +30,7 @@
   --r:18px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--cream);
   font-family:"Trebuchet MS","Segoe UI",system-ui,-apple-system,sans-serif;
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
@@ -606,6 +607,18 @@ body.editing #pauseChip{display:none}
 .cloud-btn.primary:hover:not(:disabled){background:rgba(245,185,66,.26)}
 .cloud-btn.ghost{background:none;color:var(--dim);border-color:rgba(255,247,234,.08)}
 .cloud-btn:disabled{opacity:.45;cursor:not-allowed}
+.cloud-code-row{display:flex;align-items:center;gap:8px;margin:0 0 9px}
+.cloud-code{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:12px;font-weight:700;letter-spacing:1.5px;color:var(--gold-2);padding:8px 10px;border-radius:8px;
+  background:rgba(245,185,66,.08);border:1px dashed rgba(245,185,66,.3);overflow-x:auto;white-space:nowrap}
+.cloud-btn.tiny{padding:6px 9px;font-size:9px;flex:0 0 auto}
+.cloud-join{display:flex;gap:6px;margin-top:9px}
+.cloud-join input{flex:1;min-width:0;height:32px;padding:0 10px;border-radius:8px;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,247,234,.12);color:var(--cream);
+  font-family:inherit;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.cloud-join input:focus{outline:none;border-color:rgba(245,185,66,.45);box-shadow:0 0 0 2px rgba(245,185,66,.12)}
+.cloud-join input::placeholder{font-weight:500;letter-spacing:0;text-transform:none;color:var(--dim)}
+.cloud-join input:disabled{opacity:.5}
 .cloud-auto{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:9px;
   line-height:1.35;color:var(--dim);cursor:pointer}
 .cloud-auto input{width:14px;height:14px;accent-color:#e9a638;flex:0 0 auto}
@@ -1109,20 +1122,30 @@ body.editing #pauseChip{display:none}
     <p class="settings-note">A troca de qualidade vale na hora e não reinicia o jogo.</p>
     <div class="setting-row">
       <span class="setting-ico" aria-hidden="true">☁️</span>
-      <div class="setting-main"><b>Salvar na nuvem</b><span id="cloudDesc">Mantenha o progresso no seu Google Drive.</span></div>
+      <div class="setting-main"><b>Salvar na nuvem</b><span id="cloudDesc">Continue em outro dispositivo com o mesmo código.</span></div>
       <span class="cloud-dot" id="cloudDot" data-tone="disabled" aria-hidden="true"></span>
     </div>
     <div class="cloud-panel">
       <div class="cloud-status" id="cloudStatus" data-tone="disabled">Nuvem não configurada</div>
+      <div class="cloud-code-row" id="cloudCodeRow" hidden>
+        <code class="cloud-code" id="cloudCode">—</code>
+        <button type="button" class="cloud-btn tiny" id="cloudCopyBtn">Copiar</button>
+      </div>
       <div class="cloud-actions">
-        <button type="button" class="cloud-btn primary" id="cloudConnectBtn" disabled>Nuvem não configurada</button>
+        <button type="button" class="cloud-btn primary" id="cloudCreateBtn" hidden>Criar código e ativar</button>
         <button type="button" class="cloud-btn" id="cloudSyncBtn" hidden>Enviar agora</button>
         <button type="button" class="cloud-btn" id="cloudPullBtn" hidden>Baixar da nuvem</button>
-        <button type="button" class="cloud-btn ghost" id="cloudDisconnectBtn" hidden>Desconectar</button>
+        <button type="button" class="cloud-btn ghost" id="cloudDisconnectBtn" hidden>Desativar</button>
+      </div>
+      <div class="cloud-join" id="cloudJoin">
+        <input type="text" id="cloudCodeInput" inputmode="text" autocapitalize="characters"
+          autocomplete="off" spellcheck="false" maxlength="23" placeholder="Cole um código de sincronização"
+          aria-label="Código de sincronização" />
+        <button type="button" class="cloud-btn" id="cloudJoinBtn">Usar código</button>
       </div>
       <label class="cloud-auto">
         <input type="checkbox" id="cloudAutoToggle" checked />
-        <span>Salvar automaticamente enquanto estiver conectado</span>
+        <span>Salvar automaticamente enquanto estiver ativado</span>
       </label>
       <p class="cloud-note" id="cloudNote"></p>
     </div>

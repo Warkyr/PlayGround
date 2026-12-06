@@ -1,50 +1,52 @@
-import { SAVE_KEY, GOOGLE_CLIENT_ID } from './config.js';
+import { SAVE_KEY, SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 /* ============================================================
-   GOOGLE DRIVE CLOUD SAVES
+   SUPABASE CLOUD SAVES
    ------------------------------------------------------------
-   Optional, serverless cloud backup. The player signs in with
-   Google Identity Services and the save JSON is stored in the
-   hidden `appDataFolder` of their own Drive. No secret and no
-   backend are required: the OAuth Client ID is public.
+   Optional cloud backup without OAuth and without our own
+   backend. Each player owns a random "sync code"; the save is
+   stored in Supabase under that code and can be pulled on any
+   device by typing the same code.
 
-   Everything degrades gracefully to the local save when the
-   feature is not configured or the player is offline.
+   The Supabase anon key and project URL are public by design.
+   Row level security is enabled and the table is only reachable
+   through the three `security definer` functions documented in
+   CLOUD_SAVE.md, so the sync code is the secret.
+
+   When Supabase is not configured, or the network is offline,
+   everything falls back to the local save.
    ============================================================ */
 
-const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const IDENTITY_SCOPES = 'openid email profile';
-const SAVE_FILE = 'sabor-e-cia-save.json';
+const CODE_KEY = 'sabor-e-cia-sync-code-v1';
 const CLOUD_PREF_KEY = 'sabor-e-cia-cloud-v1';
 const CLOUD_DELETE_KEY = 'sabor-e-cia-cloud-delete-v1';
-const DRIVE_API = 'https://www.googleapis.com/drive/v3';
-const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
-const GIS_SRC = 'https://accounts.google.com/gsi/client';
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_LENGTH = 16;
+const RPC_TIMEOUT = 15000;
 
 const listeners = new Set();
 const state = {
-  status: 'disabled', // disabled | idle | connecting | connected | syncing | conflict | error
-  email: '',
+  status: 'disabled', // disabled | idle | connected | syncing | conflict | error
+  code: '',
   error: '',
   lastSync: 0,
-  auto: true
+  auto: true,
+  hasRemote: false
 };
-let token = null;
-let tokenExpiresAt = 0;
-let gisPromise = null;
-let fileId = null;
 let pendingRemote = null;
 let saveTimer = null;
 let busy = false;
 
-function clientId() {
-  if (typeof window !== 'undefined' && window.SABOR_CLOUD_CLIENT_ID) {
-    return String(window.SABOR_CLOUD_CLIENT_ID).trim();
-  }
-  return String(GOOGLE_CLIENT_ID || '').trim();
+function projectUrl() {
+  const override = typeof window !== 'undefined' ? window.SABOR_SUPABASE_URL : '';
+  return String(override || SUPABASE_URL || '').trim().replace(/\/+$/, '');
+}
+function anonKey() {
+  const override = typeof window !== 'undefined' ? window.SABOR_SUPABASE_ANON_KEY : '';
+  return String(override || SUPABASE_ANON_KEY || '').trim();
 }
 function configured() {
-  return !!clientId();
+  return !!projectUrl() && !!anonKey();
 }
 
 function emit(patch) {
@@ -69,6 +71,36 @@ export function cloudConfigured() {
   return configured();
 }
 
+/* ---------------- SYNC CODES ---------------- */
+export function normalizeSyncCode(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 40);
+}
+export function formatSyncCode(code) {
+  const clean = normalizeSyncCode(code);
+  return clean.replace(/(.{4})/g, '$1-').replace(/-$/, '');
+}
+export function validSyncCode(raw) {
+  const code = normalizeSyncCode(raw);
+  if (code.length !== CODE_LENGTH) return false;
+  for (const ch of code) if (CODE_ALPHABET.indexOf(ch) < 0) return false;
+  return true;
+}
+export function newSyncCode() {
+  const bytes = new Uint8Array(CODE_LENGTH);
+  if (globalThis.crypto && globalThis.crypto.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let out = '';
+  // 256 is a multiple of 32, so the modulo has no bias.
+  for (const b of bytes) out += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return out;
+}
+
 function loadPrefs() {
   try {
     const raw = localStorage.getItem(CLOUD_PREF_KEY);
@@ -82,12 +114,25 @@ function savePrefs() {
     localStorage.setItem(CLOUD_PREF_KEY, JSON.stringify({ auto: !!state.auto }));
   } catch (e) { /* ignore */ }
 }
+function loadCode() {
+  try {
+    const stored = normalizeSyncCode(localStorage.getItem(CODE_KEY));
+    return validSyncCode(stored) ? stored : '';
+  } catch (e) { return ''; }
+}
+function persistCode(code) {
+  try {
+    if (code) localStorage.setItem(CODE_KEY, code);
+    else localStorage.removeItem(CODE_KEY);
+  } catch (e) { /* ignore */ }
+}
 export function setCloudAuto(on) {
   state.auto = !!on;
   savePrefs();
   emit({ auto: state.auto });
 }
 
+/* ---------------- PENDING DELETE ---------------- */
 export function markCloudDeletePending() {
   try { localStorage.setItem(CLOUD_DELETE_KEY, '1'); } catch (e) { /* ignore */ }
 }
@@ -98,247 +143,183 @@ export function clearCloudDeletePending() {
   try { localStorage.removeItem(CLOUD_DELETE_KEY); } catch (e) { /* ignore */ }
 }
 
-function loadGis() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  if (gisPromise) return gisPromise;
-  gisPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-gis-client]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve());
-      existing.addEventListener('error', () => reject(new Error('Não foi possível carregar o login Google.')));
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = GIS_SRC;
-    script.async = true;
-    script.defer = true;
-    script.dataset.gisClient = '1';
-    script.onload = () => resolve();
-    script.onerror = () => {
-      gisPromise = null;
-      reject(new Error('Não foi possível carregar o login Google.'));
-    };
-    document.head.appendChild(script);
-  });
-  return gisPromise;
-}
-
-function requestToken({ prompt = '' } = {}) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let client;
-    try {
-      client = window.google.accounts.oauth2.initTokenClient({
-        client_id: clientId(),
-        scope: [DRIVE_SCOPE, IDENTITY_SCOPES].join(' '),
-        ux_mode: 'popup',
-        callback: (resp) => {
-          if (settled) return;
-          settled = true;
-          if (!resp || resp.error) {
-            reject(new Error(resp?.error_description || resp?.error || 'Login cancelado.'));
-            return;
-          }
-          token = resp.access_token;
-          const expires = Math.max(30, (Number(resp.expires_in) || 3600) - 60);
-          tokenExpiresAt = Date.now() + expires * 1000;
-          resolve(token);
-        }
-      });
-    } catch (e) {
-      reject(new Error('OAuth Client ID inválido ou origem não autorizada.'));
-      return;
-    }
-    try {
-      client.requestAccessToken({ prompt });
-    } catch (e) {
-      if (!settled) {
-        settled = true;
-        reject(new Error('O navegador bloqueou a janela de login. Abra o jogo diretamente e tente de novo.'));
-      }
-    }
-  });
-}
-
-function tokenValid() {
-  return !!token && Date.now() < tokenExpiresAt;
-}
-async function ensureToken() {
-  if (tokenValid()) return token;
-  await loadGis();
-  return requestToken({ prompt: '' });
-}
-
-async function api(url, opts = {}) {
-  await ensureToken();
-  const headers = { ...(opts.headers || {}), Authorization: 'Bearer ' + token };
-  const res = await fetch(url, { ...opts, headers });
-  if (res.status === 401) {
-    token = null;
-    tokenExpiresAt = 0;
-    throw new Error('A sessão do Google expirou. Conecte novamente.');
+/* ---------------- SUPABASE RPC ---------------- */
+async function rpc(name, body) {
+  const base = projectUrl();
+  const key = anonKey();
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(RPC_TIMEOUT)
+    : undefined;
+  let res;
+  try {
+    res = await fetch(`${base}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body),
+      signal
+    });
+  } catch (e) {
+    throw new Error('Sem conexão com a nuvem. Verifique a internet e tente de novo.');
   }
   if (!res.ok) {
-    let message = `Erro ${res.status} no Google Drive.`;
+    let message = `A nuvem respondeu com erro ${res.status}.`;
     try {
-      const body = await res.json();
-      if (body?.error?.message) message = body.error.message;
-    } catch (e) { /* response may not be JSON */ }
+      const data = await res.json();
+      if (res.status === 404) {
+        message = 'Funções da nuvem não encontradas. Rode o SQL de CLOUD_SAVE.md no Supabase.';
+      } else if (data?.message) {
+        message = data.message;
+      } else if (data?.hint) {
+        message = data.hint;
+      }
+    } catch (e) { /* error body may not be JSON */ }
     const error = new Error(message);
     error.status = res.status;
     throw error;
   }
-  return res;
+  const text = await res.text();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch (e) { return null; }
 }
 
-async function fetchEmail() {
-  try {
-    const res = await api('https://www.googleapis.com/oauth2/v3/userinfo');
-    const body = await res.json();
-    return body.email || '';
-  } catch (e) {
-    return '';
+/* ---------------- CONNECTION ---------------- */
+export function initCloud() {
+  loadPrefs();
+  state.code = loadCode();
+  const status = !configured() ? 'disabled' : (state.code ? 'connected' : 'idle');
+  emit({ status, error: '', lastSync: 0, hasRemote: false });
+}
+
+export function createCloudCode() {
+  if (!configured()) throw new Error('Nuvem não configurada. Veja CLOUD_SAVE.md.');
+  const code = newSyncCode();
+  state.code = code;
+  persistCode(code);
+  clearCloudDeletePending();
+  emit({ status: 'connected', error: '', lastSync: 0, hasRemote: false });
+  return code;
+}
+
+// The code itself is the identity, so "connecting" only validates and stores
+// it. Network work happens in pullCloudSave()/pushCloudSave().
+export async function connectCloud(raw) {
+  if (!configured()) throw new Error('Nuvem não configurada. Veja CLOUD_SAVE.md.');
+  const code = normalizeSyncCode(raw);
+  if (!validSyncCode(code)) {
+    throw new Error('Código inválido. Use os 16 caracteres gerados pelo jogo.');
   }
+  state.code = code;
+  persistCode(code);
+  emit({ status: 'connected', error: '', lastSync: 0, hasRemote: false });
+  return getCloudState();
 }
 
-async function findFile() {
-  const q = encodeURIComponent(`name='${SAVE_FILE}' and trashed=false`);
-  const res = await api(`${DRIVE_API}/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&q=${q}`);
-  const body = await res.json();
-  const file = (body.files || [])[0] || null;
-  fileId = file ? file.id : null;
-  return file;
+export function disconnectCloud() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  pendingRemote = null;
+  state.code = '';
+  persistCode('');
+  emit({
+    status: configured() ? 'idle' : 'disabled',
+    error: '',
+    lastSync: 0,
+    hasRemote: false
+  });
 }
 
-export async function connectCloud() {
-  if (!configured()) {
-    emit({ status: 'disabled' });
-    throw new Error('Nuvem não configurada. Adicione um OAuth Client ID em js/config.js.');
-  }
-  if (busy) throw new Error('Conexão já em andamento.');
+/* ---------------- SYNC ---------------- */
+function localSaveJSON() {
+  try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+}
+
+// Internal read used while `busy` is already set by the caller.
+async function fetchRemote() {
+  const rows = await rpc('cloud_get', { p_code: state.code });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  return row && row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
+    ? row.payload
+    : null;
+}
+
+export async function pullCloudSave() {
+  if (!configured()) return null;
+  if (!state.code) throw new Error('Ative a sincronização primeiro.');
+  if (busy) throw new Error('Já existe uma sincronização em andamento.');
   busy = true;
-  emit({ status: 'connecting', error: '' });
+  emit({ status: 'syncing', error: '' });
   try {
-    await loadGis();
-    await requestToken({ prompt: 'select_account' });
-    const email = await fetchEmail();
-    await findFile();
-    emit({ status: 'connected', email, error: '' });
-    return getCloudState();
+    const data = await fetchRemote();
+    emit({ status: 'connected', hasRemote: !!data, error: '' });
+    return data;
   } catch (e) {
-    emit({ status: 'error', error: e.message || 'Falha ao conectar ao Google.' });
+    emit({ status: 'error', error: e.message || 'Falha ao ler o save da nuvem.' });
     throw e;
   } finally {
     busy = false;
   }
 }
 
-export async function disconnectCloud() {
-  const revoked = token;
-  token = null;
-  tokenExpiresAt = 0;
-  fileId = null;
-  pendingRemote = null;
-  if (revoked && window.google?.accounts?.oauth2?.revoke) {
-    try { window.google.accounts.oauth2.revoke(revoked, () => {}); } catch (e) { /* ignore */ }
-  }
-  emit({ status: configured() ? 'idle' : 'disabled', email: '', error: '' });
-}
-
-export async function pullCloudSave() {
-  if (!configured()) return null;
-  emit({ status: 'syncing', error: '' });
-  try {
-    if (!fileId) await findFile();
-    if (!fileId) {
-      emit({ status: 'connected', error: '' });
-      return null;
-    }
-    const res = await api(`${DRIVE_API}/files/${fileId}?alt=media`);
-    const text = (await res.text()).trim();
-    // An empty or damaged cloud file should not lock the player out: treat it
-    // as "no cloud save" so the local save can be uploaded over it.
-    if (!text) {
-      emit({ status: 'connected', error: '' });
-      return null;
-    }
-    let data = null;
-    try { data = JSON.parse(text); } catch (e) { data = null; }
-    emit({ status: 'connected', error: '' });
-    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
-  } catch (e) {
-    emit({ status: 'error', error: e.message || 'Falha ao ler o save da nuvem.' });
-    throw e;
-  }
-}
-
-function localSaveJSON() {
-  try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
-}
-
-async function createFile(json) {
-  const res = await api(`${DRIVE_API}/files`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: SAVE_FILE,
-      parents: ['appDataFolder'],
-      appProperties: { app: 'sabor-e-cia' }
-    })
-  });
-  const body = await res.json();
-  fileId = body.id || null;
-  if (!fileId) throw new Error('O Google Drive não devolveu o arquivo criado.');
-  // The metadata call creates an empty file; upload the actual save next.
-  await updateFile(json);
-  return fileId;
-}
-
-async function updateFile(json) {
-  await api(`${DRIVE_UPLOAD}/files/${fileId}?uploadType=media`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: json
-  });
-}
-
-export async function pushCloudSave() {
+export async function pushCloudSave(options = {}) {
   if (!configured()) return false;
+  if (!state.code) throw new Error('Ative a sincronização primeiro.');
   const json = localSaveJSON();
   if (!json) throw new Error('Ainda não há um save local para enviar.');
+  let data;
+  try { data = JSON.parse(json); } catch (e) { data = null; }
+  if (!data || typeof data !== 'object') throw new Error('O save local está inválido.');
+  if (busy) return false;
+  const force = !!options.force;
+  const localAt = Number(data.savedAt) || Date.now();
+  busy = true;
   emit({ status: 'syncing', error: '' });
   try {
-    if (!fileId) await findFile();
-    if (!fileId) {
-      await createFile(json);
-    } else {
-      try {
-        await updateFile(json);
-      } catch (e) {
-        // The file may have been deleted on another device (or by "Apagar
-        // progresso"); recreate it instead of leaving sync stuck.
-        if (e.status !== 404) throw e;
-        fileId = null;
-        await createFile(json);
-      }
+    const params = {
+      p_code: state.code,
+      p_payload: data,
+      p_saved_at: localAt
+    };
+    // Only sent when the player explicitly chooses to keep the local copy.
+    // Normal saves respect the server-side "never go back in time" guard.
+    if (force) params.p_force = true;
+    const effective = Number(await rpc('cloud_put', params));
+    if (!force && Number.isFinite(effective) && effective > localAt) {
+      // Another device stored a newer save while this one was playing. Keep
+      // it and let the player decide instead of silently overwriting it.
+      const remote = await fetchRemote();
+      setPendingRemote(remote);
+      return false;
     }
-    emit({ status: 'connected', lastSync: Date.now(), error: '' });
+    emit({ status: 'connected', lastSync: Date.now(), hasRemote: true, error: '' });
     return true;
   } catch (e) {
     emit({ status: 'error', error: e.message || 'Falha ao enviar o save.' });
     throw e;
+  } finally {
+    busy = false;
   }
 }
 
 export async function deleteCloudSave() {
   if (!configured()) return false;
+  if (!state.code) return true;
+  const code = state.code;
+  emit({ status: 'syncing', error: '' });
   try {
-    if (!fileId) await findFile();
-    if (!fileId) return true;
-    await api(`${DRIVE_API}/files/${fileId}`, { method: 'DELETE' });
-    fileId = null;
+    await rpc('cloud_delete', { p_code: code });
+    if (state.code === code) {
+      emit({ status: 'connected', hasRemote: false, error: '' });
+    }
     return true;
   } catch (e) {
+    if (e.status === 404) {
+      emit({ status: 'connected', hasRemote: false, error: '' });
+      return true;
+    }
     emit({ status: 'error', error: e.message || 'Falha ao apagar o save da nuvem.' });
     return false;
   }
@@ -346,6 +327,8 @@ export async function deleteCloudSave() {
 
 export function setPendingRemote(data) {
   pendingRemote = data && typeof data === 'object' ? data : null;
+  clearTimeout(saveTimer);
+  saveTimer = null;
   emit({ status: pendingRemote ? 'conflict' : 'connected', error: '' });
 }
 export function takePendingRemote() {
@@ -355,17 +338,14 @@ export function takePendingRemote() {
   return data;
 }
 
-// Debounced autosave. Only runs while connected and with auto-sync enabled.
+// Debounced autosave. Only runs while configured, enabled and with a code.
 export function scheduleCloudSave(delay = 6000) {
-  if (!configured() || !state.auto || state.status !== 'connected') return;
+  if (!configured() || !state.auto || !state.code) return;
+  if (state.status === 'conflict' || state.status === 'syncing') return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    if (state.status !== 'connected') return;
+    saveTimer = null;
+    if (!state.auto || !state.code || state.status === 'conflict') return;
     pushCloudSave().catch(() => { /* surfaced in the settings panel */ });
   }, delay);
-}
-
-export function initCloud() {
-  loadPrefs();
-  emit({ status: configured() ? 'idle' : 'disabled', error: '' });
 }

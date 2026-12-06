@@ -26,10 +26,11 @@ import { buildExpansionStage, disposeExpansionGroup } from './expansion.js';
 import { buildOutdoors } from './city.js';
 import { makeCharacter, setActiveUniform, applyUniformToModel } from './characters.js';
 import {
-  initCloud, cloudConfigured, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave,
-  deleteCloudSave, scheduleCloudSave, getCloudState, onCloudChange, setCloudAuto,
-  setPendingRemote, takePendingRemote, markCloudDeletePending, cloudDeletePending,
-  clearCloudDeletePending
+  initCloud, cloudConfigured, createCloudCode, connectCloud, disconnectCloud,
+  pushCloudSave, pullCloudSave, deleteCloudSave, scheduleCloudSave, getCloudState,
+  onCloudChange, setCloudAuto, setPendingRemote, takePendingRemote,
+  markCloudDeletePending, cloudDeletePending, clearCloudDeletePending,
+  normalizeSyncCode, validSyncCode, formatSyncCode
 } from './cloud.js';
 
 function escapeHTML(value) {
@@ -252,16 +253,14 @@ function deleteSave() {
       localStorage.removeItem(key);
     }
   } catch (e) { /* ignore */ }
-  // Keep the cloud copy in sync with "Apagar progresso". If the player is
-  // offline, remember the intent and delete it on the next connection.
-  if (cloudConfigured()) {
-    const cloud = getCloudState();
-    if (cloud.status === 'connected' || cloud.status === 'syncing' || cloud.status === 'conflict') {
-      clearCloudDeletePending();
-      deleteCloudSave().catch(() => {});
-    } else {
-      markCloudDeletePending();
-    }
+  // Keep the cloud copy in sync with "Apagar progresso". The sync code lives
+  // in this browser, so the deletion can be sent even when the panel itself is
+  // closed. If the network is down, remember the intent for the next sync.
+  if (cloudConfigured() && getCloudState().code) {
+    clearCloudDeletePending();
+    deleteCloudSave()
+      .then((removed) => { if (!removed) markCloudDeletePending(); })
+      .catch(() => markCloudDeletePending());
   }
 }
 function emptyStoreStats() {
@@ -448,7 +447,7 @@ function applySave(data) {
   hydrateStore(stores[state.storeIndex]);
 }
 
-// Replace the local slot with a save downloaded from Google Drive. The game
+// Replace the local slot with a save downloaded from the cloud. The game
 // restarts from it when already running, otherwise the start screen refreshes.
 function adoptCloudSave(data) {
   if (!data) return false;
@@ -4894,6 +4893,7 @@ function syncSettingsUI() {
 }
 function openSettings() {
   syncSettingsUI();
+  syncCloudUI();
   $('#settingsModal').classList.remove('hidden');
 }
 function closeSettings() {
@@ -4901,15 +4901,16 @@ function closeSettings() {
 }
 
 /* ---------------- CLOUD SAVE UI ---------------- */
+let cloudDisconnectArmed = 0;
 function cloudStatusText(cloud) {
   switch (cloud.status) {
     case 'disabled': return 'Nuvem não configurada';
-    case 'connecting': return 'Conectando ao Google…';
-    case 'connected': return cloud.email ? `Conectado como ${cloud.email}` : 'Conectado ao Google';
-    case 'syncing': return 'Sincronizando com o Google Drive…';
+    case 'idle': return 'Sincronização desativada';
+    case 'connected': return cloud.hasRemote ? 'Sincronizado' : 'Código ativo';
+    case 'syncing': return 'Sincronizando…';
     case 'conflict': return 'A nuvem tem um save mais novo';
     case 'error': return cloud.error || 'Falha na sincronização';
-    default: return 'Não conectado';
+    default: return 'Sincronização desativada';
   }
 }
 function syncCloudUI(cloud = getCloudState()) {
@@ -4917,85 +4918,217 @@ function syncCloudUI(cloud = getCloudState()) {
   if (!status) return;
   const desc = $('#cloudDesc');
   const note = $('#cloudNote');
-  const connectBtn = $('#cloudConnectBtn');
+  const createBtn = $('#cloudCreateBtn');
   const syncBtn = $('#cloudSyncBtn');
   const pullBtn = $('#cloudPullBtn');
   const disconnectBtn = $('#cloudDisconnectBtn');
   const dot = $('#cloudDot');
   const autoToggle = $('#cloudAutoToggle');
-  const active = cloud.status === 'connected' || cloud.status === 'syncing' || cloud.status === 'conflict';
+  const codeRow = $('#cloudCodeRow');
+  const codeLabel = $('#cloudCode');
+  const joinRow = $('#cloudJoin');
+  const joinInput = $('#cloudCodeInput');
+  const hasCode = !!cloud.code;
+  const busy = cloud.status === 'syncing';
   status.textContent = cloudStatusText(cloud);
   status.dataset.tone = cloud.status;
   if (dot) dot.dataset.tone = cloud.status;
-  if (connectBtn) {
-    connectBtn.hidden = active || cloud.status === 'connecting';
-    connectBtn.disabled = !cloud.configured || cloud.status === 'connecting';
-    connectBtn.textContent = cloud.configured ? 'Conectar Google' : 'Nuvem não configurada';
+  if (codeRow) codeRow.hidden = !hasCode;
+  if (codeLabel) codeLabel.textContent = hasCode ? formatSyncCode(cloud.code) : '';
+  if (createBtn) {
+    createBtn.hidden = !cloud.configured || hasCode;
+    createBtn.disabled = !cloud.configured;
+    createBtn.textContent = 'Criar código e ativar';
   }
   if (syncBtn) {
-    syncBtn.hidden = !active;
-    syncBtn.textContent = cloud.status === 'conflict' ? 'Manter o save local' : 'Enviar agora';
+    syncBtn.hidden = !hasCode;
+    syncBtn.disabled = busy;
+    syncBtn.textContent = cloud.status === 'conflict' ? 'Manter o local' : 'Enviar agora';
   }
   if (pullBtn) {
-    pullBtn.hidden = !active;
-    pullBtn.textContent = cloud.status === 'conflict' ? 'Usar o save da nuvem' : 'Baixar da nuvem';
+    pullBtn.hidden = !hasCode;
+    pullBtn.disabled = busy;
+    pullBtn.textContent = cloud.status === 'conflict' ? 'Usar o da nuvem' : 'Baixar da nuvem';
   }
-  if (disconnectBtn) disconnectBtn.hidden = !active && cloud.status !== 'error';
+  if (disconnectBtn) {
+    disconnectBtn.hidden = !hasCode;
+    disconnectBtn.textContent = cloudDisconnectArmed > Date.now() ? 'Confirmar?' : 'Desativar';
+  }
   if (autoToggle) autoToggle.checked = !!cloud.auto;
+  if (joinRow) joinRow.hidden = !cloud.configured;
+  if (joinInput) {
+    joinInput.disabled = !cloud.configured || busy;
+    joinInput.placeholder = hasCode
+      ? 'Trocar para outro código…'
+      : 'Cole um código de sincronização';
+  }
   if (desc) {
     desc.textContent = cloud.configured
-      ? 'Mantenha o progresso no seu Google Drive e continue em outro dispositivo.'
-      : 'Adicione um OAuth Client ID em js/config.js para ativar.';
+      ? 'Continue em outro dispositivo com o mesmo código.'
+      : 'Configure o Supabase em js/config.js para ativar.';
   }
   if (note) {
     if (!cloud.configured) {
-      note.textContent = 'Guia rápido em CLOUD_SAVE.md. Sem a credencial, o jogo continua salvando só neste navegador.';
+      note.textContent = 'Passo a passo em CLOUD_SAVE.md. Sem configurar, o jogo salva só neste navegador.';
     } else if (cloud.status === 'conflict') {
       note.textContent = 'Escolha qual progresso manter. A outra cópia será substituída.';
-    } else if (cloud.lastSync) {
+    } else if (cloud.status === 'error' && cloud.error) {
+      note.textContent = cloud.error;
+    } else if (hasCode && cloud.lastSync) {
       const time = new Date(cloud.lastSync).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      note.textContent = `Última sincronização: ${time}.`;
+      note.textContent = `Última sincronização: ${time}. Guarde o código: ele é a chave do seu save.`;
+    } else if (hasCode) {
+      note.textContent = 'Guarde o código. Use-o em outro dispositivo para continuar de onde parou.';
     } else {
-      note.textContent = 'Ao conectar, o save mais recente entre este navegador e a nuvem é mantido.';
+      note.textContent = 'Crie um código para ativar a nuvem ou use um código que você já tenha.';
     }
   }
+}
+
+// Compare the local and cloud copies after a code is created or entered.
+async function reconcileCloud() {
+  if (cloudDeletePending()) {
+    const removed = await deleteCloudSave().catch(() => false);
+    if (removed) clearCloudDeletePending();
+    else throw new Error('Não foi possível apagar o save antigo da nuvem.');
+  }
+  const remote = await pullCloudSave();
+  const local = readSave();
+  if (!local) {
+    if (remote && adoptCloudSave(remote)) {
+      toast('Progresso carregado da nuvem.', 'good', '☁️');
+    } else {
+      toast('Código ativado. Nenhum save na nuvem ainda.', 'gold', '☁️');
+    }
+  } else if (remote && (Number(remote.savedAt) || 0) > (Number(local.savedAt) || 0)) {
+    setPendingRemote(remote);
+    toast('A nuvem tem um save mais novo. Escolha qual manter.', 'gold', '☁️');
+  } else {
+    const sent = await pushCloudSave();
+    toast(
+      sent ? 'Save enviado para a nuvem.' : 'A nuvem tem um save mais novo. Escolha qual manter.',
+      sent ? 'good' : 'gold',
+      '☁️'
+    );
+  }
+}
+
+// On boot, compare the local slot with the cloud copy so a player who moved to
+// another device sees the newest progress on the "Continuar" button. Failures
+// are silent: the local save must keep working offline.
+async function refreshCloudOnBoot() {
+  const cloud = getCloudState();
+  if (!cloud.configured || !cloud.code) return;
+  // A reset made while offline leaves the old cloud row behind. Remove it
+  // before pulling so an old save cannot replace the fresh local game.
+  if (cloudDeletePending()) {
+    const removed = await deleteCloudSave().catch(() => false);
+    if (!removed) return;
+    clearCloudDeletePending();
+    const fresh = readSave();
+    if (fresh && getCloudState().auto) pushCloudSave().catch(() => {});
+    return;
+  }
+  let remote = null;
+  try { remote = await pullCloudSave(); } catch (e) { return; }
+  const local = readSave();
+  if (!local) {
+    if (remote) adoptCloudSave(remote);
+    return;
+  }
+  if (!remote) {
+    if (cloud.auto) pushCloudSave().catch(() => {});
+    return;
+  }
+  const remoteAt = Number(remote.savedAt) || 0;
+  const localAt = Number(local.savedAt) || 0;
+  if (remoteAt > localAt) {
+    adoptCloudSave(remote);
+  } else if (localAt > remoteAt && cloud.auto) {
+    pushCloudSave().catch(() => {});
+  }
+}
+async function copyCloudCode() {
+  const code = formatSyncCode(getCloudState().code);
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    toast('Código copiado.', 'good', '☁️');
+    return;
+  } catch (e) { /* fall back to a temporary textarea */ }
+  const input = document.createElement('textarea');
+  input.value = code;
+  input.setAttribute('readonly', '');
+  input.style.position = 'fixed';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  input.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  input.remove();
+  toast(ok ? 'Código copiado.' : 'Copie o código exibido.', ok ? 'good' : 'gold', '☁️');
 }
 function setupCloudUI() {
   initCloud();
   syncCloudUI();
   onCloudChange((cloud) => syncCloudUI(cloud));
 
-  $('#cloudConnectBtn')?.addEventListener('click', async () => {
+  $('#cloudCreateBtn')?.addEventListener('click', async () => {
     try {
-      await connectCloud();
-      // A previously deleted local save must also disappear from the cloud.
-      if (cloudDeletePending()) {
-        const removed = await deleteCloudSave().catch(() => false);
-        if (removed) clearCloudDeletePending();
-      }
-      const cloud = await pullCloudSave();
-      const local = readSave();
-      if (!local) {
-        if (cloud && adoptCloudSave(cloud)) toast('Progresso carregado do Google Drive.', 'good', '☁️');
-        else toast('Conectado. Nenhum save na nuvem ainda.', 'gold', '☁️');
-      } else if (cloud && (Number(cloud.savedAt) || 0) > (Number(local.savedAt) || 0)) {
-        setPendingRemote(cloud);
-        toast('A nuvem tem um save mais novo. Escolha qual manter.', 'gold', '☁️');
-      } else {
-        await pushCloudSave();
-        toast('Progresso enviado para o Google Drive.', 'good', '☁️');
-      }
+      createCloudCode();
+      const sent = readSave() ? await pushCloudSave() : true;
+      toast(
+        sent ? 'Sincronização ativada. Guarde o código!' : 'Código ativado. A nuvem já tem um save mais novo.',
+        sent ? 'good' : 'gold',
+        '☁️'
+      );
     } catch (e) {
-      toast(e.message || 'Não foi possível conectar ao Google.', 'bad', '☁️');
+      toast(e.message || 'Não foi possível ativar a nuvem.', 'bad', '☁️');
     }
   });
 
+  let pendingJoin = '';
+  const joinCloud = async () => {
+    const input = $('#cloudCodeInput');
+    const raw = input?.value || '';
+    const code = normalizeSyncCode(raw);
+    if (!validSyncCode(code)) {
+      toast('Código inválido. Confira os 16 caracteres.', 'bad', '☁️');
+      return;
+    }
+    const current = getCloudState().code;
+    if (current && current !== code && pendingJoin !== code) {
+      pendingJoin = code;
+      toast('Clique em "Usar código" de novo para trocar. O código atual sairá deste navegador.', 'gold', '☁️');
+      return;
+    }
+    pendingJoin = '';
+    try {
+      await connectCloud(raw);
+      if (input) input.value = '';
+      await reconcileCloud();
+    } catch (e) {
+      toast(e.message || 'Não foi possível usar esse código.', 'bad', '☁️');
+    }
+  };
+  $('#cloudJoinBtn')?.addEventListener('click', joinCloud);
+  $('#cloudCodeInput')?.addEventListener('input', () => { pendingJoin = ''; });
+  $('#cloudCodeInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); joinCloud(); }
+  });
+  $('#cloudCopyBtn')?.addEventListener('click', copyCloudCode);
+
   $('#cloudSyncBtn')?.addEventListener('click', async () => {
     try {
-      if (getCloudState().status === 'conflict') takePendingRemote();
+      const keepLocal = getCloudState().status === 'conflict';
+      if (keepLocal) takePendingRemote();
       writeSave();
-      await pushCloudSave();
-      toast('Save enviado para a nuvem.', 'good', '☁️');
+      const sent = await pushCloudSave({ force: keepLocal });
+      toast(
+        sent ? 'Save enviado para a nuvem.' : 'A nuvem tem um save mais novo. Escolha qual manter.',
+        sent ? 'good' : 'gold',
+        '☁️'
+      );
     } catch (e) {
       toast(e.message || 'Falha ao enviar o save.', 'bad', '☁️');
     }
@@ -5012,12 +5145,27 @@ function setupCloudUI() {
     }
   });
 
-  $('#cloudDisconnectBtn')?.addEventListener('click', async () => {
-    await disconnectCloud();
-    toast('Desconectado do Google. O save local continua aqui.', 'gold', '☁️');
+  $('#cloudDisconnectBtn')?.addEventListener('click', () => {
+    if (cloudDisconnectArmed <= Date.now()) {
+      cloudDisconnectArmed = Date.now() + 5000;
+      syncCloudUI();
+      toast('Clique de novo para desativar. O código continua válido na nuvem.', 'gold', '☁️');
+      setTimeout(() => {
+        if (cloudDisconnectArmed && cloudDisconnectArmed <= Date.now()) {
+          cloudDisconnectArmed = 0;
+          syncCloudUI();
+        }
+      }, 5200);
+      return;
+    }
+    cloudDisconnectArmed = 0;
+    disconnectCloud();
+    toast('Nuvem desativada neste dispositivo. O código continua válido.', 'gold', '☁️');
   });
 
   $('#cloudAutoToggle')?.addEventListener('change', (e) => setCloudAuto(e.target.checked));
+
+  refreshCloudOnBoot();
 }
 function updateStartInfo() {
   const data = readSave();
@@ -5883,7 +6031,8 @@ function initGame() {
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
     toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, openManage, closeManage, reconcileMenu, enabledDishes,
-    cloudConfigured, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave, getCloudState, adoptCloudSave,
+    cloudConfigured, createCloudCode, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave,
+    getCloudState, adoptCloudSave, formatSyncCode, normalizeSyncCode, validSyncCode,
     triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
     CRITIC_MILESTONES, startCriticVisit, checkCriticMilestone, finishCriticVisit,
     get criticVisit() { return criticVisit; },
