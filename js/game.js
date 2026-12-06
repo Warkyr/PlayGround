@@ -25,6 +25,12 @@ import {
 import { buildExpansionStage, disposeExpansionGroup } from './expansion.js';
 import { buildOutdoors } from './city.js';
 import { makeCharacter, setActiveUniform, applyUniformToModel } from './characters.js';
+import {
+  initCloud, cloudConfigured, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave,
+  deleteCloudSave, scheduleCloudSave, getCloudState, onCloudChange, setCloudAuto,
+  setPendingRemote, takePendingRemote, markCloudDeletePending, cloudDeletePending,
+  clearCloudDeletePending
+} from './cloud.js';
 
 function escapeHTML(value) {
   return String(value ?? '').replace(/[&<>'"]/g, (char) => ({
@@ -198,6 +204,27 @@ function readSave() {
   }
   return null;
 }
+// Persist a serialized save with the same backup rotation used by the game.
+// Kept separate so a save downloaded from the cloud can replace the local slot
+// without needing the full game state to be live.
+function persistSaveJSON(json) {
+  // Rotate the last readable save before replacing it. If an update ever
+  // writes a broken save, the previous snapshot still opens next time.
+  // Backups are best effort: a full storage quota must not block the main
+  // save from being written.
+  try {
+    const previous = localStorage.getItem(SAVE_KEY);
+    if (previous && previous !== json && isUsableStoredSave(previous)) {
+      const backup = localStorage.getItem(SAVE_BACKUP_KEY);
+      if (backup) localStorage.setItem(SAVE_BACKUP_KEY_2, backup);
+      localStorage.setItem(SAVE_BACKUP_KEY, previous);
+    }
+  } catch (e) { /* keep going with the primary slot */ }
+  // Write through a temp key so a failure never leaves a half-written save.
+  try { localStorage.setItem(SAVE_TEMP_KEY, json); } catch (e) { /* optional */ }
+  localStorage.setItem(SAVE_KEY, json);
+  try { localStorage.removeItem(SAVE_TEMP_KEY); } catch (e) { /* optional */ }
+}
 function writeSave() {
   if (!state.started) return;
   try {
@@ -214,24 +241,9 @@ function writeSave() {
       stores: state.stores,
       savedAt: Date.now()
     };
-    const json = JSON.stringify(data);
-    // Rotate the last readable save before replacing it. If an update ever
-    // writes a broken save, the previous snapshot still opens next time.
-    // Backups are best effort: a full storage quota must not block the main
-    // save from being written.
-    try {
-      const previous = localStorage.getItem(SAVE_KEY);
-      if (previous && previous !== json && isUsableStoredSave(previous)) {
-        const backup = localStorage.getItem(SAVE_BACKUP_KEY);
-        if (backup) localStorage.setItem(SAVE_BACKUP_KEY_2, backup);
-        localStorage.setItem(SAVE_BACKUP_KEY, previous);
-      }
-    } catch (e) { /* keep going with the primary slot */ }
-    // Write through a temp key so a failure never leaves a half-written save.
-    try { localStorage.setItem(SAVE_TEMP_KEY, json); } catch (e) { /* optional */ }
-    localStorage.setItem(SAVE_KEY, json);
-    try { localStorage.removeItem(SAVE_TEMP_KEY); } catch (e) { /* optional */ }
+    persistSaveJSON(JSON.stringify(data));
     state.saveTimer = 0;
+    scheduleCloudSave();
   } catch (e) { /* storage can be unavailable in private mode */ }
 }
 function deleteSave() {
@@ -240,6 +252,17 @@ function deleteSave() {
       localStorage.removeItem(key);
     }
   } catch (e) { /* ignore */ }
+  // Keep the cloud copy in sync with "Apagar progresso". If the player is
+  // offline, remember the intent and delete it on the next connection.
+  if (cloudConfigured()) {
+    const cloud = getCloudState();
+    if (cloud.status === 'connected' || cloud.status === 'syncing' || cloud.status === 'conflict') {
+      clearCloudDeletePending();
+      deleteCloudSave().catch(() => {});
+    } else {
+      markCloudDeletePending();
+    }
+  }
 }
 function emptyStoreStats() {
   return { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
@@ -423,6 +446,26 @@ function applySave(data) {
   state.franchises = stores.length - 1;
   state.storeIndex = clamp(Math.round(Number(data.storeIndex) || 0), 0, stores.length - 1);
   hydrateStore(stores[state.storeIndex]);
+}
+
+// Replace the local slot with a save downloaded from Google Drive. The game
+// restarts from it when already running, otherwise the start screen refreshes.
+function adoptCloudSave(data) {
+  if (!data) return false;
+  const parsed = parseStoredSave(JSON.stringify(data));
+  if (!parsed) {
+    toast('O save da nuvem está inválido e não foi aplicado.', 'bad', '☁️');
+    return false;
+  }
+  try {
+    persistSaveJSON(JSON.stringify(parsed));
+  } catch (e) {
+    toast('Não foi possível gravar o save da nuvem neste navegador.', 'bad', '☁️');
+    return false;
+  }
+  if (state.started) startGame(true);
+  else updateStartInfo();
+  return true;
 }
 
 /* ---------------- SETTINGS / RESTAURANT NAME ---------------- */
@@ -4856,6 +4899,126 @@ function openSettings() {
 function closeSettings() {
   $('#settingsModal').classList.add('hidden');
 }
+
+/* ---------------- CLOUD SAVE UI ---------------- */
+function cloudStatusText(cloud) {
+  switch (cloud.status) {
+    case 'disabled': return 'Nuvem não configurada';
+    case 'connecting': return 'Conectando ao Google…';
+    case 'connected': return cloud.email ? `Conectado como ${cloud.email}` : 'Conectado ao Google';
+    case 'syncing': return 'Sincronizando com o Google Drive…';
+    case 'conflict': return 'A nuvem tem um save mais novo';
+    case 'error': return cloud.error || 'Falha na sincronização';
+    default: return 'Não conectado';
+  }
+}
+function syncCloudUI(cloud = getCloudState()) {
+  const status = $('#cloudStatus');
+  if (!status) return;
+  const desc = $('#cloudDesc');
+  const note = $('#cloudNote');
+  const connectBtn = $('#cloudConnectBtn');
+  const syncBtn = $('#cloudSyncBtn');
+  const pullBtn = $('#cloudPullBtn');
+  const disconnectBtn = $('#cloudDisconnectBtn');
+  const dot = $('#cloudDot');
+  const autoToggle = $('#cloudAutoToggle');
+  const active = cloud.status === 'connected' || cloud.status === 'syncing' || cloud.status === 'conflict';
+  status.textContent = cloudStatusText(cloud);
+  status.dataset.tone = cloud.status;
+  if (dot) dot.dataset.tone = cloud.status;
+  if (connectBtn) {
+    connectBtn.hidden = active || cloud.status === 'connecting';
+    connectBtn.disabled = !cloud.configured || cloud.status === 'connecting';
+    connectBtn.textContent = cloud.configured ? 'Conectar Google' : 'Nuvem não configurada';
+  }
+  if (syncBtn) {
+    syncBtn.hidden = !active;
+    syncBtn.textContent = cloud.status === 'conflict' ? 'Manter o save local' : 'Enviar agora';
+  }
+  if (pullBtn) {
+    pullBtn.hidden = !active;
+    pullBtn.textContent = cloud.status === 'conflict' ? 'Usar o save da nuvem' : 'Baixar da nuvem';
+  }
+  if (disconnectBtn) disconnectBtn.hidden = !active && cloud.status !== 'error';
+  if (autoToggle) autoToggle.checked = !!cloud.auto;
+  if (desc) {
+    desc.textContent = cloud.configured
+      ? 'Mantenha o progresso no seu Google Drive e continue em outro dispositivo.'
+      : 'Adicione um OAuth Client ID em js/config.js para ativar.';
+  }
+  if (note) {
+    if (!cloud.configured) {
+      note.textContent = 'Guia rápido em CLOUD_SAVE.md. Sem a credencial, o jogo continua salvando só neste navegador.';
+    } else if (cloud.status === 'conflict') {
+      note.textContent = 'Escolha qual progresso manter. A outra cópia será substituída.';
+    } else if (cloud.lastSync) {
+      const time = new Date(cloud.lastSync).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      note.textContent = `Última sincronização: ${time}.`;
+    } else {
+      note.textContent = 'Ao conectar, o save mais recente entre este navegador e a nuvem é mantido.';
+    }
+  }
+}
+function setupCloudUI() {
+  initCloud();
+  syncCloudUI();
+  onCloudChange((cloud) => syncCloudUI(cloud));
+
+  $('#cloudConnectBtn')?.addEventListener('click', async () => {
+    try {
+      await connectCloud();
+      // A previously deleted local save must also disappear from the cloud.
+      if (cloudDeletePending()) {
+        const removed = await deleteCloudSave().catch(() => false);
+        if (removed) clearCloudDeletePending();
+      }
+      const cloud = await pullCloudSave();
+      const local = readSave();
+      if (!local) {
+        if (cloud && adoptCloudSave(cloud)) toast('Progresso carregado do Google Drive.', 'good', '☁️');
+        else toast('Conectado. Nenhum save na nuvem ainda.', 'gold', '☁️');
+      } else if (cloud && (Number(cloud.savedAt) || 0) > (Number(local.savedAt) || 0)) {
+        setPendingRemote(cloud);
+        toast('A nuvem tem um save mais novo. Escolha qual manter.', 'gold', '☁️');
+      } else {
+        await pushCloudSave();
+        toast('Progresso enviado para o Google Drive.', 'good', '☁️');
+      }
+    } catch (e) {
+      toast(e.message || 'Não foi possível conectar ao Google.', 'bad', '☁️');
+    }
+  });
+
+  $('#cloudSyncBtn')?.addEventListener('click', async () => {
+    try {
+      if (getCloudState().status === 'conflict') takePendingRemote();
+      writeSave();
+      await pushCloudSave();
+      toast('Save enviado para a nuvem.', 'good', '☁️');
+    } catch (e) {
+      toast(e.message || 'Falha ao enviar o save.', 'bad', '☁️');
+    }
+  });
+
+  $('#cloudPullBtn')?.addEventListener('click', async () => {
+    try {
+      const pending = takePendingRemote();
+      const data = pending || await pullCloudSave();
+      if (!data) { toast('Nenhum save na nuvem ainda.', 'gold', '☁️'); return; }
+      if (adoptCloudSave(data)) toast('Progresso carregado da nuvem.', 'good', '☁️');
+    } catch (e) {
+      toast(e.message || 'Falha ao baixar o save.', 'bad', '☁️');
+    }
+  });
+
+  $('#cloudDisconnectBtn')?.addEventListener('click', async () => {
+    await disconnectCloud();
+    toast('Desconectado do Google. O save local continua aqui.', 'gold', '☁️');
+  });
+
+  $('#cloudAutoToggle')?.addEventListener('change', (e) => setCloudAuto(e.target.checked));
+}
 function updateStartInfo() {
   const data = readSave();
   if (data) {
@@ -5488,6 +5651,7 @@ function setupUI() {
       }
     }
   });
+  setupCloudUI();
   window.addEventListener('pointerdown', () => sfx.ensure(), { once: true });
 }
 
@@ -5719,6 +5883,7 @@ function initGame() {
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
     toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, openManage, closeManage, reconcileMenu, enabledDishes,
+    cloudConfigured, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave, getCloudState, adoptCloudSave,
     triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
     CRITIC_MILESTONES, startCriticVisit, checkCriticMilestone, finishCriticVisit,
     get criticVisit() { return criticVisit; },

@@ -21,6 +21,13 @@ const uid = (p = 'id') => p + '_' + (uidCounter++) + '_' + Math.floor(Math.rando
 // Never rename this key: old saves must keep being found after updates.
 const SAVE_KEY = 'sabor-e-cia-save-v1';
 const SETTINGS_KEY = 'mini-restaurante-3d-settings-v1';
+
+// Optional Google Drive cloud saves. Create an OAuth 2.0 "Web application"
+// Client ID in Google Cloud Console, enable the Google Drive API and add the
+// site origins (for example https://go.ondev.store and http://localhost:3002)
+// as authorized JavaScript origins. The Client ID is public, so it is safe to
+// keep it here. Leave it empty to keep the game fully local. See CLOUD_SAVE.md.
+const GOOGLE_CLIENT_ID = '';
 const GAME_NAME = 'Mini Restaurante 3D';
 const DEFAULT_RESTAURANT_NAME = 'Mini Restaurante';
 const MAX_RESTAURANT_NAME = 24;
@@ -332,7 +339,7 @@ const UNIFORM_BY_ID = Object.fromEntries(UNIFORMS.map((u) => [u.id, u]));
 
 export {
   $, $$, clamp, lerp, damp, rand, randInt, pick, dist2, fmtMoney, fmtClock, uid,
-  SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
+  SAVE_KEY, SETTINGS_KEY, GOOGLE_CLIENT_ID, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   ROOM, DOOR, PAY, KITCHEN, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
   DISHES, DISH_BY_ID, PRICE_LEVELS, MACHINES, STATION_TYPES, isStationType, stationName,
   BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
