@@ -1,86 +1,170 @@
-# Save na nuvem com Google Drive
+# Save na nuvem com Supabase
 
-O jogo pode guardar o progresso no Google Drive do próprio jogador, sem backend.
-O save continua funcionando em `localStorage`; a nuvem é opcional e sincroniza
-quando o jogador conecta a conta.
+O jogo pode guardar o progresso no **Supabase** (alternativa open-source ao
+Firebase, sem Google Cloud) e sincronizar entre dispositivos com um **código de
+sincronização**. Não existe login, tela de consentimento nem backend próprio: o
+save fica numa tabela protegida por RLS e só é acessível por quem tem o código.
 
-- Arquivo criado no Drive: `sabor-e-cia-save.json`
-- Pasta: `appDataFolder` (área privada do app; não aparece no Drive normal)
-- Escopos: `drive.appdata`, `openid`, `email`, `profile`
-- Nenhum segredo fica no repositório: o **OAuth Client ID** é público.
+O save local continua sendo a fonte principal. A nuvem é opcional: se o Supabase
+não estiver configurado ou a internet cair, o jogo segue funcionando offline.
 
-## 1. Criar o OAuth Client ID
+- Tabela: `public.cloud_saves`
+- Funções expostas: `cloud_get`, `cloud_put`, `cloud_delete`
+- Código: 16 caracteres (ex.: `ABCD-EFGH-JKLM-NPQR`), gerado no navegador
+- Chave pública usada no site: `anon` (segura para ficar no repositório)
 
-1. Abra o [Google Cloud Console](https://console.cloud.google.com/) e crie (ou
-   selecione) um projeto.
-2. Em **APIs e serviços → Biblioteca**, ative a **Google Drive API**.
-3. Em **APIs e serviços → Tela de consentimento OAuth**:
-   - Tipo de usuário: **Externo** (para qualquer conta Google).
-   - Preencha nome do app, e-mail de suporte e e-mail do desenvolvedor.
-   - Em **Escopos**, adicione `https://www.googleapis.com/auth/drive.appdata`.
-   - Em **Usuários de teste**, adicione as contas que vão testar enquanto o app
-     estiver em modo de teste.
-4. Em **APIs e serviços → Credenciais → Criar credenciais → ID do cliente OAuth**:
-   - Tipo de aplicativo: **Aplicativo da Web**.
-   - **Origens JavaScript autorizadas** (adicione todas que você usa):
-     - `https://go.ondev.store`
-     - `http://localhost:3002`
-     - `http://localhost:8099`
-     - `http://127.0.0.1:8099`
-   - Não é necessário preencher "URIs de redirecionamento" para este fluxo.
-5. Copie o **Client ID** (algo como `1234567890-abc.apps.googleusercontent.com`).
+## 1. Criar o projeto
 
-## 2. Configurar no jogo
+1. Acesse [supabase.com](https://supabase.com) e crie uma conta gratuita.
+2. Clique em **New project**, escolha nome, senha do banco e região.
+3. Espere o projeto terminar de provisionar (leva ~1 minuto).
+
+Não é preciso cartão de crédito para o plano gratuito.
+
+## 2. Criar a tabela e as funções
+
+1. No painel do projeto, abra **SQL Editor → New query**.
+2. Cole todo o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique
+   em **Run**.
+
+O script:
+
+- cria a tabela `public.cloud_saves`;
+- ativa **Row Level Security** e não cria nenhuma policy (a tabela fica
+  inacessível diretamente pela API);
+- cria três funções `security definer` que só aceitam o código exato;
+- libera a execução dessas funções para o papel `anon`.
+
+Se aparecer o erro `Could not find the function public.cloud_get`, rode também:
+
+```sql
+notify pgrst, 'reload schema';
+```
+
+## 3. Copiar as credenciais públicas
+
+No painel do projeto:
+
+1. Abra **Project Settings → API**.
+2. Copie **Project URL** (ex.: `https://abcdefghij.supabase.co`).
+3. Copie a chave **anon public** (começa com `eyJ...`).
+
+As duas são públicas por design. Nunca use a chave `service_role` no cliente.
+
+## 4. Configurar no jogo
 
 Abra `js/config.js` e preencha:
 
 ```js
-const GOOGLE_CLIENT_ID = 'SEU_CLIENT_ID.apps.googleusercontent.com';
+const SUPABASE_URL = 'https://abcdefghij.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOi...';
 ```
 
-Alternativa sem editar o arquivo: defina antes de carregar `js/game.js`:
+Alternativa sem editar o arquivo, antes de carregar `js/game.js`:
 
 ```html
-<script>window.SABOR_CLOUD_CLIENT_ID = 'SEU_CLIENT_ID.apps.googleusercontent.com';</script>
+<script>
+  window.SABOR_SUPABASE_URL = 'https://abcdefghij.supabase.co';
+  window.SABOR_SUPABASE_ANON_KEY = 'eyJhbGciOi...';
+</script>
 ```
 
-Depois disso, abra o jogo → **Definições (⚙️) → Salvar na nuvem → Conectar Google**.
+Depois abra o jogo → **Definições (⚙️) → Salvar na nuvem**.
 
-## 3. Como a sincronização se comporta
+## 5. Como usar
 
-- **Primeira conexão**: o jogo compara `savedAt` do save local com o da nuvem.
-  - Só existe um dos dois → ele é usado.
-  - A nuvem é mais nova → aparece a escolha "Usar o save da nuvem" ou
-    "Manter o save local".
-  - O local é mais novo/igual → o local é enviado.
-- **Depois de conectado**: o autosave local também envia para o Drive com um
-  pequeno atraso (debounce de ~6 s). Dá para desligar em "Salvar
-  automaticamente".
-- **Botões manuais**: "Enviar agora" e "Baixar da nuvem".
-- **Apagar progresso**: também apaga o arquivo da nuvem quando conectado. Se
-  estiver offline, a exclusão é feita na próxima conexão.
-- **Desconectar**: só encerra a sessão; o save local permanece.
+### Ativar neste dispositivo
 
-## Limitações importantes
+1. Clique em **Criar código e ativar**.
+2. O jogo gera um código e, se já existir um save local, envia esse save para a
+   nuvem.
+3. **Guarde o código.** Ele é a única chave do save. Use **Copiar** para
+   guardá-lo.
 
-- O login usa o fluxo de token do Google Identity Services. O token fica **em
-  memória** e dura cerca de 1 hora; ao recarregar a página, o jogador precisa
-  clicar em **Conectar Google** de novo. Não há refresh token no navegador sem
-  backend.
-- O jogo precisa ser aberto **diretamente** (não dentro de um iframe de
-  preview), porque o popup de login do Google pode ser bloqueado em iframes.
-- A origem exata da página precisa estar nas **Origens JavaScript autorizadas**.
-  `http://localhost` e `http://127.0.0.1` são origens diferentes.
-- Enquanto o app estiver em **modo de teste** no Google Cloud, só os usuários
-  de teste conseguem entrar. Para abrir ao público, publique o app; o escopo
-  `drive.appdata` é sensível e pode passar por verificação do Google.
-- Se o Client ID estiver vazio, o painel mostra "Nuvem não configurada" e o
-  jogo continua 100% local.
+### Continuar em outro dispositivo
+
+1. Abra o jogo no outro dispositivo.
+2. **Definições → Salvar na nuvem**.
+3. Cole o código no campo e clique em **Usar código**.
+4. Se a nuvem tiver um save, ele é baixado para este navegador e o botão
+   **Continuar** passa a abrir esse progresso.
+
+### Conflito de saves
+
+Ao entrar com um código num dispositivo que já tem progresso local, o jogo
+compara `savedAt`:
+
+- **Nuvem mais nova** → aparece a escolha:
+  - **Usar o da nuvem** baixa e aplica o save remoto;
+  - **Manter o local** envia o progresso deste dispositivo.
+- **Local mais novo ou igual** → o local é enviado automaticamente.
+- **Sem save na nuvem** → o local é enviado e vira o save daquele código.
+
+O banco também aplica essa regra: um envio com `savedAt` menor que o registro
+atual não sobrescreve a nuvem. Assim, um autosave atrasado de outro dispositivo
+não apaga um progresso mais novo. Só o botão **Manter o local** força a
+substituição depois que você escolhe conscientemente.
+
+### Autosave
+
+Com a sincronização ativa, cada save local também é enviado para a nuvem com um
+atraso de ~6 segundos (debounce). Dá para desligar em **Salvar automaticamente**.
+
+Ao abrir o jogo, se houver um código salvo, o jogo compara a cópia local com a
+da nuvem e usa a mais recente no botão **Continuar**. Se o envio automático for
+recusado porque a nuvem está mais nova, aparece o conflito em vez de sobrescrever
+o outro dispositivo.
+
+Os botões **Enviar agora** e **Baixar da nuvem** forçam a sincronização.
+
+### Apagar progresso
+
+**Apagar progresso** remove o save local e também o registro da nuvem. Se estiver
+offline, a exclusão é feita na próxima sincronização.
+
+### Desativar
+
+**Desativar** remove o código apenas deste navegador. O save na nuvem continua
+existindo e pode ser acessado de novo com o mesmo código.
+
+## Segurança
+
+- O código tem 80 bits de entropia (16 caracteres de um alfabeto de 32), então
+  não é viável adivinhar.
+- Quem tiver o código pode ler e substituir o save daquele código. Trate-o como
+  uma senha e não publique.
+- A chave `anon` é pública, mas a RLS bloqueia acesso direto à tabela; as
+  funções só respondem ao código exato.
+- O conteúdo não é criptografado no banco. Não use o mesmo código para dados
+  sensíveis.
+
+## Limitações
+
+- O plano gratuito do Supabase pausa projetos sem uso por cerca de 7 dias. Abrir
+  o jogo e sincronizar reativa o projeto; pode levar alguns segundos na primeira
+  vez.
+- O Supabase tem limites de requisições e de tamanho no plano gratuito. Um save
+  deste jogo tem alguns kilobytes, bem abaixo do limite.
+- Sem `SUPABASE_URL`/`SUPABASE_ANON_KEY`, o painel mostra **Nuvem não
+  configurada** e o jogo continua 100% local.
+- O código é case-insensitive: `abcd-efgh-jklm-npqr` e `ABCD-EFGH-JKLM-NPQR` são
+  o mesmo código. Caracteres ambíguos (`0`, `1`, `I`, `O`) não são usados.
+
+## Solução de problemas
+
+| Mensagem | Causa provável | Correção |
+| --- | --- | --- |
+| `Nuvem não configurada` | `js/config.js` vazio | Preencha URL e chave `anon` |
+| `Funções da nuvem não encontradas` | SQL não rodou ou cache antigo | Rode `supabase/schema.sql` e `notify pgrst, 'reload schema';` |
+| `Sem conexão com a nuvem` | Offline, bloqueador ou URL errada | Confira a internet e a Project URL |
+| `Código inválido` | Menos de 16 caracteres ou caractere ambíguo | Copie o código gerado pelo jogo |
+| `new row violates row-level security` | Policy/tabela alterada | Rode o script novamente |
 
 ## Onde está o código
 
-- `js/cloud.js`: login, chamadas ao Drive, conflito e autosave.
+- `js/cloud.js`: códigos, chamadas RPC, conflito e autosave.
 - `js/game.js`: painel de definições, aplicação do save baixado e gancho no
   `writeSave()`.
-- `js/config.js`: `GOOGLE_CLIENT_ID`.
+- `js/config.js`: `SUPABASE_URL` e `SUPABASE_ANON_KEY`.
+- `supabase/schema.sql`: tabela, RLS e funções.
 - `index.html`: interface do painel "Salvar na nuvem".
