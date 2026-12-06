@@ -348,6 +348,11 @@ body.editing #pauseChip{display:none}
 .rc-price button:hover:not(:disabled){background:rgba(245,185,66,.18);color:#ffd479}
 .rc-price button:disabled{opacity:.35;cursor:not-allowed}
 .rc-mark{color:var(--gold-2);font-weight:800}
+.rc-price-hint{font-size:8px;line-height:1.3;letter-spacing:.15px;color:var(--dim);margin-top:-2px}
+.rc-price-hint.fair{color:var(--sage)}
+.rc-price-hint.warn{color:var(--gold-2)}
+.rc-price-hint.high{color:#e6a58d}
+.rc-price-hint.low{color:#9cc7e8}
 .recipe-card:hover{transform:translateY(-1px);border-color:rgba(245,185,66,.3)}
 .recipe-card.active{border-color:rgba(116,214,141,.45);background:linear-gradient(160deg,rgba(116,214,141,.14),rgba(255,247,234,.03))}
 .recipe-card.locked{opacity:.5;cursor:not-allowed}
@@ -367,6 +372,10 @@ body.editing #pauseChip{display:none}
 .salary-controls{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:8.5px;color:var(--gold-2)}
 .salary-controls button{width:22px;height:20px;border-radius:6px;background:rgba(255,247,234,.08);border:1px solid var(--line);color:var(--cream);font-weight:900}
 .salary-controls button:disabled{opacity:.35}
+.salary-bonus{font-style:normal;font-size:8px;font-weight:800;letter-spacing:.2px;color:var(--dim);
+  background:rgba(255,247,234,.06);border:1px solid var(--line);padding:2px 5px;border-radius:4px;margin-left:2px}
+.salary-bonus.good{color:var(--sage);background:rgba(143,176,151,.12);border-color:rgba(143,176,151,.2)}
+.salary-bonus.low{color:#e6a58d;background:rgba(230,165,141,.1);border-color:rgba(230,165,141,.18)}
 .achievement-list{display:flex;flex-direction:column;gap:7px;margin-top:10px}
 .achievement-card{display:flex;align-items:center;gap:9px;padding:9px;border-radius:11px;background:rgba(255,247,234,.045);border:1px solid var(--line)}
 .achievement-card.complete{border-color:rgba(116,214,141,.28);background:rgba(116,214,141,.06)}
@@ -1067,10 +1076,10 @@ body.editing #pauseChip{display:none}
     <div class="help-grid">
       <div class="help-item"><span class="hi-ico">🍳</span><div><b>Monte a cozinha</b><p>Coloque grelha, forno, ilha de preparo e cafeteira nos espaços da cozinha. Cada máquina só faz as receitas dela.</p></div></div>
       <div class="help-item"><span class="hi-ico">🏗️</span><div><b>Construa</b><p>Abra Gerenciar → Construir para instalar máquinas, mesas e decoração. Escolha o item e clique em um espaço verde.</p></div></div>
-      <div class="help-item"><span class="hi-ico">📜</span><div><b>Escolha o cardápio</b><p>Abra Gerenciar → Cardápio e ative as receitas que quer servir. Use os botões − e + para ajustar o preço de cada prato: preços maiores rendem mais, mas satisfazem um pouco menos.</p></div></div>
+      <div class="help-item"><span class="hi-ico">📜</span><div><b>Escolha o cardápio</b><p>Abra Gerenciar → Cardápio e ative as receitas que quer servir. Use os botões − e + para ajustar o preço: os clientes comparam com as estrelas da casa, e 5★ sustenta o preço máximo. Acima do padrão, eles preferem pratos mais baratos.</p></div></div>
       <div class="help-item"><span class="hi-ico">🍽️</span><div><b>Sirva</b><p>Clique no cliente: o chef cozinha na máquina certa e serve. Ou clique em uma máquina para preparar o pedido daquela estação.</p></div></div>
       <div class="help-item"><span class="hi-ico">🧹</span><div><b>Limpe</b><p>Mesas com pratos sujos ficam bloqueadas. Clique nelas para limpar ou deixe um garçom cuidar.</p></div></div>
-      <div class="help-item"><span class="hi-ico">👥</span><div><b>Contrate</b><p>Garçons servem e limpam. Cozinheiros preparam pedidos sozinhos. Salários são pagos no fim do dia.</p></div></div>
+      <div class="help-item"><span class="hi-ico">👥</span><div><b>Contrate</b><p>Garçons servem e limpam. Cozinheiros preparam pedidos sozinhos. Salários são pagos no fim do dia, e pagar acima do padrão aumenta o bônus de desempenho de cada funcionário.</p></div></div>
       <div class="help-item"><span class="hi-ico">⚡</span><div><b>Melhore</b><p>Velocidade, preço e marketing ficam em Gerenciar → Melhorias, sem poluir a tela do salão.</p></div></div>
       <div class="help-item"><span class="hi-ico">👕</span><div><b>Personalize</b><p>Compre e equipe 5 uniformes em Gerenciar → Uniformes. Na mesma aba, ative o dinheiro infinito para testar à vontade.</p></div></div>
       <div class="help-item"><span class="hi-ico">⚙️</span><div><b>Definições</b><p>Escolha o nome da casa no menu inicial e abra as definições para ligar o áudio ou alternar entre qualidade e desempenho.</p></div></div>

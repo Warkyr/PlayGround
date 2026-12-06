@@ -77,8 +77,10 @@ const DISHES = [
 const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
 
 // Per-dish price tiers chosen by the player in Gerenciar -> Cardápio.
-// Level 0 keeps the base price; each step raises revenue but costs a little
-// customer satisfaction, so a premium menu is a real trade-off.
+// Level 0 keeps the base price; each step raises revenue. Customers compare
+// the chosen tier with the restaurant's stars: 1★ expects the base price and
+// 5★ accepts the maximum tier. Charging above the star level makes guests
+// favour cheaper recipes and leaves them less satisfied.
 const PRICE_LEVELS = [1, 1.1, 1.2, 1.35, 1.5];
 
 /* Machines are the heart of the kitchen: each one only prepares the recipes
@@ -190,25 +192,25 @@ const UPGRADES = {
 const STAFF_DEFS = {
   waiter: {
     id: 'waiter', name: 'Garçom', icon: '🤵', cost: 170, salary: 35, max: 3,
-    desc: 'Serve pratos prontos, limpa mesas e ajuda a tirar pedidos.', speed: 2.45
+    desc: 'Serve pratos prontos, limpa mesas e ajuda a tirar pedidos. Salário maior acelera o serviço.', speed: 2.45
   },
   cook: {
     id: 'cook', name: 'Cozinheiro', icon: '👨‍🍳', cost: 240, salary: 55, max: 3,
-    desc: 'Prepara pedidos 18% mais rápido e mantém a cozinha fluindo.', speed: 2.3
+    desc: 'Prepara pedidos 18% mais rápido e mantém a cozinha fluindo. Salário maior acelera o preparo.', speed: 2.3
   },
   host: {
     id: 'host', name: 'Recepcionista', icon: '💁', cost: 320, salary: 45, max: 1,
-    desc: 'Recebe os clientes e aumenta a paciência da fila em 25%.', speed: 2.55,
+    desc: 'Recebe os clientes e aumenta a paciência da fila em até 25%, conforme o salário.', speed: 2.55,
     expansion: 1, bonus: 'patience'
   },
   barista: {
     id: 'barista', name: 'Barista', icon: '🧑‍🍳', cost: 380, salary: 55, max: 1,
-    desc: 'Cuida do bar e aumenta as gorjetas em 15%.', speed: 2.5,
+    desc: 'Cuida do bar e aumenta as gorjetas em até 15%, conforme o salário.', speed: 2.5,
     expansion: 2, bonus: 'tips'
   },
   manager: {
     id: 'manager', name: 'Gerente', icon: '📋', cost: 520, salary: 70, max: 1,
-    desc: 'Organiza a equipe e reduz a folha de salários em 10%.', speed: 2.6,
+    desc: 'Organiza a equipe e reduz a folha de salários em até 10%, conforme o salário.', speed: 2.6,
     expansion: 3, bonus: 'salary'
   }
 };

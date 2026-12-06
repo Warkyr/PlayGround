@@ -1958,7 +1958,7 @@ function updateTask(actor, dt) {
       actor.moving = false;
       t.i++; beginTaskStep(actor); return;
     }
-    const pace = actor.kind === 'staff' ? franchiseStaffSpeed() : 1;
+    const pace = staffPace(actor);
     let remaining = actor.speed * dt * pace;
     while (remaining > 0 && actor.path.length) {
       const target = actor.path[0];
@@ -1982,7 +1982,7 @@ function updateTask(actor, dt) {
     return;
   }
   if (step.type === 'work') {
-    t.progress += dt / Math.max(0.05, step.duration || 1) * (actor.kind === 'staff' ? franchiseStaffSpeed() : 1);
+    t.progress += dt / Math.max(0.05, step.duration || 1) * staffPace(actor);
     if (step.onTick) step.onTick(actor, clamp(t.progress, 0, 1));
     if (t.progress >= 1) {
       if (step.onEnd) step.onEnd(actor);
@@ -2107,6 +2107,57 @@ function dishMarkup(dishId) {
 }
 function priceFor(dishId) {
   return DISH_BY_ID[dishId].price * UPGRADES.price.effect(state.upgrades.price) * dishMarkup(dishId);
+}
+// Prices follow the restaurant's stars: one star backs the base price and
+// five stars back the top tier. A dish priced above the current star tier is
+// still legal, but customers notice it and prefer cheaper alternatives.
+function starTier() {
+  return clamp(Math.floor(clamp(state.reputation, 1, 5)), 1, 5);
+}
+function fairPriceLevel() {
+  return clamp(starTier() - 1, 0, PRICE_LEVELS.length - 1);
+}
+function customerPriceTolerance() {
+  // Most guests accept the price expected for the current stars; a few are
+  // more budget-minded or more willing to splurge.
+  const roll = Math.random();
+  const shift = roll < 0.1 ? -1 : roll > 0.9 ? 1 : 0;
+  return clamp(fairPriceLevel() + shift, 0, PRICE_LEVELS.length - 1);
+}
+function dishPriceAdvice(dishId) {
+  const gap = dishPriceLevel(dishId) - fairPriceLevel();
+  if (gap > 1) return { gap, tone: 'high', text: 'muito acima do padrão' };
+  if (gap === 1) return { gap, tone: 'warn', text: 'acima do padrão' };
+  if (gap < 0) return { gap, tone: 'low', text: 'abaixo do padrão' };
+  return { gap, tone: 'fair', text: 'preço justo' };
+}
+function chooseDishForCustomer(customer) {
+  const options = enabledDishes();
+  if (!options.length) return null;
+  const tolerance = customer?.priceTolerance ?? fairPriceLevel();
+  // Customers are not a hard budget: an overpriced plate still sells now and
+  // then, but its appeal drops sharply. This keeps a premium menu risky
+  // without ever locking the player out of service.
+  const weights = options.map((dish) => {
+    const level = dishPriceLevel(dish.id);
+    const over = Math.max(0, level - tolerance);
+    const deal = Math.max(0, tolerance - level);
+    return Math.max(0.08, 1 + deal * 0.18 - over * 0.42);
+  });
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let roll = Math.random() * total;
+  for (let i = 0; i < options.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) return options[i];
+  }
+  return options[options.length - 1];
+}
+function priceMoodForOrder(order) {
+  const level = Number.isFinite(order?.priceLevel) ? order.priceLevel : dishPriceLevel(order?.dishId);
+  const tolerance = Number.isFinite(order?.priceTolerance) ? order.priceTolerance : fairPriceLevel();
+  const over = Math.max(0, level - tolerance);
+  const deal = Math.min(2, Math.max(0, tolerance - level));
+  return clamp(1 - over * 0.16 + deal * 0.02, 0.45, 1.06);
 }
 function updateTableDirty(table) {
   if (!table || !table.seats) return;
@@ -2256,16 +2307,23 @@ function serveDishToCustomer(actor, customer, silent = false) {
   customer.dishId = order.dishId;
   customer.orderPrice = order.price || priceFor(order.dishId);
   customer.priceMarkup = order.markup || 1;
-  // A premium price is remembered when the dish is served; it lowers the
-  // satisfaction (and therefore the tip) without ever making the order fail.
-  const priceMood = clamp(1 - (customer.priceMarkup - 1) * 0.5, 0.7, 1);
+  customer.priceLevel = Number.isFinite(order.priceLevel) ? order.priceLevel : dishPriceLevel(order.dishId);
+  customer.priceOver = Math.max(0, customer.priceLevel - (Number.isFinite(order.priceTolerance) ? order.priceTolerance : fairPriceLevel()));
+  customer.priceDeal = Math.max(0, (Number.isFinite(order.priceTolerance) ? order.priceTolerance : fairPriceLevel()) - customer.priceLevel);
+  // The price the customer expected is locked when the order is placed, so a
+  // later menu change cannot retroactively make the meal fair or unfair.
+  const priceMood = priceMoodForOrder(order);
+  customer.priceMood = priceMood;
   customer.satisfaction = clamp(customer.patience / customer.maxPatience, 0, 1) * priceMood;
   customer.order = null;
   customer.state = 'eating';
   customer.eatTimer = rand(6.5, 11.5);
   if (!silent) {
     sfx.serve();
-    floatAtActor(customer, pick(['😋', 'Bom apetite!', '❤️', 'Perfeito!']), 'star');
+    const reaction = customer.priceOver > 0
+      ? (customer.priceOver > 1 ? '💸 Preço salgado!' : '😐 Meio caro...')
+      : customer.priceDeal > 0 ? '😋 Que pechincha!' : pick(['😋', 'Bom apetite!', '❤️', 'Perfeito!']);
+    floatAtActor(customer, reaction, customer.priceOver > 0 ? 'bad' : 'star');
   }
   return true;
 }
@@ -2308,6 +2366,7 @@ class Customer extends Actor {
     this.patience = 0;
     this.maxPatience = (38 + state.reputation * 2.5) * patienceMultiplier();
     this.satisfaction = 0.5;
+    this.priceTolerance = customerPriceTolerance();
     this.eatTimer = 0;
     this.order = null;
     this.dishId = null;
@@ -2341,8 +2400,9 @@ class Customer extends Actor {
     if (this.state !== 'deciding' || !runtime.customers.includes(this)) return;
     const options = enabledDishes();
     if (!options.length) { this.leaveAngry(); return; }
-    const dish = pick(options);
+    const dish = chooseDishForCustomer(this);
     const markup = dishMarkup(dish.id);
+    const priceLevel = dishPriceLevel(dish.id);
     const order = {
       id: uid('o'),
       customerId: this.id,
@@ -2351,6 +2411,9 @@ class Customer extends Actor {
       dishId: dish.id,
       price: priceFor(dish.id),
       markup,
+      priceLevel,
+      priceTolerance: this.priceTolerance,
+      priceOver: Math.max(0, priceLevel - this.priceTolerance),
       status: 'waiting',
       createdAt: state.elapsed,
       cookBy: null,
@@ -2894,15 +2957,43 @@ class Staff extends Actor {
 function roleCount(role) {
   return state.staff.filter((s) => s.role === role).length;
 }
-// Specialist bonuses from the expansion staff.
+// A salary above the role's base wage buys faster work and stronger bonuses;
+// squeezing it to the minimum makes the employee a little less effective.
+// The multiplier is deliberately gentle (0.82x to 1.30x overall) so payroll
+// remains a trade-off instead of a no-brainer.
+function staffPayFactor(staff) {
+  const def = STAFF_DEFS[staff?.role];
+  if (!def) return 1;
+  const salary = Number(staff?.salary);
+  return clamp((Number.isFinite(salary) ? salary : def.salary) / def.salary, 0.7, 1.5);
+}
+function staffPerformance(staff) {
+  return 1 + (staffPayFactor(staff) - 1) * 0.6;
+}
+function staffPerformanceLabel(staff) {
+  const pct = Math.round((staffPerformance(staff) - 1) * 100);
+  if (pct === 0) return 'bônus padrão';
+  return pct > 0 ? `+${pct}% de bônus` : `${pct}% de bônus`;
+}
+function rolePayBonus(role) {
+  const members = state.staff.filter((s) => s.role === role);
+  if (!members.length) return 0;
+  return Math.max(...members.map(staffPayFactor));
+}
+// Specialist bonuses from the expansion staff scale with the best-paid
+// member of that role.
 function patienceMultiplier() {
-  return 1 + (roleCount('host') > 0 ? 0.25 : 0);
+  return 1 + 0.25 * rolePayBonus('host');
 }
 function tipMultiplier() {
-  return (1 + (roleCount('barista') > 0 ? 0.15 : 0)) * (1 + franchisePerkLevel('charm') * 0.04);
+  return (1 + 0.15 * rolePayBonus('barista')) * (1 + franchisePerkLevel('charm') * 0.04);
 }
 function salaryMultiplier() {
-  return roleCount('manager') > 0 ? 0.9 : 1;
+  return 1 - 0.1 * rolePayBonus('manager');
+}
+function staffPace(actor) {
+  if (actor?.kind !== 'staff') return 1;
+  return franchiseStaffSpeed() * staffPerformance(actor);
 }
 function pickStaffPersonality(role) {
   const pools = {
@@ -2952,6 +3043,7 @@ function hireStaff(role) {
   state.staff.push(rec);
   const s = new Staff(role, name);
   s.id = rec.id;
+  s.salary = staffSalary(rec);
   runtime.staff.push(s);
   state.stats.hired++;
   sfx.hire();
@@ -3754,6 +3846,7 @@ function startGame(continueSave, opts = {}) {
   for (const rec of state.staff) {
     const s = new Staff(rec.role, rec.name);
     s.id = rec.id;
+    s.salary = staffSalary(rec);
     runtime.staff.push(s);
   }
   state.restaurantName = typedName ? sanitizeRestaurantName(typedName) : state.restaurantName;
@@ -3839,6 +3932,7 @@ function enterStore(index, opts = {}) {
   for (const rec of state.staff) {
     const s = new Staff(rec.role, rec.name);
     s.id = rec.id;
+    s.salary = staffSalary(rec);
     runtime.staff.push(s);
   }
   state.started = true;
@@ -4125,6 +4219,7 @@ function recipeCardHTML(d) {
   const stationLabel = locked ? 'sem ' + machine.name : machine.name;
   const level = dishPriceLevel(d.id);
   const markup = Math.round((dishMarkup(d.id) - 1) * 100);
+  const advice = dishPriceAdvice(d.id);
   return `<div class="recipe-card${enabled && !locked ? ' active' : ''}${locked ? ' locked' : ''}">
     <button type="button" class="rc-toggle-btn" data-recipe="${d.id}" ${locked ? 'disabled' : ''}
       title="${locked ? 'Instale uma ' + machine.name + ' para servir esta receita' : 'Ativar ou tirar do cardápio'}">
@@ -4141,11 +4236,15 @@ function recipeCardHTML(d) {
       <b>${fmtMoney(priceFor(d.id))}</b>
       <button type="button" data-price="1" data-dish="${d.id}" ${locked || level >= PRICE_LEVELS.length - 1 ? 'disabled' : ''} title="Aumentar preço">+</button>
     </div>
+    <div class="rc-price-hint ${advice.tone}">${advice.text} para ${starTier()}★</div>
   </div>`;
 }
 function renderMenuContent() {
   const active = enabledDishes().length;
-  return `<p class="manage-section-note">Escolha o que a casa serve e use os botões <b>−</b>/<b>+</b> para ajustar o preço de cada receita. Preços maiores rendem mais por prato, mas deixam os clientes um pouco menos satisfeitos. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
+  const stars = starTier();
+  const fairPct = Math.round((PRICE_LEVELS[fairPriceLevel()] - 1) * 100);
+  const fairText = fairPct > 0 ? `até <b>+${fairPct}%</b> sobre a tabela` : 'somente o preço de tabela';
+  return `<p class="manage-section-note">Escolha o que a casa serve e use os botões <b>−</b>/<b>+</b> para ajustar o preço de cada receita. Os clientes comparam o preço com as estrelas da casa: <b>5★</b> sustenta o preço máximo e, hoje, <b>${stars}★</b> sustenta ${fairText}. Acima disso, eles preferem pratos mais baratos e deixam menos gorjeta. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
     <div class="recipe-grid">${DISHES.map(recipeCardHTML).join('')}</div>`;
 }
 function toggleRecipe(id) {
@@ -4246,6 +4345,8 @@ function renderTeamContent() {
       const salary = staffSalary(s);
       const min = Math.max(1, Math.round(def.salary * 0.7));
       const max = Math.round(def.salary * 1.5);
+      const perf = staffPerformance(s);
+      const bonusClass = perf > 1 ? 'good' : perf < 1 ? 'low' : '';
       return `<div class="staff-row">
         <div class="staff-avatar">${def.icon}</div>
         <div class="staff-meta">
@@ -4255,13 +4356,14 @@ function renderTeamContent() {
             <button type="button" data-salary="-5" data-staff="${s.id}" ${salary <= min ? 'disabled' : ''}>−</button>
             <span>$${salary}/dia</span>
             <button type="button" data-salary="5" data-staff="${s.id}" ${salary >= max ? 'disabled' : ''}>+</button>
+            <em class="salary-bonus ${bonusClass}" title="Salário-base: $${def.salary}/dia">${staffPerformanceLabel(s)}</em>
           </div>
         </div>
         <button type="button" class="fire-btn" data-fire="${s.id}" title="Dispensar">✕</button>
       </div>`;
     }).join('');
   }
-  return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
+  return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Cada funcionário rende mais quando ganha acima do salário-base: garçons e cozinheiros aceleram, e os bônus de recepção, bar e gerência crescem junto. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
     <div class="manage-grid">${hireCards}</div>
     <div class="manage-team-list">${staffList}</div>`;
 }
@@ -5761,6 +5863,8 @@ function setupUI() {
           const min = Math.max(1, Math.round(def.salary * 0.7));
           const max = Math.round(def.salary * 1.5);
           staff.salary = clamp(staffSalary(staff) + Number(salary.dataset.salary), min, max);
+          const live = runtime.staff.find((s) => s.id === staff.id);
+          if (live) live.salary = staff.salary;
           snapshotActiveStore();
           writeSave();
           updateHUD(true);
@@ -6030,7 +6134,9 @@ function initGame() {
     get tables() { return state.furniture.filter((f) => f.type === 'table'); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
-    toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, openManage, closeManage, reconcileMenu, enabledDishes,
+    toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, starTier, fairPriceLevel,
+    dishPriceAdvice, chooseDishForCustomer, priceMoodForOrder, staffPerformance, staffPayFactor,
+    openManage, closeManage, reconcileMenu, enabledDishes,
     cloudConfigured, createCloudCode, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave,
     getCloudState, adoptCloudSave, formatSyncCode, normalizeSyncCode, validSyncCode,
     triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
