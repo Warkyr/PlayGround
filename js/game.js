@@ -5098,6 +5098,60 @@ function toggleSound() {
   saveSettings();
   writeSave();
 }
+let installPromptEvent = null;
+
+function isAppInstalled() {
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
+  return Boolean(standalone || navigator.standalone);
+}
+
+function syncInstallUI(noteOverride = '') {
+  const button = $('#installAppBtn');
+  const note = $('#installAppNote');
+  if (!button || !note) return;
+
+  if (isAppInstalled()) {
+    button.hidden = true;
+    note.textContent = 'O Mini Restaurante 3D já está instalado neste dispositivo.';
+    return;
+  }
+
+  button.hidden = false;
+  note.textContent = noteOverride || (installPromptEvent
+    ? 'Seu navegador permite instalar. Toque em “Instalar app” para adicionar o jogo à tela inicial.'
+    : 'No Android, se a instalação não iniciar, abra o menu do navegador (⋮) e escolha “Instalar app” ou “Adicionar à tela inicial”.');
+}
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPromptEvent = event;
+  syncInstallUI();
+});
+window.addEventListener('appinstalled', () => {
+  installPromptEvent = null;
+  syncInstallUI();
+});
+
+async function installAppFromSettings() {
+  if (!installPromptEvent) {
+    syncInstallUI('A instalação direta não está disponível agora. No Android, abra o menu do navegador (⋮) e toque em “Instalar app” ou “Adicionar à tela inicial”.');
+    return;
+  }
+
+  const promptEvent = installPromptEvent;
+  installPromptEvent = null;
+  try {
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice;
+    syncInstallUI(choice?.outcome === 'accepted'
+      ? 'Instalação iniciada. Siga a confirmação exibida pelo navegador.'
+      : 'Instalação cancelada. Você ainda pode instalar pelo menu do navegador (⋮).');
+  } catch (error) {
+    console.warn('Não foi possível abrir o prompt de instalação:', error);
+    syncInstallUI('Não foi possível abrir a instalação agora. Use o menu do navegador (⋮) e escolha “Instalar app” ou “Adicionar à tela inicial”.');
+  }
+}
+
 function syncSettingsUI() {
   const toggle = $('#settingsSoundToggle');
   if (toggle) {
@@ -5978,6 +6032,8 @@ function setupUI() {
   }));
   $('#helpBtn').addEventListener('click', openHelp);
   $$('.js-open-settings').forEach((b) => b.addEventListener('click', openSettings));
+  $('#installAppBtn')?.addEventListener('click', installAppFromSettings);
+  syncInstallUI();
   $('#settingsModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettings(); });
   $('#settingsSoundToggle').addEventListener('click', toggleSound);
   $$('.quality-option').forEach((b) => b.addEventListener('click', () => applyQualityMode(b.dataset.quality)));
