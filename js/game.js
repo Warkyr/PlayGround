@@ -53,7 +53,10 @@ const DISH_UNLOCK_MILESTONES = {
   cake: 2, coffee: 2, drink: 2, sundae: 2,
   steak: 3, lasagna: 3, wrap: 3,
   cappuccino: 4, smoothie: 4,
-  brownie: 5
+  brownie: 5,
+  chicken: 3, ribs: 4, risotto: 4, gnocchi: 4,
+  ceviche: 3, mojito: 4, tea: 3, latte: 4,
+  tiramisu: 5, acai: 5
 };
 
 function fullDefaultUnlockedDishes() {
