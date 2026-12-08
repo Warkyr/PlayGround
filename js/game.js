@@ -28,7 +28,7 @@ import { makeCharacter, setActiveUniform, applyUniformToModel } from './characte
 import {
   initCloud, cloudConfigured, createCloudCode, connectCloud, disconnectCloud,
   pushCloudSave, pullCloudSave, deleteCloudSave, scheduleCloudSave, getCloudState,
-  onCloudChange, setCloudAuto, setPendingRemote, takePendingRemote,
+  onCloudChange, setCloudAuto, setPendingRemote, takePendingRemote, clearPendingRemote,
   markCloudDeletePending, cloudDeletePending, clearCloudDeletePending,
   normalizeSyncCode, validSyncCode, formatSyncCode
 } from './cloud.js';
@@ -46,6 +46,48 @@ function fullDefaultMenu() {
   const menu = {};
   for (const d of DISHES) menu[d.id] = !!DEFAULT_MENU[d.id];
   return menu;
+}
+
+const DISH_UNLOCK_MILESTONES = {
+  burger: 1, pizza: 1, salad: 1,
+  cake: 2, coffee: 2, drink: 2, sundae: 2,
+  steak: 3, lasagna: 3, wrap: 3,
+  cappuccino: 4, smoothie: 4,
+  brownie: 5
+};
+
+function fullDefaultUnlockedDishes() {
+  const unlocked = {};
+  for (const d of DISHES) unlocked[d.id] = (DISH_UNLOCK_MILESTONES[d.id] || 1) <= 1;
+  return unlocked;
+}
+
+function isDishUnlocked(dishId) {
+  if (!state.unlockedDishes || typeof state.unlockedDishes !== 'object') return (DISH_UNLOCK_MILESTONES[dishId] || 1) <= 1;
+  return !!state.unlockedDishes[dishId];
+}
+
+function dishUnlockStars(dishId) {
+  return DISH_UNLOCK_MILESTONES[dishId] || 1;
+}
+
+function evaluateDishUnlocks(options = {}) {
+  const stars = clamp(Math.floor(clamp(state.reputation, 1, 5)), 1, 5);
+  if (!state.unlockedDishes || typeof state.unlockedDishes !== 'object') state.unlockedDishes = fullDefaultUnlockedDishes();
+  let changed = false;
+  for (const d of DISHES) {
+    const shouldUnlock = dishUnlockStars(d.id) <= stars;
+    if (shouldUnlock && !state.unlockedDishes[d.id]) {
+      state.unlockedDishes[d.id] = true;
+      changed = true;
+      if (options.notify) toast(d.name + ' foi desbloqueado por reputação!', 'good', d.icon);
+    }
+  }
+  if (changed) {
+    snapshotActiveStore();
+    writeSave();
+  }
+  return changed;
 }
 
 const state = {
@@ -90,6 +132,7 @@ const state = {
   editWasRunning: false,
   editShowGrid: true,
   menu: fullDefaultMenu(),
+  unlockedDishes: fullDefaultUnlockedDishes(),
   prices: {},
   manageTab: 'build',
   closing: false,
@@ -106,11 +149,32 @@ const state = {
 // matching upgrade step in SAVE_MIGRATIONS. The storage key itself must never
 // change: keeping it stable is what lets old saves meet new code.
 const SAVE_VERSION = 8;
-const SAVE_BACKUP_KEY = SAVE_KEY + '-backup';
-const SAVE_BACKUP_KEY_2 = SAVE_KEY + '-backup-2';
-const SAVE_TEMP_KEY = SAVE_KEY + '-tmp';
-const SAVE_CORRUPT_KEY = SAVE_KEY + '-corrupt';
-const SAVE_READ_KEYS = [SAVE_KEY, SAVE_TEMP_KEY, SAVE_BACKUP_KEY, SAVE_BACKUP_KEY_2];
+const SAVE_SLOT_COUNT = 3;
+const SAVE_SLOT_KEY = 'sabor-e-cia-save-slot';
+const ACTIVE_SLOT_KEY = 'sabor-e-cia-active-slot-v1';
+let activeSaveSlot = 1;
+
+function slotKey(slot) { return slot === 1 ? SAVE_KEY : `${SAVE_SLOT_KEY}-${slot}-v1`; }
+function normalizeSaveSlot(slot) { return clamp(Math.round(Number(slot) || 1), 1, SAVE_SLOT_COUNT); }
+function readActiveSlot() {
+  try { activeSaveSlot = normalizeSaveSlot(localStorage.getItem(ACTIVE_SLOT_KEY)); }
+  catch (e) { activeSaveSlot = 1; }
+  return activeSaveSlot;
+}
+function setActiveSlot(slot) {
+  activeSaveSlot = normalizeSaveSlot(slot);
+  try { localStorage.setItem(ACTIVE_SLOT_KEY, String(activeSaveSlot)); } catch (e) { /* ignore */ }
+}
+function slotReadKeys(slot) {
+  const key = slotKey(slot);
+  return [key, key + '-tmp', key + '-backup', key + '-backup-2'];
+}
+
+const SAVE_BACKUP_KEY = () => slotKey(activeSaveSlot) + '-backup';
+const SAVE_BACKUP_KEY_2 = () => slotKey(activeSaveSlot) + '-backup-2';
+const SAVE_TEMP_KEY = () => slotKey(activeSaveSlot) + '-tmp';
+const SAVE_CORRUPT_KEY = () => slotKey(activeSaveSlot) + '-corrupt';
+const SAVE_READ_KEYS = () => slotReadKeys(activeSaveSlot);
 
 // Each entry upgrades a save from its key version to key + 1. Steps must be
 // additive and defensive: old saves simply lack fields that did not exist yet,
@@ -175,56 +239,63 @@ function isUsableStoredSave(raw) {
 }
 // If the main slot was damaged, promote the newest readable backup so the
 // next autosave does not overwrite the only good copy.
-function healSaveFromFallback(data) {
+function healSaveFromFallback(data, slot = activeSaveSlot) {
+  slot = normalizeSaveSlot(slot);
   try {
-    if (parseStoredSave(localStorage.getItem(SAVE_KEY))) return;
-    const damaged = localStorage.getItem(SAVE_KEY);
-    if (damaged) localStorage.setItem(SAVE_CORRUPT_KEY, damaged);
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    const primary = slotKey(slot);
+    if (parseStoredSave(localStorage.getItem(primary))) return;
+    const damaged = localStorage.getItem(primary);
+    if (damaged) localStorage.setItem(primary + '-corrupt', damaged);
+    localStorage.setItem(primary, JSON.stringify(data));
   } catch (e) { /* storage can be unavailable in private mode */ }
 }
 function hasSave() {
   return !!readSave();
 }
-function readSave() {
+function readSave(slot = activeSaveSlot) {
+  slot = normalizeSaveSlot(slot);
   let invalidPrimary = null;
-  for (const key of SAVE_READ_KEYS) {
+  const primary = slotKey(slot);
+  for (const key of slotReadKeys(slot)) {
     let raw = null;
     try { raw = localStorage.getItem(key); } catch (e) { return null; }
     if (!raw) continue;
     const data = parseStoredSave(raw);
     if (data) {
-      if (key !== SAVE_KEY) healSaveFromFallback(data);
+      if (key !== primary) healSaveFromFallback(data, slot);
       return data;
     }
-    if (key === SAVE_KEY) invalidPrimary = raw;
+    if (key === primary) invalidPrimary = raw;
   }
   if (invalidPrimary) {
     // Preserve the unreadable payload for diagnostics instead of deleting it.
-    try { localStorage.setItem(SAVE_CORRUPT_KEY, invalidPrimary); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(primary + '-corrupt', invalidPrimary); } catch (e) { /* ignore */ }
   }
   return null;
 }
 // Persist a serialized save with the same backup rotation used by the game.
 // Kept separate so a save downloaded from the cloud can replace the local slot
 // without needing the full game state to be live.
-function persistSaveJSON(json) {
+function persistSaveJSON(json, slot = activeSaveSlot) {
+  slot = normalizeSaveSlot(slot);
   // Rotate the last readable save before replacing it. If an update ever
   // writes a broken save, the previous snapshot still opens next time.
   // Backups are best effort: a full storage quota must not block the main
   // save from being written.
   try {
-    const previous = localStorage.getItem(SAVE_KEY);
+    const primary = slotKey(slot);
+    const previous = localStorage.getItem(primary);
     if (previous && previous !== json && isUsableStoredSave(previous)) {
-      const backup = localStorage.getItem(SAVE_BACKUP_KEY);
-      if (backup) localStorage.setItem(SAVE_BACKUP_KEY_2, backup);
-      localStorage.setItem(SAVE_BACKUP_KEY, previous);
+      const backup = localStorage.getItem(primary + '-backup');
+      if (backup) localStorage.setItem(primary + '-backup-2', backup);
+      localStorage.setItem(primary + '-backup', previous);
     }
   } catch (e) { /* keep going with the primary slot */ }
   // Write through a temp key so a failure never leaves a half-written save.
-  try { localStorage.setItem(SAVE_TEMP_KEY, json); } catch (e) { /* optional */ }
-  localStorage.setItem(SAVE_KEY, json);
-  try { localStorage.removeItem(SAVE_TEMP_KEY); } catch (e) { /* optional */ }
+  const tempKey = slotKey(slot) + '-tmp';
+  try { localStorage.setItem(tempKey, json); } catch (e) { /* optional */ }
+  localStorage.setItem(slotKey(slot), json);
+  try { localStorage.removeItem(tempKey); } catch (e) { /* optional */ }
 }
 function writeSave() {
   if (!state.started) return;
@@ -247,9 +318,10 @@ function writeSave() {
     scheduleCloudSave();
   } catch (e) { /* storage can be unavailable in private mode */ }
 }
-function deleteSave() {
+async function deleteSave() {
+  const slot = activeSaveSlot;
   try {
-    for (const key of [SAVE_KEY, SAVE_TEMP_KEY, SAVE_BACKUP_KEY, SAVE_BACKUP_KEY_2, SAVE_CORRUPT_KEY]) {
+    for (const key of [...slotReadKeys(slot), `${slotKey(slot)}-corrupt`]) {
       localStorage.removeItem(key);
     }
   } catch (e) { /* ignore */ }
@@ -257,10 +329,13 @@ function deleteSave() {
   // in this browser, so the deletion can be sent even when the panel itself is
   // closed. If the network is down, remember the intent for the next sync.
   if (cloudConfigured() && getCloudState().code) {
-    clearCloudDeletePending();
-    deleteCloudSave()
-      .then((removed) => { if (!removed) markCloudDeletePending(); })
-      .catch(() => markCloudDeletePending());
+    markCloudDeletePending(slot);
+    try {
+      const removed = await deleteCloudSave({ slot });
+      if (removed) clearCloudDeletePending(slot);
+    } catch (e) {
+      markCloudDeletePending(slot);
+    }
   }
 }
 function emptyStoreStats() {
@@ -284,6 +359,7 @@ function makeFreshStore(label) {
     criticVisits: { 4: false, 5: false },
     upgrades: { speed: 0, price: 0, marketing: 0 },
     menu: fullDefaultMenu(),
+    unlockedDishes: fullDefaultUnlockedDishes(),
     prices: {},
     furniture: INITIAL_LAYOUT.map((d) => ({ id: uid('f'), type: d.type, x: d.x, z: d.z })),
     staff: [],
@@ -312,6 +388,16 @@ function sanitizeStore(raw, index) {
   for (const d of DISHES) {
     menu[d.id] = r.menu && r.menu[d.id] !== undefined ? !!r.menu[d.id] : !!DEFAULT_MENU[d.id];
   }
+  const unlockedDishes = fullDefaultUnlockedDishes();
+  if (r.unlockedDishes && typeof r.unlockedDishes === 'object') {
+    for (const d of DISHES) {
+      if (r.unlockedDishes[d.id] !== undefined) unlockedDishes[d.id] = !!r.unlockedDishes[d.id];
+    }
+  }
+  const reputationForLegacy = clamp(Number(r.reputation) || 2.2, 0.5, 5);
+  for (const d of DISHES) {
+    if (dishUnlockStars(d.id) <= Math.floor(reputationForLegacy)) unlockedDishes[d.id] = true;
+  }
   const prices = {};
   for (const d of DISHES) {
     prices[d.id] = clamp(Math.round(Number(r.prices?.[d.id]) || 0), 0, PRICE_LEVELS.length - 1);
@@ -336,6 +422,7 @@ function sanitizeStore(raw, index) {
     criticVisits: { 4: !!visits[4], 5: !!visits[5] },
     upgrades,
     menu,
+    unlockedDishes,
     prices,
     furniture: sanitizeFurnitureList(r.furniture),
     staff: Array.isArray(r.staff)
@@ -368,6 +455,7 @@ function snapshotStore(label = state.storeLabel) {
     criticVisits: { ...state.criticVisits },
     upgrades: { ...state.upgrades },
     menu: { ...state.menu },
+    unlockedDishes: { ...state.unlockedDishes },
     prices: { ...state.prices },
     furniture: state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 })),
     staff: state.staff.map((s) => ({
@@ -398,6 +486,7 @@ function hydrateStore(store) {
   criticCooldownUntil = 0;
   state.upgrades = { ...store.upgrades };
   state.menu = { ...store.menu };
+  state.unlockedDishes = { ...store.unlockedDishes };
   state.prices = { ...store.prices };
   state.furniture = store.furniture.map((f) => ({ ...f }));
   state.staff = store.staff.map((s) => ({ ...s }));
@@ -449,7 +538,8 @@ function applySave(data) {
 
 // Replace the local slot with a save downloaded from the cloud. The game
 // restarts from it when already running, otherwise the start screen refreshes.
-function adoptCloudSave(data) {
+function adoptCloudSave(data, slot = activeSaveSlot) {
+  slot = normalizeSaveSlot(slot);
   if (!data) return false;
   const parsed = parseStoredSave(JSON.stringify(data));
   if (!parsed) {
@@ -457,11 +547,12 @@ function adoptCloudSave(data) {
     return false;
   }
   try {
-    persistSaveJSON(JSON.stringify(parsed));
+    persistSaveJSON(JSON.stringify(parsed), slot);
   } catch (e) {
     toast('Não foi possível gravar o save da nuvem neste navegador.', 'bad', '☁️');
     return false;
   }
+  if (slot !== activeSaveSlot) return true;
   if (state.started) startGame(true);
   else updateStartInfo();
   return true;
@@ -2063,11 +2154,11 @@ function enabledDishes() {
 function reconcileMenu() {
   let any = false;
   for (const d of DISHES) {
-    if (!canMakeDish(d.id)) state.menu[d.id] = false;
+    if (!canMakeDish(d.id) || !isDishUnlocked(d.id)) state.menu[d.id] = false;
     if (state.menu[d.id]) any = true;
   }
   if (!any) {
-    const fallback = DISHES.find((d) => canMakeDish(d.id));
+    const fallback = DISHES.find((d) => canMakeDish(d.id) && isDishUnlocked(d.id));
     if (fallback) state.menu[fallback.id] = true;
   }
 }
@@ -2454,6 +2545,7 @@ class Customer extends Actor {
     this.seat.dish = null;
     this.table.dirty = this.table.seats.some((s) => s.dirty);
     state.reputation = clamp(state.reputation - 0.11, 0.5, 5);
+    evaluateDishUnlocks({ notify: false });
     state.stats.angry++;
     state.dayStats.angry++;
     sfx.angry();
@@ -2495,6 +2587,7 @@ class Customer extends Actor {
     state.stats.served++;
     state.dayStats.served++;
     state.reputation = clamp(state.reputation + 0.022 + 0.038 * this.satisfaction + (critic ? 0.03 : 0), 0.5, 5);
+    evaluateDishUnlocks({ notify: true });
     sfx.cash();
     floatAtActor(this, critic ? '🎩 Crítico encantado!' : pick(['⭐', '★ Reputação!', 'Obrigado!']), 'star');
     this.dishId = null;
@@ -3376,6 +3469,7 @@ function pickRandomEvent() {
 function applyInstantEvent(def) {
   if (def.id === 'word') {
     state.reputation = clamp(state.reputation + 0.16, 0.5, 5);
+    evaluateDishUnlocks({ notify: true });
     let spawned = 0;
     for (let i = 0; i < 2; i++) if (trySpawnCustomer()) spawned++;
     sfx.ding();
@@ -3525,6 +3619,7 @@ function endDay() {
       } else {
         note = 'O caixa não cobriu todos os salários. A equipe ficou insatisfeita.';
         state.reputation = clamp(state.reputation - 0.1, 0.5, 5);
+        evaluateDishUnlocks({ notify: false });
       }
     }
   }
@@ -3772,6 +3867,7 @@ function resetStateToNew() {
   criticCooldownUntil = 0;
   state.upgrades = { speed: 0, price: 0, marketing: 0 };
   state.menu = fullDefaultMenu();
+  state.unlockedDishes = fullDefaultUnlockedDishes();
   state.prices = {};
   state.furniture = [];
   state.staff = [];
@@ -4214,19 +4310,26 @@ function switchBuildCat(cat) {
 /* ---------------- MENU / RECIPES ---------------- */
 function recipeCardHTML(d) {
   const enabled = !!state.menu[d.id];
-  const locked = !canMakeDish(d.id);
+  const unlocked = isDishUnlocked(d.id);
+  const hasStation = canMakeDish(d.id);
+  const locked = !unlocked || !hasStation;
   const machine = MACHINES[d.station];
-  const stationLabel = locked ? 'sem ' + machine.name : machine.name;
+  const stationLabel = !unlocked
+    ? `Bloqueado · ${dishUnlockStars(d.id)}★`
+    : (!hasStation ? 'sem ' + machine.name : machine.name);
   const level = dishPriceLevel(d.id);
   const markup = Math.round((dishMarkup(d.id) - 1) * 100);
   const advice = dishPriceAdvice(d.id);
+  const lockTitle = !unlocked
+    ? `Alcance ${dishUnlockStars(d.id)} estrelas para desbloquear`
+    : 'Instale uma ' + machine.name + ' para servir esta receita';
   return `<div class="recipe-card${enabled && !locked ? ' active' : ''}${locked ? ' locked' : ''}">
     <button type="button" class="rc-toggle-btn" data-recipe="${d.id}" ${locked ? 'disabled' : ''}
-      title="${locked ? 'Instale uma ' + machine.name + ' para servir esta receita' : 'Ativar ou tirar do cardápio'}">
+      title="${lockTitle}">
       <div class="rc-ico">${d.icon}</div>
       <div class="rc-main">
         <div class="rc-name">${d.name}<span class="rc-station">${stationLabel}</span></div>
-        <div class="rc-meta">${d.time}s de preparo${markup > 0 ? ` · <b class="rc-mark">+${markup}% no preço</b>` : ''}</div>
+        <div class="rc-meta">${!unlocked ? `Desbloqueie com ${dishUnlockStars(d.id)}★ de reputação` : d.time + 's de preparo'}${unlocked && markup > 0 ? ` · <b class="rc-mark">+${markup}% no preço</b>` : ''}</div>
       </div>
       <span class="rc-toggle"><i></i></span>
     </button>
@@ -4236,7 +4339,7 @@ function recipeCardHTML(d) {
       <b>${fmtMoney(priceFor(d.id))}</b>
       <button type="button" data-price="1" data-dish="${d.id}" ${locked || level >= PRICE_LEVELS.length - 1 ? 'disabled' : ''} title="Aumentar preço">+</button>
     </div>
-    <div class="rc-price-hint ${advice.tone}">${advice.text} para ${starTier()}★</div>
+    <div class="rc-price-hint ${advice.tone}">${!unlocked ? `Requer ${dishUnlockStars(d.id)}★` : advice.text + ' para ' + starTier() + '★'}</div>
   </div>`;
 }
 function renderMenuContent() {
@@ -4250,6 +4353,11 @@ function renderMenuContent() {
 function toggleRecipe(id) {
   const d = DISH_BY_ID[id];
   if (!d) return;
+  if (!isDishUnlocked(id)) {
+    sfx.error();
+    toast(d.name + ' é desbloqueado com ' + dishUnlockStars(id) + ' estrelas.', 'bad', d.icon);
+    return;
+  }
   if (!canMakeDish(id)) {
     const machine = MACHINES[d.station];
     sfx.error();
@@ -4275,6 +4383,11 @@ function toggleRecipe(id) {
 function changeDishPrice(id, delta) {
   const d = DISH_BY_ID[id];
   if (!d) return;
+  if (!isDishUnlocked(id)) {
+    sfx.error();
+    toast(d.name + ' é desbloqueado com ' + dishUnlockStars(id) + ' estrelas.', 'bad', d.icon);
+    return;
+  }
   if (!canMakeDish(id)) {
     sfx.error();
     toast('Instale uma ' + MACHINES[d.station].name + ' antes de ajustar o preço de ' + d.name + '.', 'bad', MACHINES[d.station].icon);
@@ -5089,24 +5202,27 @@ function syncCloudUI(cloud = getCloudState()) {
 
 // Compare the local and cloud copies after a code is created or entered.
 async function reconcileCloud() {
-  if (cloudDeletePending()) {
-    const removed = await deleteCloudSave().catch(() => false);
-    if (removed) clearCloudDeletePending();
+  const slot = activeSaveSlot;
+  if (cloudDeletePending(slot)) {
+    const removed = await deleteCloudSave({ slot }).catch(() => false);
+    if (removed) clearCloudDeletePending(slot);
     else throw new Error('Não foi possível apagar o save antigo da nuvem.');
   }
-  const remote = await pullCloudSave();
-  const local = readSave();
+  if (activeSaveSlot !== slot) return;
+  const remote = await pullCloudSave({ slot });
+  if (activeSaveSlot !== slot) return;
+  const local = readSave(slot);
   if (!local) {
-    if (remote && adoptCloudSave(remote)) {
+    if (remote && adoptCloudSave(remote, slot)) {
       toast('Progresso carregado da nuvem.', 'good', '☁️');
     } else {
       toast('Código ativado. Nenhum save na nuvem ainda.', 'gold', '☁️');
     }
   } else if (remote && (Number(remote.savedAt) || 0) > (Number(local.savedAt) || 0)) {
-    setPendingRemote(remote);
+    setPendingRemote(remote, slot);
     toast('A nuvem tem um save mais novo. Escolha qual manter.', 'gold', '☁️');
   } else {
-    const sent = await pushCloudSave();
+    const sent = await pushCloudSave({ slot });
     toast(
       sent ? 'Save enviado para a nuvem.' : 'A nuvem tem um save mais novo. Escolha qual manter.',
       sent ? 'good' : 'gold',
@@ -5118,36 +5234,38 @@ async function reconcileCloud() {
 // On boot, compare the local slot with the cloud copy so a player who moved to
 // another device sees the newest progress on the "Continuar" button. Failures
 // are silent: the local save must keep working offline.
-async function refreshCloudOnBoot() {
+async function refreshCloudOnBoot(slot = activeSaveSlot) {
+  slot = normalizeSaveSlot(slot);
   const cloud = getCloudState();
   if (!cloud.configured || !cloud.code) return;
   // A reset made while offline leaves the old cloud row behind. Remove it
   // before pulling so an old save cannot replace the fresh local game.
-  if (cloudDeletePending()) {
-    const removed = await deleteCloudSave().catch(() => false);
-    if (!removed) return;
-    clearCloudDeletePending();
-    const fresh = readSave();
-    if (fresh && getCloudState().auto) pushCloudSave().catch(() => {});
+  if (cloudDeletePending(slot)) {
+    const removed = await deleteCloudSave({ slot }).catch(() => false);
+    if (!removed || activeSaveSlot !== slot) return;
+    clearCloudDeletePending(slot);
+    const fresh = readSave(slot);
+    if (fresh && getCloudState().auto) pushCloudSave({ slot }).catch(() => {});
     return;
   }
   let remote = null;
-  try { remote = await pullCloudSave(); } catch (e) { return; }
-  const local = readSave();
+  try { remote = await pullCloudSave({ slot }); } catch (e) { return; }
+  if (activeSaveSlot !== slot) return;
+  const local = readSave(slot);
   if (!local) {
-    if (remote) adoptCloudSave(remote);
+    if (remote) adoptCloudSave(remote, slot);
     return;
   }
   if (!remote) {
-    if (cloud.auto) pushCloudSave().catch(() => {});
+    if (cloud.auto) pushCloudSave({ slot }).catch(() => {});
     return;
   }
   const remoteAt = Number(remote.savedAt) || 0;
   const localAt = Number(local.savedAt) || 0;
   if (remoteAt > localAt) {
-    adoptCloudSave(remote);
+    adoptCloudSave(remote, slot);
   } else if (localAt > remoteAt && cloud.auto) {
-    pushCloudSave().catch(() => {});
+    pushCloudSave({ slot }).catch(() => {});
   }
 }
 async function copyCloudCode() {
@@ -5178,7 +5296,8 @@ function setupCloudUI() {
   $('#cloudCreateBtn')?.addEventListener('click', async () => {
     try {
       createCloudCode();
-      const sent = readSave() ? await pushCloudSave() : true;
+      const slot = activeSaveSlot;
+      const sent = readSave(slot) ? await pushCloudSave({ slot }) : true;
       toast(
         sent ? 'Sincronização ativada. Guarde o código!' : 'Código ativado. A nuvem já tem um save mais novo.',
         sent ? 'good' : 'gold',
@@ -5222,10 +5341,11 @@ function setupCloudUI() {
 
   $('#cloudSyncBtn')?.addEventListener('click', async () => {
     try {
+      const slot = activeSaveSlot;
       const keepLocal = getCloudState().status === 'conflict';
-      if (keepLocal) takePendingRemote();
+      if (keepLocal) takePendingRemote(slot);
       writeSave();
-      const sent = await pushCloudSave({ force: keepLocal });
+      const sent = await pushCloudSave({ force: keepLocal, slot });
       toast(
         sent ? 'Save enviado para a nuvem.' : 'A nuvem tem um save mais novo. Escolha qual manter.',
         sent ? 'good' : 'gold',
@@ -5238,10 +5358,11 @@ function setupCloudUI() {
 
   $('#cloudPullBtn')?.addEventListener('click', async () => {
     try {
-      const pending = takePendingRemote();
-      const data = pending || await pullCloudSave();
+      const slot = activeSaveSlot;
+      const pending = takePendingRemote(slot);
+      const data = pending || await pullCloudSave({ slot });
       if (!data) { toast('Nenhum save na nuvem ainda.', 'gold', '☁️'); return; }
-      if (adoptCloudSave(data)) toast('Progresso carregado da nuvem.', 'good', '☁️');
+      if (adoptCloudSave(data, slot)) toast('Progresso carregado da nuvem.', 'good', '☁️');
     } catch (e) {
       toast(e.message || 'Falha ao baixar o save.', 'bad', '☁️');
     }
@@ -5706,6 +5827,7 @@ function setupInput() {
     if (e.code === 'Digit0') setSpeed(0);
     if (e.code === 'Digit1') setSpeed(1);
     if (e.code === 'Digit2') setSpeed(2);
+    if (e.code === 'Digit3') setSpeed(3);
     if (e.code === 'KeyB' && state.started) openManage('build');
     if (e.code === 'KeyM' && state.started) openManage();
   });
@@ -5747,6 +5869,14 @@ function setupUI() {
     resetFranchiseProgress();
     startGame(false);
   });
+  $$('.save-slot-btn').forEach((b) => b.addEventListener('click', () => {
+    const slot = normalizeSaveSlot(Number(b.dataset.saveSlot));
+    setActiveSlot(slot);
+    clearPendingRemote(slot);
+    $$('.save-slot-btn').forEach((btn) => btn.classList.toggle('active', btn === b));
+    updateStartInfo();
+    refreshCloudOnBoot(slot);
+  }));
   $('#helpBtn').addEventListener('click', openHelp);
   $$('.js-open-settings').forEach((b) => b.addEventListener('click', openSettings));
   $('#settingsModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettings(); });
@@ -6084,7 +6214,7 @@ function frame(now) {
   if (tickHud) hudTimer = 0;
   if (state.started) {
     if (state.running && !state.paused && !state.summaryOpen) {
-      updateGame(realDt * state.speed);
+      updateGame(realDt * (state.speed === 1 ? 0.80 : state.speed === 2 ? 1.60 : state.speed === 3 ? 2.40 : 0));
     }
     updateCamera(realDt);
     if (tickLabels) updateLabels();
@@ -6102,6 +6232,7 @@ function frame(now) {
 }
 
 function initGame() {
+  readActiveSlot();
   buildEnvironment();
   freezeStaticGroup(envGroup);
   buildInitialFurniture();
@@ -6110,6 +6241,9 @@ function initGame() {
   loadSettings();
   setupInput();
   setupUI();
+  $$('.save-slot-btn').forEach((button) => {
+    button.classList.toggle('active', Number(button.dataset.saveSlot) === activeSaveSlot);
+  });
   updateStartInfo();
   applyQualityMode(state.quality, { persist: false });
   renderAllPanels();

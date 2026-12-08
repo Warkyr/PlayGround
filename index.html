@@ -704,6 +704,9 @@ body.editing #pauseChip{display:none}
   font-size:13px;font-weight:700;letter-spacing:.2px}
 .name-field input::placeholder,.settings-name input::placeholder{color:var(--dim);font-weight:600}
 .nf-count{font-size:9px;color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.3px;flex:0 0 auto}
+.save-slot-group{display:flex;gap:7px;margin-top:12px;align-items:center}
+.save-slot-btn{height:32px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,247,234,.14);background:rgba(10,7,4,.52);color:#efe2ce;font-size:10px;font-weight:900;cursor:pointer}
+.save-slot-btn.active{border-color:rgba(245,185,66,.65);background:rgba(245,185,66,.16);color:#ffd479}
 .start-sub{font-size:13px;line-height:1.6;color:#efe2ce;max-width:480px;margin:16px 0 0;text-shadow:0 2px 12px rgba(0,0,0,.7)}
 .start-features{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:17px}
 .start-features span{font-size:9px;font-weight:800;letter-spacing:.4px;color:#efe2ce;padding:5px 10px;border-radius:99px;
@@ -874,7 +877,9 @@ body.editing #pauseChip{display:none}
   .hud-stats .stat-chip{padding:0 6px}
   .money-chip .val{font-size:10px}
   .franco-chip{display:none}
-  .day-chip .clock{display:none}
+  .day-chip{position:fixed;left:50%;top:6px;transform:translateX(-50%);height:36px;min-width:86px;justify-content:center;z-index:22;
+    background:rgba(24,19,14,.94);box-shadow:0 6px 16px rgba(0,0,0,.22)}
+  .day-chip .clock{display:block;font-size:8px}
   .day-chip .val{font-size:9px}
 
   /* Store, management, editing and utilities form the upper-left menu */
@@ -951,7 +956,8 @@ body.editing #pauseChip{display:none}
     <div class="speed-group" aria-label="Velocidade do jogo">
       <button class="speed-btn" data-speed="0" title="Pausar (P)">❚❚</button>
       <button class="speed-btn active" data-speed="1" title="Velocidade normal">1x</button>
-      <button class="speed-btn" data-speed="2" title="Velocidade rápida">2x</button>
+      <button class="speed-btn" data-speed="2" title="Velocidade rápida 2x">2x</button>
+      <button class="speed-btn" data-speed="3" title="Velocidade rápida 3x">3x</button>
     </div>
     <span class="tools-divider" aria-hidden="true"></span>
     <button class="tool-pill store-chip" id="storeChip" title="Trocar de loja" aria-haspopup="true" aria-expanded="false"><span class="tp-ico">🏠</span><span class="tp-txt sc-label" id="storeVal">Matriz</span><span class="sc-caret" aria-hidden="true">▾</span></button>
@@ -1049,6 +1055,11 @@ body.editing #pauseChip{display:none}
         <span class="nf-count restaurant-name-count" aria-hidden="true">0/24</span>
       </span>
     </label>
+    <div class="save-slot-group" id="saveSlotGroup" aria-label="Escolher arquivo local">
+      <button class="save-slot-btn active" data-save-slot="1" type="button">Slot 1</button>
+      <button class="save-slot-btn" data-save-slot="2" type="button">Slot 2</button>
+      <button class="save-slot-btn" data-save-slot="3" type="button">Slot 3</button>
+    </div>
     <div class="start-actions">
       <button id="playBtn" class="play-btn" aria-label="Play"><span class="play-shine"></span><span class="play-ico">▶</span><span class="play-txt">Jogar</span></button>
       <button id="newGameBtn" class="ghost-btn hidden">Novo jogo</button>
