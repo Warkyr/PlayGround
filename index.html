@@ -604,8 +604,9 @@ body.editing #pauseChip{display:none}
 .cloud-dot[data-tone="conflict"]{background:#f5b942}
 .cloud-dot[data-tone="error"]{background:#ff6b5e;box-shadow:0 0 0 3px rgba(255,107,94,.16)}
 @keyframes cloudPulse{0%,100%{opacity:1}50%{opacity:.3}}
-.cloud-panel{margin:0 0 14px;padding:12px;border-radius:12px;background:rgba(0,0,0,.22);
+.cloud-panel,.install-panel{margin:0 0 14px;padding:12px;border-radius:12px;background:rgba(0,0,0,.22);
   border:1px solid rgba(255,247,234,.09)}
+.install-panel p{font-size:10px;line-height:1.5;color:var(--dim);margin:9px 0 0}
 .cloud-status{font-size:10.5px;font-weight:800;color:var(--cream);margin-bottom:9px}
 .cloud-status[data-tone="connected"]{color:#8fe3a6}
 .cloud-status[data-tone="conflict"]{color:var(--gold-2)}
@@ -1118,6 +1119,16 @@ body.editing #pauseChip{display:none}
     <div class="modal-kicker">Definições</div>
     <h2>Ajustes do jogo</h2>
     <p class="settings-sub">Preferências salvas neste navegador e aplicadas na hora.</p>
+    <div class="setting-row">
+      <span class="setting-ico" aria-hidden="true">📲</span>
+      <div class="setting-main"><b>Instalar aplicativo</b><span>Abra o restaurante direto da tela inicial.</span></div>
+    </div>
+    <div class="install-panel">
+      <div class="cloud-actions">
+        <button type="button" class="cloud-btn primary" id="installAppBtn">Instalar app</button>
+      </div>
+      <p id="installAppNote" aria-live="polite">No Android, se a instalação não iniciar, abra o menu do navegador (⋮) e escolha “Instalar app” ou “Adicionar à tela inicial”.</p>
+    </div>
     <div class="setting-row">
       <span class="setting-ico" aria-hidden="true">🏷️</span>
       <div class="setting-main"><b>Nome do restaurante</b><span>Aparece no topo e no letreiro da fachada.</span></div>
