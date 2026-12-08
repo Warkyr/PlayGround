@@ -4,6 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <meta name="theme-color" content="#17120d" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Mini Restaurante 3D" />
+<link rel="manifest" href="./manifest.webmanifest" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23d8a33f'/%3E%3Ccircle cx='32' cy='30' r='15' fill='%23fff4dc'/%3E%3Crect x='18' y='40' width='28' height='9' rx='4' fill='%23fff4dc'/%3E%3C/svg%3E" />
 <title>Mini Restaurante 3D — Simulador de restaurante</title>
@@ -1222,5 +1227,14 @@ body.editing #pauseChip{display:none}
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
 <script type="module" src="./js/game.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((error) => {
+        console.warn('Não foi possível ativar o modo offline:', error);
+      });
+    });
+  }
+</script>
 </body>
 </html>
