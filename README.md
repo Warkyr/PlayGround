@@ -16,3 +16,7 @@
 - 👤 [Explore the creator's projects](https://go.ondev.store/Warkyr).
 - 🌍 [Create with OMGithub](https://go.ondev.store/).
 <!-- omgithub:readme:end -->
+
+## Instalar no Android
+
+Publique em um endereço HTTPS, abra no Chrome do Android e use `⋮` → **Instalar app** (ou **Adicionar à tela inicial**). Veja [instruções e detalhes offline](./PWA_INSTALL.md).
