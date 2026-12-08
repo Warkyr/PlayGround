@@ -72,7 +72,17 @@ const DISHES = [
   { id: 'wrap', name: 'Wrap veggie', icon: '🌯', price: 17, time: 4.8, station: 'prep' },
   { id: 'cappuccino', name: 'Cappuccino cremoso', icon: '🥛', price: 12, time: 3.2, station: 'coffee' },
   { id: 'smoothie', name: 'Smoothie tropical', icon: '🥤', price: 14, time: 3.2, station: 'bar' },
-  { id: 'brownie', name: 'Brownie com sorvete', icon: '🍫', price: 20, time: 4.4, station: 'dessert' }
+  { id: 'brownie', name: 'Brownie com sorvete', icon: '🍫', price: 20, time: 4.4, station: 'dessert' },
+  { id: 'chicken', name: 'Frango grill', icon: '🍗', price: 25, time: 7.2, station: 'grill' },
+  { id: 'ribs', name: 'Costelinhas BBQ', icon: '🍖', price: 38, time: 9.2, station: 'grill' },
+  { id: 'risotto', name: 'Risoto de cogumelos', icon: '🍄', price: 29, time: 7.8, station: 'oven' },
+  { id: 'gnocchi', name: 'Nhoque ao pesto', icon: '🥔', price: 24, time: 6.8, station: 'oven' },
+  { id: 'ceviche', name: 'Ceviche cítrico', icon: '🐟', price: 27, time: 5.6, station: 'prep' },
+  { id: 'mojito', name: 'Mojito de hortelã', icon: '🍸', price: 18, time: 3.8, station: 'bar' },
+  { id: 'tea', name: 'Chá gelado', icon: '🧋', price: 10, time: 2.6, station: 'bar' },
+  { id: 'latte', name: 'Latte caramelado', icon: '☕', price: 15, time: 3.6, station: 'coffee' },
+  { id: 'tiramisu', name: 'Tiramisu', icon: '🍰', price: 23, time: 4.8, station: 'dessert' },
+  { id: 'acai', name: 'Açaí na tigela', icon: '🫐', price: 19, time: 4.0, station: 'dessert' }
 ];
 const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
 
