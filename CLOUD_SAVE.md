@@ -11,6 +11,8 @@ não estiver configurado ou a internet cair, o jogo segue funcionando offline.
 - Tabela: `public.cloud_saves`
 - Funções expostas: `cloud_get`, `cloud_put`, `cloud_delete`
 - Código: 16 caracteres (ex.: `ABCD-EFGH-JKLM-NPQR`), gerado no navegador
+- Cada código sincroniza os três arquivos locais de forma independente; o arquivo 1
+  mantém a identidade de nuvem antiga para compatibilidade
 - Chave pública usada no site: `anon` (segura para ficar no repositório)
 
 ## 1. Criar o projeto
@@ -119,8 +121,9 @@ Os botões **Enviar agora** e **Baixar da nuvem** forçam a sincronização.
 
 ### Apagar progresso
 
-**Apagar progresso** remove o save local e também o registro da nuvem. Se estiver
-offline, a exclusão é feita na próxima sincronização.
+**Apagar progresso** remove o save local e o registro da nuvem do arquivo ativo,
+sem alterar os outros arquivos. Se estiver offline, a exclusão daquele arquivo é
+feita na próxima sincronização.
 
 ### Desativar
 
