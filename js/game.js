@@ -153,6 +153,7 @@ const SAVE_SLOT_COUNT = 3;
 const SAVE_SLOT_KEY = 'sabor-e-cia-save-slot';
 const ACTIVE_SLOT_KEY = 'sabor-e-cia-active-slot-v1';
 let activeSaveSlot = 1;
+let activeSlotRevision = 0;
 
 function slotKey(slot) { return slot === 1 ? SAVE_KEY : `${SAVE_SLOT_KEY}-${slot}-v1`; }
 function normalizeSaveSlot(slot) { return clamp(Math.round(Number(slot) || 1), 1, SAVE_SLOT_COUNT); }
@@ -163,6 +164,7 @@ function readActiveSlot() {
 }
 function setActiveSlot(slot) {
   activeSaveSlot = normalizeSaveSlot(slot);
+  activeSlotRevision++;
   try { localStorage.setItem(ACTIVE_SLOT_KEY, String(activeSaveSlot)); } catch (e) { /* ignore */ }
 }
 function slotReadKeys(slot) {
@@ -297,22 +299,27 @@ function persistSaveJSON(json, slot = activeSaveSlot) {
   localStorage.setItem(slotKey(slot), json);
   try { localStorage.removeItem(tempKey); } catch (e) { /* optional */ }
 }
+function makeSaveSnapshot() {
+  if (!state.started) return null;
+  snapshotActiveStore();
+  return {
+    version: SAVE_VERSION,
+    restaurantName: state.restaurantName,
+    muted: state.muted,
+    francos: Math.round(state.francos),
+    franchises: Math.max(0, state.stores.length - 1),
+    franchisePerks: { ...state.franchisePerks },
+    franchiseExchanged: Math.round(state.franchiseExchanged),
+    storeIndex: state.storeIndex,
+    stores: state.stores,
+    savedAt: Date.now()
+  };
+}
 function writeSave() {
   if (!state.started) return;
   try {
-    snapshotActiveStore();
-    const data = {
-      version: SAVE_VERSION,
-      restaurantName: state.restaurantName,
-      muted: state.muted,
-      francos: Math.round(state.francos),
-      franchises: Math.max(0, state.stores.length - 1),
-      franchisePerks: { ...state.franchisePerks },
-      franchiseExchanged: Math.round(state.franchiseExchanged),
-      storeIndex: state.storeIndex,
-      stores: state.stores,
-      savedAt: Date.now()
-    };
+    const data = makeSaveSnapshot();
+    if (!data) return;
     persistSaveJSON(JSON.stringify(data));
     state.saveTimer = 0;
     scheduleCloudSave();
@@ -5288,6 +5295,88 @@ async function copyCloudCode() {
   input.remove();
   toast(ok ? 'Código copiado.' : 'Copie o código exibido.', ok ? 'good' : 'gold', '☁️');
 }
+let saveImportSequence = 0;
+function exportActiveSave() {
+  const slot = activeSaveSlot;
+  try {
+    const data = state.started ? makeSaveSnapshot() : readSave(slot);
+    if (!data) {
+      toast('Este arquivo ainda não tem progresso para exportar.', 'gold', '💾');
+      return;
+    }
+    if (activeSaveSlot !== slot) return;
+
+    const json = JSON.stringify(data, null, 2);
+    let persisted = true;
+    if (state.started) {
+      try {
+        persistSaveJSON(json, slot);
+        scheduleCloudSave();
+      } catch (e) { persisted = false; }
+    }
+
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    link.href = url;
+    link.download = `sabor-e-cia-slot-${slot}-${stamp}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    const message = persisted
+      ? `Backup do arquivo ${slot} exportado.`
+      : `JSON do arquivo ${slot} exportado; não foi possível atualizar o save local.`;
+    const status = $('#backupStatus');
+    if (status) status.textContent = message;
+    toast(message, persisted ? 'good' : 'gold', '💾');
+  } catch (e) {
+    const message = 'Não foi possível exportar o save neste navegador.';
+    const status = $('#backupStatus');
+    if (status) status.textContent = message;
+    toast(message, 'bad', '💾');
+  }
+}
+async function importSaveFile(file) {
+  if (!file) return;
+  const slot = activeSaveSlot;
+  const revision = activeSlotRevision;
+  const request = ++saveImportSequence;
+  const status = $('#backupStatus');
+  if (status) status.textContent = `Lendo backup para o arquivo ${slot}…`;
+
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new Error('O arquivo JSON é grande demais.');
+    const raw = await file.text();
+    if (request !== saveImportSequence || activeSaveSlot !== slot || activeSlotRevision !== revision) {
+      if (request === saveImportSequence && status) status.textContent = 'Importação cancelada: o arquivo selecionado mudou.';
+      return;
+    }
+    const parsed = parseStoredSave(raw);
+    if (!parsed || !isUsableStoredSave(raw)) {
+      throw new Error('Este arquivo não contém um save válido do Mini Restaurante 3D.');
+    }
+
+    // No await between the slot check and persistence: the backup can only
+    // replace the slot that was active when this import began.
+    if (activeSaveSlot !== slot || activeSlotRevision !== revision) return;
+    persistSaveJSON(JSON.stringify(parsed), slot);
+    if (state.started) startGame(true);
+    else updateStartInfo();
+    scheduleCloudSave();
+
+    const message = `Backup importado no arquivo ${slot}.`;
+    if (status) status.textContent = message;
+    toast(message, 'good', '💾');
+  } catch (e) {
+    if (request !== saveImportSequence) return;
+    const message = e.message || 'Não foi possível importar este arquivo JSON.';
+    if (status) status.textContent = message;
+    toast(message, 'bad', '💾');
+  }
+}
 function setupCloudUI() {
   initCloud();
   syncCloudUI();
@@ -5338,6 +5427,13 @@ function setupCloudUI() {
     if (e.key === 'Enter') { e.preventDefault(); joinCloud(); }
   });
   $('#cloudCopyBtn')?.addEventListener('click', copyCloudCode);
+  $('#exportSaveBtn')?.addEventListener('click', exportActiveSave);
+  $('#importSaveBtn')?.addEventListener('click', () => $('#importSaveInput')?.click());
+  $('#importSaveInput')?.addEventListener('change', (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    importSaveFile(file).finally(() => { input.value = ''; });
+  });
 
   $('#cloudSyncBtn')?.addEventListener('click', async () => {
     try {
