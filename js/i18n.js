@@ -937,14 +937,23 @@ const EN = {
 // sequential replace (instead of one big regex) also handles strings split by
 // inline <b> tags and text nodes that begin with a space.
 const wordChar = /[0-9A-Za-zÀ-ÿ]/;
+const WORD_SET = '0-9A-Za-zÀ-ÿ';
+// Word boundaries keep short keys ("para", "girar") from matching inside other
+// words. Lookbehind is used when available; older engines fall back to plain
+// substring matching instead of throwing and breaking every translation.
+function buildMatcher(key) {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const before = wordChar.test(key[0]) ? `(?<![${WORD_SET}])` : '';
+  const after = wordChar.test(key[key.length - 1]) ? `(?![${WORD_SET}])` : '';
+  try {
+    return new RegExp(before + escapedKey + after, 'g');
+  } catch (err) {
+    return new RegExp(escapedKey, 'g');
+  }
+}
 const pairs = Object.keys(EN)
   .sort((a, b) => b.length - a.length)
-  .map((key) => {
-    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const before = wordChar.test(key[0]) ? '(?<![0-9A-Za-zÀ-ÿ])' : '';
-    const after = wordChar.test(key[key.length - 1]) ? '(?![0-9A-Za-zÀ-ÿ])' : '';
-    return [key, EN[key], new RegExp(before + escapedKey + after, 'g')];
-  });
+  .map((key) => [key, EN[key], buildMatcher(key)]);
 const exact = new Map(Object.entries(EN));
 const hasLetters = /[A-Za-zÀ-ÿ]/;
 
