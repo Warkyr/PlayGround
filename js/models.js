@@ -968,6 +968,151 @@ function makeGazeboMesh() {
   return g;
 }
 
+/* ---------------- THEMED DECOR ---------------- */
+function makeToriiMesh() {
+  const g = new THREE.Group();
+  const vermilion = makeMat('#b23a2e', { roughness: 0.72 });
+  const vermilionDark = makeMat('#7d241d', { roughness: 0.78 });
+  const stone = makeMat('#9b9488', { roughness: 0.96 });
+  for (const x of [-0.95, 0.95]) {
+    addBox(g, 0.26, 2.02, 0.26, vermilion, x, 1.01, 0);
+    addBox(g, 0.38, 0.14, 0.38, stone, x, 0.07, 0);
+    addBox(g, 0.34, 0.08, 0.34, stone, x, 0.17, 0);
+  }
+  // Top lintel and its dark cap, plus the smaller tie beam below.
+  addBox(g, 2.7, 0.18, 0.3, vermilion, 0, 2.16, 0);
+  addBox(g, 2.98, 0.11, 0.38, vermilionDark, 0, 2.31, 0);
+  addBox(g, 0.32, 0.25, 0.32, vermilionDark, 0, 2.31, 0);
+  addBox(g, 2.3, 0.14, 0.24, vermilion, 0, 1.7, 0);
+  addBox(g, 0.16, 0.58, 0.16, vermilion, 0, 1.94, 0);
+  // Gold-edged name plaque hanging from the center.
+  addBox(g, 0.36, 0.48, 0.06, MAT.black, 0, 1.9, 0.17);
+  addBox(g, 0.3, 0.4, 0.02, MAT.brass, 0, 1.9, 0.21, 0, { cast: false });
+  addBox(g, 0.04, 0.2, 0.01, MAT.cream, 0, 1.94, 0.23, 0, { cast: false });
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makePaperLanternMesh() {
+  const g = new THREE.Group();
+  const paper = makeMat('#c8432f', {
+    roughness: 0.82, emissive: '#7d1f16', emissiveIntensity: 0.35, side: THREE.DoubleSide
+  });
+  addCyl(g, 0.3, 0.36, 0.08, 12, MAT.woodDark, 0, 0.04, 0);
+  addCyl(g, 0.045, 0.045, 1.72, 8, MAT.woodDark, 0.38, 0.9, 0);
+  addBox(g, 0.72, 0.06, 0.1, MAT.woodDark, 0.1, 1.74, 0);
+  addCyl(g, 0.015, 0.015, 0.16, 5, MAT.black, -0.18, 1.66, 0);
+  const body = addSphere(g, 0.27, paper, -0.18, 1.34, 0, 12, { cast: false });
+  body.scale.set(1, 1.2, 1);
+  addCyl(g, 0.17, 0.17, 0.06, 12, MAT.black, -0.18, 1.62, 0, { cast: false });
+  addCyl(g, 0.17, 0.17, 0.06, 12, MAT.black, -0.18, 1.06, 0, { cast: false });
+  for (const y of [1.2, 1.34, 1.48]) {
+    addCyl(g, 0.265, 0.265, 0.012, 12, makeMat('#8f2b20'), -0.18, y, 0, { cast: false });
+  }
+  addCyl(g, 0.012, 0.012, 0.18, 5, MAT.brass, -0.18, 0.96, 0);
+  addSphere(g, 0.035, MAT.brass, -0.18, 0.86, 0, 6, { cast: false });
+  const halo = new THREE.Sprite(HALO_MAT);
+  halo.position.set(-0.18, 1.34, 0); halo.scale.set(1.4, 1.4, 1);
+  g.add(halo);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeZenGardenMesh() {
+  const g = new THREE.Group();
+  const sand = makeMat('#e8e0cc', { roughness: 0.98 });
+  const moss = makeMat('#5d7a4a', { roughness: 0.95 });
+  addBox(g, 2.0, 0.16, 1.02, MAT.woodDark, 0, 0.08, 0);
+  addBox(g, 1.84, 0.05, 0.86, MAT.wood, 0, 0.17, 0, 0, { cast: false });
+  addBox(g, 1.68, 0.05, 0.7, sand, 0, 0.21, 0, 0, { cast: false });
+  for (let i = 0; i < 6; i++) {
+    addBox(g, 1.52, 0.008, 0.016, makeMat('#d4c8ae'), 0, 0.238, -0.27 + i * 0.108, 0, { cast: false });
+  }
+  const rockMat = makeMat('#8d8578', { roughness: 0.95 });
+  for (const [x, z, r, sy] of [[-0.46, 0.02, 0.16, 0.85], [0.28, -0.18, 0.12, 0.7], [0.5, 0.2, 0.09, 0.65]]) {
+    addSphere(g, r, rockMat, x, 0.21 + r * sy * 0.45, z, 7).scale.set(1.1, sy, 0.9);
+    addSphere(g, r * 0.8, moss, x + 0.03, 0.22, z - 0.02, 6, { cast: false }).scale.set(1.2, 0.22, 1.1);
+  }
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeFlowerCartMesh() {
+  const g = new THREE.Group();
+  const cartWood = makeMat('#9a6a42', { map: null, roughness: 0.82 });
+  addBox(g, 1.16, 0.18, 0.62, cartWood, 0, 0.62, 0);
+  addBox(g, 1.02, 0.24, 0.5, MAT.woodDark, 0, 0.43, 0);
+  addBox(g, 1.2, 0.06, 0.66, MAT.woodLight, 0, 0.74, 0);
+  // Big wooden wheels and a pair of handles.
+  for (const x of [-0.46, 0.46]) {
+    const wheel = addCyl(g, 0.27, 0.27, 0.09, 12, MAT.woodDark, x, 0.3, 0.2);
+    wheel.rotation.z = Math.PI / 2;
+    addCyl(g, 0.08, 0.08, 0.1, 8, MAT.brass, x, 0.3, 0.2).rotation.z = Math.PI / 2;
+  }
+  for (const z of [-0.2, 0.2]) {
+    const handle = addCyl(g, 0.025, 0.025, 0.72, 6, MAT.woodDark, -0.72, 0.68, z);
+    handle.rotation.z = Math.PI / 2.6;
+  }
+  // Flower crates filled with colorful blooms.
+  const petals = ['#d96a7a', '#f2d98a', '#a8c8e8', '#f0a8c8', '#f6f1e3'];
+  for (const [x, z] of [[-0.3, 0], [0.02, -0.1], [0.34, 0.08]]) {
+    addBox(g, 0.28, 0.16, 0.24, MAT.wood, x, 0.86, z);
+    for (let i = 0; i < 5; i++) {
+      addSphere(g, 0.055, makeMat(petals[(i + Math.round(x * 10) + 5) % petals.length]), x + rand(-0.1, 0.1), 0.98 + rand(0, 0.1), z + rand(-0.08, 0.08), 6, { cast: false });
+    }
+    addSphere(g, 0.02, MAT.leaf2, x + 0.08, 1.0, z, 5, { cast: false });
+  }
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeCheeseTrolleyMesh() {
+  const g = new THREE.Group();
+  addBox(g, 1.24, 0.08, 0.62, MAT.marble, 0, 0.94, 0);
+  addBox(g, 1.16, 0.08, 0.55, MAT.woodDark, 0, 0.58, 0);
+  for (const x of [-0.5, 0.5]) for (const z of [-0.21, 0.21]) {
+    addCyl(g, 0.025, 0.025, 0.34, 6, MAT.brass, x, 0.77, z);
+  }
+  for (const x of [-0.5, 0.5]) {
+    const wheel = addCyl(g, 0.13, 0.13, 0.06, 10, MAT.brass, x, 0.13, 0.24);
+    wheel.rotation.z = Math.PI / 2;
+  }
+  // Cheese wheels, a wedge and a small glass cloche.
+  const cheese = makeMat('#e8c45d', { roughness: 0.75 });
+  addCyl(g, 0.22, 0.22, 0.16, 14, cheese, -0.3, 1.06, 0.02);
+  addCyl(g, 0.17, 0.17, 0.11, 12, makeMat('#f2d99a'), 0.02, 1.03, -0.14);
+  const wedge = addCyl(g, 0.14, 0.14, 0.14, 3, makeMat('#d9a45e'), 0.32, 1.05, 0.13);
+  wedge.rotation.y = 0.6;
+  addCyl(g, 0.12, 0.15, 0.1, 10, makeMat('#e8dfc8'), -0.48, 1.03, -0.14);
+  addCyl(g, 0.1, 0.1, 0.012, 10, MAT.cream, -0.48, 1.09, -0.14, { cast: false });
+  addBox(g, 0.04, 0.01, 0.16, MAT.leaf2, 0.18, 1.0, 0.2, 0.5, { cast: false });
+  mergeStaticByMaterial(g);
+  return g;
+}
+
+function makeBistroAwningMesh() {
+  const g = new THREE.Group();
+  const cream = makeMat('#f0e6d5', { roughness: 0.9, side: THREE.DoubleSide });
+  const blue = makeMat('#35506f', { roughness: 0.88, side: THREE.DoubleSide });
+  for (const x of [-1.02, 1.02]) {
+    addBox(g, 0.07, 2.16, 0.07, MAT.brass, x, 1.08, -0.32);
+    addBox(g, 0.18, 0.06, 0.18, MAT.metalDark, x, 0.03, -0.32);
+  }
+  const canopy = new THREE.Group();
+  canopy.position.set(0, 2.03, -0.12);
+  canopy.rotation.x = -0.16;
+  g.add(canopy);
+  for (let i = 0; i < 8; i++) {
+    addBox(canopy, 0.255, 0.05, 1.02, i % 2 ? cream : blue, -0.8925 + i * 0.255, 0, 0.1, 0, { cast: false });
+  }
+  for (let i = 0; i < 8; i++) {
+    addBox(canopy, 0.255, 0.18, 0.04, i % 2 ? cream : blue, -0.8925 + i * 0.255, -0.11, 0.6, 0, { cast: false });
+  }
+  addBox(g, 2.16, 0.06, 0.06, MAT.brass, 0, 1.96, 0.48, 0, { cast: false });
+  mergeStaticByMaterial(g);
+  return g;
+}
+
 function makeDecorMesh(type) {
   if (type === 'plant') return addPlantMesh(new THREE.Group(), 0, 0, 1);
   if (type === 'bench') return makeBenchMesh();
@@ -978,6 +1123,12 @@ function makeDecorMesh(type) {
   if (type === 'wineRack') return makeWineRackMesh();
   if (type === 'chandelier') return makeChandelierMesh();
   if (type === 'gazebo') return makeGazeboMesh();
+  if (type === 'torii') return makeToriiMesh();
+  if (type === 'paperLantern') return makePaperLanternMesh();
+  if (type === 'zenGarden') return makeZenGardenMesh();
+  if (type === 'flowerCart') return makeFlowerCartMesh();
+  if (type === 'cheeseTrolley') return makeCheeseTrolleyMesh();
+  if (type === 'bistroAwning') return makeBistroAwningMesh();
   return makeLampMesh();
 }
 
@@ -1283,6 +1434,121 @@ function makeDish(dishId) {
     addCyl(g, 0.125, 0.125, 0.018, 14, makeMat('#c49a6a'), 0, 0.25, 0, { cast: false });
     addSphere(g, 0.08, makeMat('#f6efe0'), 0.02, 0.27, 0, 10).scale.set(1.2, 0.35, 0.8);
     addMesh(g, new THREE.TorusGeometry(0.07, 0.018, 6, 12, Math.PI * 1.3), makeMat('#efe6d8'), 0.16, 0.16, 0, 0, { rotZ: -Math.PI / 2 }).castShadow = false;
+  } else if (dishId === 'katsuCurry') {
+    addCyl(g, 0.3, 0.25, 0.08, 18, MAT.cream, 0, 0.11, 0);
+    addCyl(g, 0.21, 0.21, 0.06, 16, makeMat('#f6f1e3'), -0.09, 0.15, 0, { cast: false });
+    addCyl(g, 0.19, 0.19, 0.035, 16, makeMat('#a95e2a'), 0.1, 0.145, 0.02, { cast: false });
+    for (let i = 0; i < 4; i++) {
+      addBox(g, 0.115, 0.06, 0.14, makeMat('#c9823e'), 0.08, 0.185, -0.09 + i * 0.06, 0.3, { cast: false });
+      addBox(g, 0.12, 0.012, 0.145, makeMat('#e8bd7a'), 0.08, 0.217, -0.09 + i * 0.06, 0.3, { cast: false });
+    }
+    addSphere(g, 0.024, makeMat('#6f9a56'), -0.17, 0.19, -0.12, 5, { cast: false });
+    addBox(g, 0.07, 0.015, 0.05, makeMat('#b9412f'), 0.15, 0.2, 0.15, 0.4, { cast: false });
+  } else if (dishId === 'gyoza') {
+    for (let i = 0; i < 4; i++) {
+      const x = -0.17 + i * 0.11;
+      const z = (i % 2) * 0.09 - 0.045;
+      const dumpling = addSphere(g, 0.085, makeMat(i % 2 ? '#e8c78a' : '#e0b878'), x, 0.15, z, 8, { cast: false });
+      dumpling.scale.set(1.34, 0.56, 0.88);
+      dumpling.rotation.y = -0.35 + i * 0.2;
+      for (let p = 0; p < 3; p++) {
+        addBox(g, 0.05, 0.014, 0.025, makeMat('#c98f56'), x + (p - 1) * 0.045, 0.2, z - 0.02, -0.35 + i * 0.2, { cast: false });
+      }
+    }
+    addCyl(g, 0.055, 0.07, 0.025, 10, makeMat('#3f2a1c'), 0.2, 0.09, 0.15, { cast: false });
+    addCyl(g, 0.045, 0.05, 0.01, 10, makeMat('#8f3b2e'), 0.2, 0.105, 0.15, { cast: false });
+  } else if (dishId === 'udon') {
+    addCyl(g, 0.25, 0.18, 0.17, 16, makeMat('#2f3d4a'), 0, 0.1, 0);
+    addCyl(g, 0.23, 0.23, 0.025, 16, makeMat('#d9b36b'), 0, 0.18, 0, { cast: false });
+    for (let i = 0; i < 6; i++) {
+      const noodle = addCyl(g, 0.012, 0.012, 0.27, 5, makeMat('#f2e6c8'), -0.12 + (i % 3) * 0.1, 0.2, -0.06 + Math.floor(i / 3) * 0.1, { cast: false });
+      noodle.rotation.z = Math.PI / 2;
+      noodle.rotation.y = 0.25 + i * 0.3;
+    }
+    addSphere(g, 0.065, MAT.cream, 0.08, 0.21, 0.02, 8, { cast: false }).scale.set(1, 0.65, 1);
+    addSphere(g, 0.03, makeMat('#e8a33d'), 0.08, 0.23, 0.02, 6, { cast: false }).scale.set(1, 0.5, 1);
+    for (let i = 0; i < 4; i++) addCyl(g, 0.014, 0.014, 0.012, 8, makeMat('#6f9a56'), rand(-0.14, 0.14), 0.21, rand(-0.12, 0.12), { cast: false });
+    addBox(g, 0.03, 0.13, 0.03, makeMat('#e8836a'), -0.14, 0.24, 0.06, 0.5, { cast: false });
+  } else if (dishId === 'okonomiyaki') {
+    addCyl(g, 0.25, 0.25, 0.08, 16, makeMat('#a96632'), 0, 0.14, 0);
+    addCyl(g, 0.24, 0.24, 0.024, 16, makeMat('#7d3324'), 0, 0.19, 0, { cast: false });
+    for (let i = 0; i < 5; i++) {
+      addBox(g, 0.24, 0.008, 0.022, MAT.cream, 0, 0.207, -0.12 + i * 0.06, i % 2 ? 0.45 : -0.45, { cast: false });
+    }
+    for (let i = 0; i < 5; i++) addBox(g, 0.03, 0.01, 0.03, makeMat('#6f9a56'), rand(-0.14, 0.14), 0.215, rand(-0.14, 0.14), i, { cast: false });
+    for (let i = 0; i < 4; i++) addBox(g, 0.06, 0.008, 0.04, makeMat('#e8cfa0'), rand(-0.13, 0.13), 0.226, rand(-0.12, 0.12), i * 0.4, { cast: false });
+  } else if (dishId === 'takoyaki') {
+    addBox(g, 0.52, 0.05, 0.26, makeMat('#2f2b28'), 0, 0.1, 0);
+    for (let i = 0; i < 5; i++) {
+      const x = -0.18 + (i % 3) * 0.16;
+      const z = i < 3 ? -0.055 : 0.055;
+      addSphere(g, 0.058, makeMat(i % 2 ? '#b06a32' : '#c9823e'), x, 0.16, z, 8, { cast: false }).scale.set(1, 0.9, 1);
+      addBox(g, 0.07, 0.008, 0.012, makeMat('#4a2418'), x, 0.2, z, i * 0.6, { cast: false });
+      addBox(g, 0.06, 0.007, 0.01, MAT.cream, x, 0.21, z, -i * 0.5, { cast: false });
+    }
+    for (let i = 0; i < 4; i++) addBox(g, 0.012, 0.012, 0.015, makeMat('#6f9a56'), rand(-0.2, 0.2), 0.215, rand(-0.08, 0.08), { cast: false });
+  } else if (dishId === 'dorayaki') {
+    addCyl(g, 0.175, 0.175, 0.045, 16, makeMat('#d99a4e'), 0, 0.12, 0);
+    addCyl(g, 0.158, 0.158, 0.04, 16, makeMat('#6b2f2a'), 0, 0.16, 0, { cast: false });
+    addCyl(g, 0.175, 0.175, 0.045, 16, makeMat('#d99a4e'), 0, 0.2, 0);
+    addCyl(g, 0.045, 0.045, 0.008, 10, makeMat('#b06a32'), 0, 0.225, 0, { cast: false });
+    addSphere(g, 0.018, MAT.leaf2, 0.13, 0.11, 0.06, 5, { cast: false });
+  } else if (dishId === 'soupeOignon') {
+    addCyl(g, 0.26, 0.19, 0.16, 16, makeMat('#e6d9bf'), 0, 0.1, 0);
+    addCyl(g, 0.235, 0.235, 0.025, 16, makeMat('#8f5a2e'), 0, 0.18, 0, { cast: false });
+    addBox(g, 0.3, 0.055, 0.25, makeMat('#d9a45e'), 0, 0.205, 0, 0.2);
+    addSphere(g, 0.15, makeMat('#e8c45d'), 0.01, 0.24, 0.01, 10, { cast: false }).scale.set(1.25, 0.32, 0.95);
+    for (let i = 0; i < 3; i++) addBox(g, 0.02, 0.09, 0.02, MAT.leaf3, rand(-0.1, 0.1), 0.28, rand(-0.08, 0.08), i, { cast: false });
+  } else if (dishId === 'boeufBourguignon') {
+    addCyl(g, 0.28, 0.2, 0.17, 16, makeMat('#3f2a1c'), 0, 0.1, 0);
+    addCyl(g, 0.25, 0.25, 0.028, 16, makeMat('#5e2a1e'), 0, 0.185, 0, { cast: false });
+    for (let i = 0; i < 5; i++) addSphere(g, 0.065, makeMat('#6b2f24'), rand(-0.15, 0.15), 0.21, rand(-0.14, 0.14), 7).scale.set(1.2, 0.65, 1);
+    for (let i = 0; i < 3; i++) {
+      const carrot = addCyl(g, 0.025, 0.03, 0.14, 8, makeMat('#d9762e'), -0.12 + i * 0.12, 0.23, 0.1, { cast: false });
+      carrot.rotation.z = Math.PI / 2.4;
+      carrot.rotation.y = i * 0.6;
+    }
+    for (let i = 0; i < 4; i++) addSphere(g, 0.035, makeMat('#e8d5a8'), rand(-0.17, 0.17), 0.23, rand(-0.12, 0.12), 6, { cast: false });
+    addSphere(g, 0.02, MAT.leaf3, 0.13, 0.245, -0.08, 5, { cast: false });
+  } else if (dishId === 'confitCanard') {
+    addCyl(g, 0.3, 0.3, 0.045, 18, makeMat('#3f2a1c'), 0, 0.1, 0);
+    const duck = addSphere(g, 0.18, makeMat('#9a4a2a'), -0.04, 0.18, 0, 10);
+    duck.scale.set(1.4, 0.5, 0.95);
+    addCyl(g, 0.035, 0.045, 0.18, 7, makeMat('#e8d5a8'), 0.19, 0.16, 0.04, { cast: false }).rotation.z = -1.0;
+    addSphere(g, 0.04, makeMat('#e8d5a8'), 0.26, 0.23, 0.04, 6, { cast: false });
+    for (let i = 0; i < 5; i++) addSphere(g, 0.05, makeMat('#d9b36b'), rand(-0.18, 0.14), 0.15, rand(-0.14, 0.14), 6, { cast: false }).scale.set(1, 0.8, 1);
+    for (let i = 0; i < 3; i++) addBox(g, 0.14, 0.012, 0.022, makeMat('#5a2418'), -0.05, 0.225, -0.07 + i * 0.07, 0.5, { cast: false });
+    addSphere(g, 0.025, MAT.leaf2, 0.12, 0.21, -0.12, 5, { cast: false });
+  } else if (dishId === 'saladeNicoise') {
+    addCyl(g, 0.3, 0.2, 0.14, 16, makeMat('#dff0ee'), 0, 0.1, 0);
+    for (let i = 0; i < 8; i++) {
+      const leaf = addSphere(g, rand(0.055, 0.09), i % 3 ? MAT.leaf2 : MAT.leaf3, rand(-0.17, 0.17), rand(0.18, 0.25), rand(-0.16, 0.16), 6, { cast: false });
+      leaf.scale.set(1.3, 0.5, 1);
+    }
+    for (let i = 0; i < 4; i++) addBox(g, 0.08, 0.04, 0.07, makeMat('#e8b09a'), rand(-0.15, 0.15), 0.23, rand(-0.12, 0.12), i, { cast: false });
+    for (let i = 0; i < 2; i++) {
+      addCyl(g, 0.06, 0.06, 0.025, 12, MAT.cream, -0.13 + i * 0.25, 0.23, -0.09, { cast: false });
+      addCyl(g, 0.028, 0.028, 0.012, 10, makeMat('#e8bd55'), -0.13 + i * 0.25, 0.245, -0.09, { cast: false });
+    }
+    for (let i = 0; i < 3; i++) addSphere(g, 0.026, makeMat('#2f2b28'), rand(-0.17, 0.17), 0.25, rand(-0.1, 0.1), 5, { cast: false });
+    for (let i = 0; i < 3; i++) addSphere(g, 0.04, makeMat('#c8432f'), rand(-0.16, 0.16), 0.23, rand(0.08, 0.17), 6, { cast: false });
+  } else if (dishId === 'tarteTatin') {
+    addCyl(g, 0.3, 0.25, 0.075, 18, makeMat('#c98f56'), 0, 0.11, 0);
+    addCyl(g, 0.275, 0.275, 0.035, 18, makeMat('#b06a32'), 0, 0.165, 0, { cast: false });
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2;
+      const slice = addCyl(g, 0.065, 0.065, 0.028, 10, makeMat('#d9a45e'), Math.cos(a) * 0.13, 0.19, Math.sin(a) * 0.13);
+      slice.rotation.z = 0.25;
+      slice.rotation.y = a;
+    }
+    addSphere(g, 0.06, MAT.cream, 0, 0.24, 0, 9, { cast: false }).scale.set(1, 0.45, 1);
+    addSphere(g, 0.018, makeMat('#8f3b2e'), 0.04, 0.26, 0.02, 5, { cast: false });
+  } else if (dishId === 'eclair') {
+    const pastry = addSphere(g, 0.09, makeMat('#d9a45e'), 0, 0.14, 0, 10);
+    pastry.scale.set(2.4, 0.75, 0.9);
+    addBox(g, 0.4, 0.025, 0.14, makeMat('#3f2a1c'), 0, 0.195, 0, 0.1, { cast: false });
+    addCyl(g, 0.012, 0.012, 0.28, 5, makeMat('#f6f1e3'), 0, 0.18, 0.065, { cast: false }).rotation.z = Math.PI / 2;
+    for (let i = 0; i < 3; i++) addSphere(g, 0.018, MAT.brass, -0.1 + i * 0.1, 0.21, 0, 5, { cast: false });
   } else {
     addCyl(g, 0.2, 0.17, 0.2, 14, MAT.cream, 0, 0.15, 0);
     addCyl(g, 0.18, 0.18, 0.02, 14, makeMat('#5a3521'), 0, 0.25, 0);

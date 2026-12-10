@@ -64,8 +64,10 @@ const DISH_UNLOCK_MILESTONES = {
   tiramisu: 5, acai: 5,
   ramen: 1, yakitori: 1, onigiri: 2, tempura: 3, sushi: 4, matcha: 3,
   mochi: 4, sake: 2, wagyu: 5,
+  katsuCurry: 4, gyoza: 2, udon: 3, okonomiyaki: 4, takoyaki: 3, dorayaki: 5,
   croissant: 1, croque: 1, quiche: 2, ratatouille: 3, steakFrites: 4,
-  cremeBrulee: 3, macarons: 5, vinRouge: 2, cafeAuLait: 4
+  cremeBrulee: 3, macarons: 5, vinRouge: 2, cafeAuLait: 4,
+  soupeOignon: 2, boeufBourguignon: 5, confitCanard: 5, saladeNicoise: 3, tarteTatin: 4, eclair: 3
 };
 
 function fullDefaultUnlockedDishes(styleId = DEFAULT_RESTAURANT_STYLE) {
@@ -799,6 +801,12 @@ function furnitureHalf(f) {
     case 'wineRack': return [0.85, 0.3];
     case 'chandelier': return [0.45, 0.45];
     case 'gazebo': return [1.15, 1.15];
+    case 'torii': return [1.15, 0.38];
+    case 'paperLantern': return [0.5, 0.35];
+    case 'zenGarden': return [1.05, 0.75];
+    case 'flowerCart': return [0.78, 0.42];
+    case 'cheeseTrolley': return [0.72, 0.44];
+    case 'bistroAwning': return [1.15, 0.4];
     case 'plant': return [0.52, 0.52];
     default: return [0.44, 0.44];
   }
@@ -1412,6 +1420,11 @@ function refreshBuildMarkers() {
 function enterBuildMode(type) {
   const item = BUILD_ITEMS[type];
   if (!item) return;
+  if (item.style && item.style !== state.style) {
+    sfx.error();
+    toast('Esta decoração é exclusiva de ' + restaurantStyle(item.style).name + '.', 'bad', item.icon);
+    return;
+  }
   if ((item.expansion || 0) > state.expansion) {
     sfx.error();
     toast('Disponível ao abrir a expansão ' + item.expansion + '.', 'bad', '🔒');
@@ -4335,14 +4348,14 @@ function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selecte
 const BUILD_CATS = [
   { id: 'machines', icon: '🍳', label: 'Máquinas', tip: 'Coloque máquinas na cozinha; cada uma prepara receitas específicas.' },
   { id: 'dining', icon: '🍽️', label: 'Salão', tip: 'Mesas recebem clientes e geram receita.' },
-  { id: 'decor', icon: '🪴', label: 'Decoração', tip: 'Decoração aumenta o charme e as gorjetas.' },
+  { id: 'decor', icon: '🪴', label: 'Decoração', tip: 'Decoração aumenta o charme e as gorjetas. Peças típicas aparecem conforme o estilo da casa.' },
   { id: 'special', icon: '✨', label: 'Especiais', tip: 'Peças exclusivas das expansões deixam o restaurante inesquecível.' }
 ];
 function renderBuildContent() {
   const counts = {};
   for (const f of state.furniture) counts[f.type] = (counts[f.type] || 0) + 1;
   const cat = BUILD_CATS.find((c) => c.id === state.buildCat) || BUILD_CATS[0];
-  const items = Object.values(BUILD_ITEMS).filter((item) => item.cat === cat.id);
+  const items = Object.values(BUILD_ITEMS).filter((item) => item.cat === cat.id && (!item.style || item.style === state.style));
   const html = items.map((item) => {
     const count = counts[item.id] || 0;
     const cost = buildCost(item.id);
