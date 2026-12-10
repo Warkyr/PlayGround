@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import { envGroup } from './scene.js';
 import { MAT, makeMat, addBox, addCyl, addSphere, addCone, addMesh, HALO_MAT, mergeStaticByMaterial } from './mesh.js';
-import { menuBoardTex, artTexA, artTexB, floorTex, kitchenTex, signTex, canvasTexture } from './textures.js';
-import { rand, TABLE_SEATS, KITCHEN_DEPTH } from './config.js';
+import { menuBoardTex, artTexA, artTexB, artJpTexA, artJpTexB, artFrTexA, artFrTexB, floorTextureForStyle, kitchenTex, signTex, chalkTex, canvasTexture } from './textures.js';
+import { rand, TABLE_SEATS, KITCHEN_DEPTH, restaurantStyle } from './config.js';
 
-function buildFloor(kitchenLevel = 0) {
+function buildFloor(kitchenLevel = 0, styleId = 'classic') {
+  const style = restaurantStyle(styleId);
+  const floorMap = floorTextureForStyle(style.id);
+  floorMap.repeat.set(
+    style.floor === 'tatami' ? 4 : (style.floor === 'bistro' ? 6 : 5),
+    style.floor === 'tatami' ? 3.7 : (style.floor === 'bistro' ? 5.5 : 4.6)
+  );
   const floor = addMesh(envGroup, new THREE.PlaneGeometry(24, 22), new THREE.MeshStandardMaterial({
-    map: floorTex, roughness: 0.78, metalness: 0.02
+    map: floorMap, roughness: 0.78, metalness: 0.02
   }), 0, 0, 1, 0, { rotX: -Math.PI / 2, cast: false });
   floor.receiveShadow = true;
 
@@ -46,7 +52,7 @@ function buildFloor(kitchenLevel = 0) {
   addBox(envGroup, 0.12, 0.18, 22, MAT.trim, 11.77, 0.09, 1, 0, { cast: false });
 }
 
-function buildWalls(kitchenLevel = 0, expansionLevel = 0) {
+function buildWalls(kitchenLevel = 0, expansionLevel = 0, styleId = 'classic') {
   const backZ = -9.95 - KITCHEN_DEPTH * kitchenLevel;
   // Back wall (full height) with wainscoting. When the kitchen grows, this
   // wall moves to the far end of the annex and the old line becomes a low
@@ -219,6 +225,8 @@ function buildWalls(kitchenLevel = 0, expansionLevel = 0) {
 
   // Potted plants flanking the entrance
   [[-3.3, 11.2], [3.3, 11.2]].forEach(([x, z]) => addPlantMesh(envGroup, x, z, 1.15));
+
+  buildStyleDressing(styleId, kitchenLevel);
 }
 
 function addSconce(parent, x, y, z, rotY = 0) {
@@ -280,7 +288,7 @@ function addPendant(parent, x, z, color = '#ffd9a0', lit = true) {
   return g;
 }
 
-function buildCounter(kitchenLevel = 0) {
+function buildCounter(kitchenLevel = 0, styleId = 'classic') {
   const g = new THREE.Group();
   envGroup.add(g);
   const z = -5.75;
@@ -324,14 +332,134 @@ function buildCounter(kitchenLevel = 0) {
   addBox(clock, 0.035, 0.3, 0.03, MAT.black, 0, 0.12, 0.1);
   addBox(clock, 0.22, 0.035, 0.03, MAT.black, 0.09, 0, 0.1);
   addCyl(clock, 0.04, 0.04, 0.05, 8, MAT.brass, 0, 0, 0.12).rotation.x = Math.PI / 2;
-  // Framed art on the back wall
-  const artMatA = new THREE.MeshStandardMaterial({ map: artTexA, roughness: 0.85 });
-  const artMatB = new THREE.MeshStandardMaterial({ map: artTexB, roughness: 0.85 });
+  // Framed art on the back wall, themed by the restaurant concept.
+  const style = restaurantStyle(styleId);
+  const artA = style.id === 'japanese' ? artJpTexA : (style.id === 'french' ? artFrTexA : artTexA);
+  const artB = style.id === 'japanese' ? artJpTexB : (style.id === 'french' ? artFrTexB : artTexB);
+  const artMatA = new THREE.MeshStandardMaterial({ map: artA, roughness: 0.85 });
+  const artMatB = new THREE.MeshStandardMaterial({ map: artB, roughness: 0.85 });
   addBox(g, 1.6, 1.95, 0.08, MAT.woodDark, 9.4, 2.2, wallFace - 0.04);
   addMesh(g, new THREE.PlaneGeometry(1.4, 1.75), artMatA, 9.4, 2.2, wallFace + 0.02, 0, { cast: false });
   addBox(g, 1.9, 1.5, 0.08, MAT.woodDark, -9.8, 2.25, wallFace - 0.04);
   addMesh(g, new THREE.PlaneGeometry(1.7, 1.3), artMatB, -9.8, 2.25, wallFace + 0.02, 0, { cast: false });
+  buildStyleCounterDetails(styleId, g, z);
   return g;
+}
+
+function buildStyleDressing(styleId, kitchenLevel = 0) {
+  const style = restaurantStyle(styleId);
+  if (style.id === 'classic') return;
+
+  if (style.id === 'japanese') {
+    // Noren curtain over the entrance.
+    const indigo = makeMat('#283a5e', { roughness: 0.95 });
+    addCyl(envGroup, 0.045, 0.045, 4.35, 8, MAT.brass, 0, 2.82, 11.55).rotation.z = Math.PI / 2;
+    for (const x of [-1.42, 0, 1.42]) {
+      const panel = addBox(envGroup, 1.34, 0.78, 0.035, indigo, x, 2.4, 11.53, 0, { cast: false });
+      panel.receiveShadow = false;
+    }
+    const crest = addCyl(envGroup, 0.17, 0.17, 0.015, 20, makeMat('#c8432f', { roughness: 0.7 }), 0, 2.46, 11.49);
+    crest.rotation.x = Math.PI / 2;
+    crest.castShadow = false;
+
+    // Two red paper lanterns frame the room.
+    const lanternMat = makeMat('#c8432f', { emissive: '#ff5a35', emissiveIntensity: 0.7, roughness: 0.8 });
+    for (const x of [-9.7, 9.7]) {
+      const lantern = new THREE.Group();
+      lantern.position.set(x, 2.05, 9.55);
+      envGroup.add(lantern);
+      addCyl(lantern, 0.02, 0.02, 0.62, 5, MAT.metalDark, 0, 0.47, 0);
+      addCyl(lantern, 0.2, 0.2, 0.06, 12, MAT.black, 0, 0.14, 0);
+      const body = addSphere(lantern, 0.34, lanternMat, 0, 0, 0, 14, { cast: false });
+      body.scale.set(1, 1.35, 1);
+      addCyl(lantern, 0.2, 0.2, 0.06, 12, MAT.black, 0, -0.15, 0);
+      addCyl(lantern, 0.014, 0.014, 0.2, 5, MAT.brass, 0, -0.28, 0);
+    }
+
+    // Shoji panels on the back wall.
+    const paper = makeMat('#f4ecd8', { roughness: 0.92 });
+    for (const x of [0.9, 2.9]) {
+      const wallZ = -9.66 - KITCHEN_DEPTH * kitchenLevel;
+      addBox(envGroup, 1.62, 1.9, 0.06, MAT.woodDark, x, 2.05, wallZ + 0.02, 0, { cast: false });
+      addBox(envGroup, 1.44, 1.72, 0.03, paper, x, 2.05, wallZ + 0.06, 0, { cast: false });
+      for (let i = 1; i < 3; i++) {
+        addBox(envGroup, 0.035, 1.72, 0.035, MAT.woodDark, x - 0.72 + i * 0.48, 2.05, wallZ + 0.08, 0, { cast: false });
+      }
+      for (let i = 1; i < 4; i++) {
+        addBox(envGroup, 1.44, 0.035, 0.035, MAT.woodDark, x, 1.24 + i * 0.43, wallZ + 0.08, 0, { cast: false });
+      }
+    }
+
+    // Bonsai on the counter.
+    const bonsai = new THREE.Group();
+    bonsai.position.set(-4.65, 1.02, -5.55);
+    envGroup.add(bonsai);
+    addCyl(bonsai, 0.2, 0.15, 0.16, 10, MAT.terracotta, 0, 0.08, 0);
+    addCyl(bonsai, 0.035, 0.05, 0.28, 6, MAT.woodDark, 0.02, 0.28, 0, { cast: false }).rotation.z = 0.3;
+    for (let i = 0; i < 4; i++) {
+      const leaf = addSphere(bonsai, 0.14 + i * 0.015, i % 2 ? MAT.leaf2 : MAT.leaf3,
+        -0.06 + i * 0.08, 0.42 + (i % 2) * 0.06, (i % 2 ? 0.05 : -0.04), 7, { cast: false });
+      leaf.scale.set(1.2, 0.7, 1.1);
+    }
+  }
+
+  if (style.id === 'french') {
+    // Striped bistro awning above the entrance.
+    const red = makeMat('#a83a35', { roughness: 0.85 });
+    const cream = makeMat('#f2e7d2', { roughness: 0.9 });
+    const awning = new THREE.Group();
+    awning.position.set(0, 3.18, 11.62);
+    awning.rotation.x = -0.16;
+    envGroup.add(awning);
+    for (let i = 0; i < 10; i++) {
+      addBox(awning, 0.62, 0.07, 1.18, i % 2 ? cream : red, -2.79 + i * 0.62, 0, 0, 0, { cast: false });
+      addBox(awning, 0.62, 0.16, 0.05, i % 2 ? cream : red, -2.79 + i * 0.62, -0.1, 0.59, 0, { cast: false });
+    }
+    addBox(awning, 6.3, 0.08, 0.08, MAT.brass, 0, 0.06, -0.6, 0, { cast: false });
+
+    // Chalkboard leaning against the west wall.
+    const board = new THREE.Group();
+    board.position.set(-11.48, 0, 7.6);
+    board.rotation.y = Math.PI / 2;
+    envGroup.add(board);
+    addBox(board, 1.4, 1.75, 0.07, MAT.woodDark, 0, 1.08, 0);
+    addMesh(board, new THREE.PlaneGeometry(1.16, 1.5), new THREE.MeshStandardMaterial({ map: chalkTex, roughness: 0.95 }),
+      0, 1.08, 0.05, 0, { cast: false });
+    addBox(board, 0.07, 0.5, 0.42, MAT.woodDark, -0.58, 0.25, 0.16, 0.25);
+    addBox(board, 0.07, 0.5, 0.42, MAT.woodDark, 0.58, 0.25, 0.16, -0.25);
+
+    // Wine bottles and a basket of baguettes on the counter.
+    const bottleColors = ['#35523c', '#5c2b34', '#3d4c2e', '#6a3d22'];
+    for (let i = 0; i < 5; i++) {
+      const x = 4.55 + i * 0.29;
+      const bottleMat = makeMat(bottleColors[i % bottleColors.length], { roughness: 0.35, metalness: 0.15 });
+      addCyl(envGroup, 0.085, 0.085, 0.42, 10, bottleMat, x, 1.24, -5.62);
+      addCyl(envGroup, 0.035, 0.05, 0.16, 8, bottleMat, x, 1.52, -5.62);
+      addCyl(envGroup, 0.032, 0.032, 0.05, 8, MAT.brass, x, 1.62, -5.62, 0, { cast: false });
+    }
+    addBox(envGroup, 0.92, 0.18, 0.5, makeMat('#b9894f', { roughness: 0.95 }), -4.6, 1.10, -5.55);
+    for (let i = 0; i < 3; i++) {
+      addCyl(envGroup, 0.055, 0.045, 0.74, 8, makeMat('#d8b36b', { roughness: 0.92 }),
+        -4.82 + i * 0.2, 1.22, -5.56, { cast: false }).rotation.z = Math.PI / 2.6;
+    }
+  }
+}
+
+function buildStyleCounterDetails(styleId, parent, counterZ) {
+  const style = restaurantStyle(styleId);
+  if (style.id !== 'japanese') return;
+  // Glass sushi case with a few pieces.
+  const display = new THREE.Group();
+  display.position.set(4.65, 1.0, counterZ);
+  parent.add(display);
+  addBox(display, 1.3, 0.08, 0.62, MAT.woodDark, 0, 0.04, 0);
+  addBox(display, 1.22, 0.05, 0.54, MAT.cream, 0, 0.1, 0);
+  addBox(display, 1.26, 0.46, 0.58, MAT.glass, 0, 0.32, 0, 0, { cast: false });
+  addBox(display, 1.3, 0.05, 0.62, MAT.woodDark, 0, 0.56, 0, 0, { cast: false });
+  for (let i = 0; i < 4; i++) {
+    addBox(display, 0.24, 0.05, 0.17, makeMat('#f4efe2'), -0.42 + i * 0.28, 0.14, 0, 0, { cast: false });
+    addBox(display, 0.2, 0.035, 0.13, makeMat(i % 2 ? '#d96c4a' : '#e59a63'), -0.42 + i * 0.28, 0.17, 0, 0, { cast: false });
+  }
 }
 
 function buildKitchenDressing(kitchenLevel = 0) {
@@ -1020,6 +1148,141 @@ function makeDish(dishId) {
       berry.scale.set(1, 0.65, 1);
     }
     addBox(g, 0.08, 0.012, 0.16, makeMat('#e8bd55'), 0.08, 0.29, -0.04, 0.3, { cast: false });
+  } else if (dishId === 'ramen') {
+    addCyl(g, 0.27, 0.21, 0.16, 16, makeMat('#b63b2f'), 0, 0.1, 0);
+    addCyl(g, 0.25, 0.25, 0.03, 16, makeMat('#e0b25f'), 0, 0.17, 0, { cast: false });
+    for (let i = 0; i < 7; i++) {
+      addBox(g, 0.15, 0.012, 0.012, makeMat('#f2d99a'), rand(-0.15, 0.15), 0.19, rand(-0.12, 0.12), rand(0, 1.5), { cast: false });
+    }
+    addSphere(g, 0.075, MAT.cream, 0.09, 0.2, 0.02, 8).scale.set(1, 0.7, 1);
+    addSphere(g, 0.038, makeMat('#e8a33d'), 0.09, 0.225, 0.02, 7).scale.set(1, 0.5, 1);
+    addBox(g, 0.16, 0.17, 0.012, makeMat('#2f4034'), -0.1, 0.25, 0.03, 0.4, { cast: false });
+    for (let i = 0; i < 4; i++) addCyl(g, 0.018, 0.018, 0.012, 8, makeMat('#6f9a56'), rand(-0.13, 0.13), 0.21, rand(-0.1, 0.1), { cast: false });
+    for (let i = 0; i < 2; i++) {
+      addCyl(g, 0.008, 0.008, 0.42, 5, MAT.woodDark, 0.06 + i * 0.03, 0.24, 0.13, { cast: false }).rotation.x = Math.PI / 2.6;
+    }
+  } else if (dishId === 'sushi') {
+    for (let i = 0; i < 3; i++) {
+      const x = -0.14 + i * 0.14;
+      addBox(g, 0.13, 0.055, 0.095, makeMat('#f4efe2'), x, 0.13, 0);
+      addBox(g, 0.14, 0.03, 0.105, makeMat(i % 2 ? '#e8836a' : '#ef9b6a'), x, 0.175, 0);
+      addBox(g, 0.025, 0.012, 0.105, makeMat('#2f4034'), x, 0.193, 0, 0, { cast: false });
+    }
+    addCyl(g, 0.055, 0.07, 0.03, 10, makeMat('#3a2a1e'), 0.19, 0.09, 0.13);
+    addBox(g, 0.03, 0.025, 0.03, MAT.leaf2, 0.13, 0.13, 0.06, 0.4, { cast: false });
+  } else if (dishId === 'yakitori') {
+    for (let i = 0; i < 2; i++) {
+      const skewer = addCyl(g, 0.008, 0.008, 0.44, 4, MAT.woodDark, -0.07 + i * 0.14, 0.15, 0, { cast: false });
+      skewer.rotation.x = Math.PI / 2;
+      for (let j = 0; j < 3; j++) {
+        addBox(g, 0.085, 0.06, 0.085, makeMat(j % 2 ? '#a9552c' : '#c47a3a'), -0.07 + i * 0.14, 0.16, -0.11 + j * 0.105, 0.3, { cast: false });
+      }
+    }
+    addSphere(g, 0.03, MAT.leaf2, 0.16, 0.14, -0.1, 5, { cast: false });
+  } else if (dishId === 'onigiri') {
+    for (let i = 0; i < 2; i++) {
+      const x = -0.1 + i * 0.2;
+      const rice = addSphere(g, 0.115, makeMat('#f6f1e3'), x, 0.16, 0, 3);
+      rice.scale.set(1, 0.9, 0.55);
+      rice.rotation.y = 0.5;
+      addBox(g, 0.1, 0.08, 0.03, makeMat('#2f3d33'), x, 0.11, 0.06, 0, { cast: false });
+    }
+    addCyl(g, 0.05, 0.06, 0.02, 8, MAT.black, 0.2, 0.09, 0.11);
+  } else if (dishId === 'tempura') {
+    addCyl(g, 0.3, 0.18, 0.14, 16, makeMat('#e6d9bf'), 0, 0.09, 0);
+    for (let i = 0; i < 3; i++) {
+      const prawn = addSphere(g, 0.075, makeMat(i % 2 ? '#e8b45a' : '#d99f44'), -0.12 + i * 0.12, 0.2, 0.01, 8);
+      prawn.scale.set(1.7, 0.75, 0.9);
+      addCyl(g, 0.012, 0.012, 0.08, 5, makeMat('#e8836a'), -0.22 + i * 0.12, 0.2, 0.01, { cast: false }).rotation.z = Math.PI / 2;
+    }
+    addSphere(g, 0.028, MAT.leaf3, 0.16, 0.18, -0.1, 5, { cast: false });
+  } else if (dishId === 'matcha') {
+    addCyl(g, 0.19, 0.19, 0.025, 16, MAT.cream, 0, 0.07, 0, { cast: false });
+    addCyl(g, 0.13, 0.11, 0.21, 14, MAT.cream, 0, 0.16, 0);
+    addCyl(g, 0.115, 0.115, 0.02, 14, makeMat('#8aa85a'), 0, 0.27, 0, { cast: false });
+    addSphere(g, 0.08, makeMat('#d8e8bd'), 0, 0.29, 0, 10).scale.set(1, 0.45, 1);
+    addMesh(g, new THREE.TorusGeometry(0.07, 0.018, 6, 12, Math.PI * 1.3), MAT.cream, 0.15, 0.17, 0, 0, { rotZ: -Math.PI / 2 }).castShadow = false;
+  } else if (dishId === 'mochi') {
+    for (let i = 0; i < 3; i++) {
+      const mochi = addSphere(g, 0.085, makeMat(['#f4e6e4', '#e8f0d8', '#f6e7c8'][i]), -0.12 + i * 0.12, 0.16, (i % 2) * 0.05 - 0.02, 8);
+      mochi.scale.set(1, 0.72, 1);
+      addSphere(g, 0.018, makeMat(['#d96a7a', '#8aa85a', '#e8bd55'][i]), -0.12 + i * 0.12, 0.225, (i % 2) * 0.05 - 0.02, 5, { cast: false });
+    }
+  } else if (dishId === 'sake') {
+    addCyl(g, 0.055, 0.085, 0.24, 10, makeMat('#e8e6da'), 0.09, 0.19, 0);
+    addCyl(g, 0.025, 0.045, 0.08, 8, makeMat('#e8e6da'), 0.09, 0.35, 0);
+    addCyl(g, 0.03, 0.03, 0.022, 8, makeMat('#c8432f'), 0.09, 0.4, 0, { cast: false });
+    addCyl(g, 0.075, 0.055, 0.055, 10, makeMat('#f2efe4'), -0.12, 0.115, 0);
+    addCyl(g, 0.065, 0.055, 0.012, 10, makeMat('#e9e3cc'), -0.12, 0.145, 0, { cast: false });
+  } else if (dishId === 'wagyu') {
+    addCyl(g, 0.3, 0.3, 0.045, 18, makeMat('#2f2b28'), 0, 0.1, 0);
+    const beef = addSphere(g, 0.19, makeMat('#7a3226'), 0, 0.18, 0, 10);
+    beef.scale.set(1.3, 0.45, 0.95);
+    for (let i = 0; i < 4; i++) addBox(g, 0.3, 0.016, 0.022, makeMat('#4a1f16'), 0, 0.225, -0.09 + i * 0.06, 0.4, { cast: false });
+    addSphere(g, 0.03, MAT.leaf2, 0.15, 0.21, 0.1, 5, { cast: false });
+    for (let i = 0; i < 5; i++) addSphere(g, 0.008, MAT.cream, rand(-0.12, 0.12), 0.235, rand(-0.08, 0.08), 4, { cast: false });
+  } else if (dishId === 'croissant') {
+    const pastry = addMesh(g, new THREE.TorusGeometry(0.15, 0.055, 6, 12, Math.PI * 1.25), makeMat('#d99a4e'), 0, 0.13, 0, 0.5, { rotX: -Math.PI / 2 });
+    pastry.scale.set(1, 1, 0.65);
+    for (let i = 0; i < 3; i++) addSphere(g, 0.03, makeMat('#e8b45a'), -0.1 + i * 0.1, 0.15, 0.03, 6, { cast: false });
+    addCyl(g, 0.05, 0.06, 0.018, 10, makeMat('#f2e6c8'), 0.19, 0.09, 0.12, { cast: false });
+  } else if (dishId === 'croque') {
+    addBox(g, 0.34, 0.05, 0.23, makeMat('#d9a45e'), 0, 0.13, 0, 0.2);
+    addBox(g, 0.32, 0.025, 0.21, makeMat('#e8c78a'), 0, 0.17, 0, 0.2, { cast: false });
+    addBox(g, 0.3, 0.035, 0.19, makeMat('#c26a58'), 0, 0.195, 0, 0.2, { cast: false });
+    addBox(g, 0.33, 0.045, 0.22, makeMat('#d9a45e'), 0, 0.23, 0, 0.2);
+    addSphere(g, 0.1, makeMat('#f4d98a'), 0.02, 0.28, 0, 10).scale.set(1.2, 0.35, 0.9);
+    addBox(g, 0.04, 0.012, 0.12, MAT.leaf2, -0.13, 0.27, 0.06, 0.5, { cast: false });
+  } else if (dishId === 'quiche') {
+    addCyl(g, 0.27, 0.23, 0.11, 18, makeMat('#c98f56'), 0, 0.115, 0);
+    addCyl(g, 0.25, 0.25, 0.035, 18, makeMat('#e8c45d'), 0, 0.18, 0, { cast: false });
+    addCyl(g, 0.22, 0.22, 0.018, 18, makeMat('#f2d99a'), 0, 0.2, 0, { cast: false });
+    for (let i = 0; i < 6; i++) addBox(g, 0.05, 0.015, 0.035, makeMat(i % 2 ? '#b96a4a' : '#6f9a56'), rand(-0.14, 0.14), 0.21, rand(-0.12, 0.12), i, { cast: false });
+  } else if (dishId === 'ratatouille') {
+    addCyl(g, 0.29, 0.2, 0.1, 18, makeMat('#f2efe4'), 0, 0.1, 0);
+    const veg = ['#b9412f', '#6f9a56', '#55406f', '#e8a33d', '#b9412f', '#6f9a56'];
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2;
+      addCyl(g, 0.055, 0.055, 0.035, 10, makeMat(veg[i % veg.length]), Math.cos(a) * 0.13, 0.18, Math.sin(a) * 0.13)
+        .rotation.z = Math.PI / 2;
+    }
+    addCyl(g, 0.06, 0.06, 0.04, 10, makeMat('#8f3b2e'), 0, 0.19, 0);
+    addSphere(g, 0.022, MAT.leaf3, 0.12, 0.16, -0.09, 5, { cast: false });
+  } else if (dishId === 'steakFrites') {
+    const steak = addSphere(g, 0.18, makeMat('#7d3b2c'), -0.07, 0.18, 0, 10);
+    steak.scale.set(1.15, 0.45, 0.95);
+    addBox(g, 0.28, 0.013, 0.02, makeMat('#4a2418'), -0.07, 0.215, 0.01, 0.5, { cast: false });
+    for (let i = 0; i < 7; i++) {
+      addBox(g, 0.026, 0.026, 0.16, makeMat('#e8bd55'), 0.13 + (i % 2) * 0.03, 0.12 + Math.floor(i / 2) * 0.027, -0.06 + i * 0.015, i * 0.4, { cast: false });
+    }
+    addSphere(g, 0.028, MAT.leaf2, -0.16, 0.22, 0.1, 5, { cast: false });
+  } else if (dishId === 'cremeBrulee') {
+    addCyl(g, 0.2, 0.14, 0.11, 14, makeMat('#f2efe4'), 0, 0.11, 0);
+    addCyl(g, 0.175, 0.175, 0.025, 14, makeMat('#e8c45d'), 0, 0.18, 0, { cast: false });
+    addCyl(g, 0.165, 0.165, 0.015, 14, makeMat('#b06a32'), 0, 0.2, 0, { cast: false });
+    addSphere(g, 0.022, makeMat('#8f3b2e'), 0.05, 0.21, 0.02, 5, { cast: false });
+    addBox(g, 0.02, 0.1, 0.02, MAT.leaf3, -0.1, 0.24, 0.03, 0, { cast: false });
+  } else if (dishId === 'macarons') {
+    const colors = ['#e89aa8', '#a8c8e8', '#f2d98a'];
+    for (let i = 0; i < 3; i++) {
+      const x = -0.12 + i * 0.12;
+      addCyl(g, 0.065, 0.065, 0.018, 12, makeMat(colors[i]), x, 0.12, 0, { cast: false });
+      addCyl(g, 0.055, 0.055, 0.014, 12, makeMat('#f6f1e3'), x, 0.14, 0, { cast: false });
+      addCyl(g, 0.065, 0.065, 0.018, 12, makeMat(colors[i]), x, 0.16, 0, { cast: false });
+    }
+    addBox(g, 0.02, 0.01, 0.14, MAT.leaf3, 0.17, 0.1, 0.05, 0.5, { cast: false });
+  } else if (dishId === 'vinRouge') {
+    addCyl(g, 0.085, 0.085, 0.012, 12, MAT.glass, 0, 0.075, 0, { cast: false });
+    addCyl(g, 0.014, 0.014, 0.14, 6, MAT.glass, 0, 0.15, 0, { cast: false });
+    addCyl(g, 0.105, 0.06, 0.14, 12, MAT.glass, 0, 0.27, 0, { cast: false });
+    addCyl(g, 0.09, 0.055, 0.09, 12, makeMat('#7d1f2e', { transparent: true, opacity: 0.9 }), 0, 0.25, 0, { cast: false });
+    addCyl(g, 0.03, 0.03, 0.045, 6, makeMat('#d8b36b'), 0.16, 0.12, 0.06, { cast: false }).rotation.z = 0.5;
+  } else if (dishId === 'cafeAuLait') {
+    addCyl(g, 0.2, 0.2, 0.02, 16, MAT.cream, 0, 0.07, 0, { cast: false });
+    addCyl(g, 0.14, 0.11, 0.18, 14, makeMat('#efe6d8'), 0, 0.15, 0);
+    addCyl(g, 0.125, 0.125, 0.018, 14, makeMat('#c49a6a'), 0, 0.25, 0, { cast: false });
+    addSphere(g, 0.08, makeMat('#f6efe0'), 0.02, 0.27, 0, 10).scale.set(1.2, 0.35, 0.8);
+    addMesh(g, new THREE.TorusGeometry(0.07, 0.018, 6, 12, Math.PI * 1.3), makeMat('#efe6d8'), 0.16, 0.16, 0, 0, { rotZ: -Math.PI / 2 }).castShadow = false;
   } else {
     addCyl(g, 0.2, 0.17, 0.2, 14, MAT.cream, 0, 0.15, 0);
     addCyl(g, 0.18, 0.18, 0.02, 14, makeMat('#5a3521'), 0, 0.25, 0);

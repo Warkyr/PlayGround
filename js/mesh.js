@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { woodTex, darkWoodTex, marbleTex } from './textures.js';
 import { environmentTexture } from './scene.js';
+import { RESTAURANT_STYLE_BY_ID, DEFAULT_RESTAURANT_STYLE } from './config.js';
 
 /* ============================================================
    MATERIALS / MESH HELPERS
@@ -81,6 +82,35 @@ const MAT = {
   white: makeMat('#f5f0e5', { roughness: 0.9 })
 };
 const SHADOW = { cast: true, receive: true };
+
+// Each restaurant concept swaps the shared palette. Objects rebuilt after the
+// swap pick the new materials up automatically, so switching branches restyles
+// the whole room without touching every model function.
+const themeMaterialCache = new Map();
+function themeMaterialsFor(styleId) {
+  const style = RESTAURANT_STYLE_BY_ID[styleId] || RESTAURANT_STYLE_BY_ID[DEFAULT_RESTAURANT_STYLE];
+  const cached = themeMaterialCache.get(style.id);
+  if (cached) return cached;
+  const p = style.palette || {};
+  const mats = {
+    wall: makeMat(p.wall || '#eadbc3', { roughness: 0.95 }),
+    wallWarm: makeMat(p.wallWarm || '#e4cfae', { roughness: 0.95 }),
+    trim: makeMat(p.trim || '#6e472c', { map: darkWoodTex, roughness: 0.8 }),
+    wood: makeMat(p.wood || '#a86b3d', { map: woodTex, roughness: 0.78 }),
+    woodDark: makeMat(p.woodDark || '#5e3b24', { map: darkWoodTex, roughness: 0.8 }),
+    woodLight: makeMat(p.woodLight || '#c98f56', { map: woodTex, roughness: 0.75 }),
+    marble: makeMat(p.marble || '#eee6d7', { map: marbleTex, roughness: 0.45, metalness: 0.05 }),
+    seat: makeMat(p.seat || '#8c4b3a', { roughness: 1 }),
+    fabric: makeMat(p.fabric || '#d9c3a1', { roughness: 1 }),
+    terracotta: makeMat(p.terracotta || '#c96c4e', { roughness: 0.85 }),
+    brass: makeMat(p.brass || '#c59a4d', { roughness: 0.3, metalness: 0.7 })
+  };
+  themeMaterialCache.set(style.id, mats);
+  return mats;
+}
+function applyRestaurantTheme(styleId) {
+  Object.assign(MAT, themeMaterialsFor(styleId));
+}
 
 // Only surfaces that can plausibly mirror the room get the image-based
 // reflection. This keeps the PBR highlight where it reads (metal, brass,
@@ -313,5 +343,5 @@ export {
   makeMat, MAT, SHADOW, BLOB_GEO, BLOB_MAT, HALO_MAT, makeBlobShadow,
   addMesh, cachedGeo, disposeGeometrySafe, addBox, addCyl, addSphere, addCone,
   prepareMergeGeo, mergeStaticByMaterial, CHAR_MAT, bakeCharacterGeo, mergeCharacterGroup,
-  applyEnvironmentReflections
+  applyEnvironmentReflections, applyRestaurantTheme
 };
