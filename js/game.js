@@ -164,6 +164,11 @@ const state = {
 
 // The start screen picker stores the concept before the player presses Play.
 let pendingStartStyle = DEFAULT_RESTAURANT_STYLE;
+// Style stored in the current slot, so the picker can explain that continuing
+// keeps the saved concept while a new game adopts the chosen one.
+let startSavedStyle = null;
+// Starting a new game replaces the slot, so the first tap only arms the action.
+let newGameArmedUntil = 0;
 
 /* ---------------- SAVE / LOAD ---------------- */
 // Bump SAVE_VERSION whenever the persisted shape changes and register the
@@ -4768,6 +4773,29 @@ function openFranchise() {
   openManage('franchise');
   writeSave();
 }
+// Restyles the active unit in place. Progress, money, staff, furniture and
+// expansions stay untouched; only the concept, typical menu and decoration
+// change. Each store snapshot keeps its own style.
+function changeUnitStyle(styleId) {
+  const id = restaurantStyle(styleId).id;
+  if (id === state.style) return;
+  const style = restaurantStyle(id);
+  state.style = id;
+  state.franchiseStyle = id;
+  state.menu = fullDefaultMenu(id);
+  state.unlockedDishes = fullDefaultUnlockedDishes(id);
+  evaluateDishUnlocks();
+  reconcileMenu();
+  applyRestaurantTheme(id);
+  syncKitchenEnvironment();
+  snapshotActiveStore();
+  updateHUD(true);
+  renderManageBody();
+  writeSave();
+  sfx.build();
+  toast(`Casa reformada: ${style.icon} ${style.name}! O cardápio típico e a decoração foram atualizados.`, 'good', style.icon);
+}
+
 function renderExpansionContent() {
   const kitchenCards = KITCHEN_EXPANSIONS.map((exp) => {
     const built = state.kitchen >= exp.level;
@@ -4881,6 +4909,12 @@ function renderFranchiseContent() {
       <b>${style.short}</b>
       <span>${style.tagline}</span>
     </button>`).join('');
+  const unitStyleCards = RESTAURANT_STYLES.map((style) => `
+    <button type="button" class="style-card${style.id === state.style ? ' active' : ''}" data-restyle="${style.id}">
+      <span class="sc-style-ico">${style.icon}</span>
+      <b>${style.name}</b>
+      <span>${style.tagline}</span>
+    </button>`).join('');
   const confirmHtml = state.franchiseConfirm
     ? `<div class="fo-confirm">
         <div class="fo-confirm-title">Escolha o estilo da Filial ${stores.length}</div>
@@ -4918,6 +4952,9 @@ function renderFranchiseContent() {
       </div>
       <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
     </div>
+    <div class="franchise-section-title">Estilo desta unidade</div>
+    <p class="manage-section-note">Reforma o salão, o letreiro e o cardápio típico sem perder dinheiro, equipe, móveis ou expansões. Cada loja da rede guarda o seu próprio estilo.</p>
+    <div class="style-pick unit-style-pick" role="group" aria-label="Estilo desta unidade">${unitStyleCards}</div>
     <div class="franchise-section-title">Sua rede de lojas</div>
     <div class="store-list">${storeCards}</div>
     <div class="franchise-section-title">Vantagens permanentes</div>
@@ -5615,9 +5652,39 @@ function syncStartStyleUI() {
     button.classList.toggle('active', button.dataset.startStyle === pendingStartStyle);
     button.setAttribute('aria-pressed', button.dataset.startStyle === pendingStartStyle ? 'true' : 'false');
   });
+  const save = readSave();
+  const chosen = restaurantStyle(pendingStartStyle);
+  const saved = startSavedStyle ? restaurantStyle(startSavedStyle) : null;
+  const button = $('#newGameBtn');
+  if (button) {
+    if (save) {
+      const changed = !!saved && saved.id !== chosen.id;
+      button.textContent = changed ? `Novo jogo · ${chosen.name}` : 'Novo jogo';
+      button.classList.toggle('style-ready', changed);
+      button.classList.remove('hidden');
+    } else {
+      button.textContent = 'Novo jogo';
+      button.classList.add('hidden');
+      button.classList.remove('style-ready', 'danger-ready');
+    }
+  }
+  const note = $('#startStyleNote');
+  if (note) {
+    if (save && saved) {
+      const changed = saved.id !== chosen.id;
+      note.textContent = changed
+        ? `Continuar mantém o estilo salvo (${saved.name}). Para jogar no estilo ${chosen.name}, toque em “Novo jogo” — o Slot ${activeSaveSlot} só é substituído depois da confirmação.`
+        : `Continuar abre o save no estilo ${saved.name}. “Novo jogo” recomeça do zero no mesmo estilo — o Slot ${activeSaveSlot} só é substituído depois da confirmação.`;
+    } else {
+      note.textContent = 'Escolha o estilo do seu restaurante novo. Cada filial da rede também pode abrir com a sua própria cozinha típica.';
+    }
+  }
 }
 function updateStartInfo() {
+  newGameArmedUntil = 0;
+  $('#newGameBtn')?.classList.remove('danger-ready');
   const data = readSave();
+  startSavedStyle = null;
   if (data) {
     if (data.restaurantName) state.restaurantName = sanitizeRestaurantName(data.restaurantName);
     const stores = Array.isArray(data.stores) ? data.stores : null;
@@ -5630,13 +5697,16 @@ function updateStartInfo() {
     const storeLabel = active.label ? `${active.label} · ` : '';
     const style = restaurantStyle(active.style);
     $('#startSaveInfo').textContent = `Continuar: ${storeLabel}${style.icon} ${style.name} · Dia ${active.day || 1} · ${moneyLabel} · ${(Number(active.reputation) || 2.2).toFixed(1)}★${francoLabel}`;
+    startSavedStyle = style.id;
     pendingStartStyle = style.id;
     $('#newGameBtn').classList.remove('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Continuar';
+    $('#playBtn').setAttribute('aria-label', 'Continuar save');
   } else {
     $('#startSaveInfo').textContent = 'Um novo restaurante espera por você.';
     $('#newGameBtn').classList.add('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Jogar';
+    $('#playBtn').setAttribute('aria-label', 'Jogar');
   }
   syncStartStyleUI();
   applyRestaurantName(state.restaurantName, { persist: false });
@@ -6094,12 +6164,36 @@ function setupUI() {
     startGame(hasSave());
   });
   $('#newGameBtn').addEventListener('click', () => {
+    sfx.ensure();
+    // Replacing an existing slot is destructive, so require a second tap.
+    if (readSave() && Date.now() > newGameArmedUntil) {
+      newGameArmedUntil = Date.now() + 6000;
+      const style = restaurantStyle(pendingStartStyle);
+      const button = $('#newGameBtn');
+      if (button) {
+        button.textContent = 'Confirmar novo jogo';
+        button.classList.add('danger-ready');
+      }
+      sfx.click();
+      toast(`Toque de novo para abrir um restaurante ${style.name} e substituir o progresso do Slot ${activeSaveSlot}.`, 'gold', '⚠️');
+      setTimeout(() => {
+        if (newGameArmedUntil && Date.now() >= newGameArmedUntil) {
+          newGameArmedUntil = 0;
+          $('#newGameBtn')?.classList.remove('danger-ready');
+          syncStartStyleUI();
+        }
+      }, 6200);
+      return;
+    }
+    newGameArmedUntil = 0;
     deleteSave();
     resetFranchiseProgress();
     startGame(false);
   });
   $$('[data-start-style]').forEach((button) => button.addEventListener('click', () => {
     pendingStartStyle = restaurantStyle(button.dataset.startStyle).id;
+    newGameArmedUntil = 0;
+    $('#newGameBtn')?.classList.remove('danger-ready');
     syncStartStyleUI();
     sfx.ensure();
     sfx.click();
@@ -6261,6 +6355,8 @@ function setupUI() {
       renderManageBody();
       return;
     }
+    const restyle = e.target.closest('[data-restyle]');
+    if (restyle) { changeUnitStyle(restyle.dataset.restyle); return; }
     const franchise = e.target.closest('[data-franchise]');
     if (franchise) {
       if (franchise.dataset.franchise === 'confirm') openFranchise();

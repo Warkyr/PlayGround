@@ -727,10 +727,13 @@ body.editing #pauseChip{display:none}
 .style-pick-note{font-size:8.5px;line-height:1.4;color:var(--dim);margin:7px 0 0;max-width:520px}
 .fo-style-pick{margin:12px 0 4px}
 .fo-style-pick .style-card{background:rgba(0,0,0,.22)}
+.unit-style-pick{margin:8px 0 18px;width:100%}
+.unit-style-pick .style-card{background:rgba(0,0,0,.22)}
 @media (max-width:560px){
   .style-card span:last-child{display:none}
   .style-card{padding:9px 8px;align-items:center;text-align:center}
   .style-card .sc-style-ico{font-size:16px}
+  .style-pick-note{font-size:9.5px;line-height:1.45;color:#c7b7a1;text-align:left}
 }
 .start-sub{font-size:13px;line-height:1.6;color:#efe2ce;max-width:480px;margin:16px 0 0;text-shadow:0 2px 12px rgba(0,0,0,.7)}
 .start-features{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:17px}
@@ -753,6 +756,8 @@ body.editing #pauseChip{display:none}
 .ghost-btn{height:50px;padding:0 20px;border-radius:13px;font-size:10.5px;font-weight:800;letter-spacing:.4px;
   color:var(--cream);background:rgba(255,247,234,.08);border:1px solid rgba(255,247,234,.17);backdrop-filter:blur(8px)}
 .ghost-btn:hover{background:rgba(255,247,234,.14)}
+.ghost-btn.style-ready{border-color:rgba(245,185,66,.65);background:rgba(245,185,66,.16);color:#ffd479}
+.ghost-btn.danger-ready{border-color:rgba(220,90,70,.8);background:rgba(220,90,70,.2);color:#ffc2b4}
 .settings-btn{display:flex;align-items:center;gap:7px}
 .settings-btn .sb-txt{font-size:10.5px;font-weight:800;letter-spacing:.4px}
 .start-save{font-size:9.5px;color:#c7b7a1;margin-top:13px;letter-spacing:.2px;min-height:14px}
@@ -1104,7 +1109,7 @@ body.editing #pauseChip{display:none}
         <span>Croissants, vinho e mármore</span>
       </button>
     </div>
-    <p class="style-pick-note">Escolha o estilo ao criar um restaurante novo. Cada filial da rede também pode abrir com a sua própria cozinha típica.</p>
+    <p class="style-pick-note" id="startStyleNote">Escolha o estilo ao criar um restaurante novo. Cada filial da rede também pode abrir com a sua própria cozinha típica.</p>
     <div class="start-actions">
       <button id="playBtn" class="play-btn" aria-label="Play"><span class="play-shine"></span><span class="play-ico">▶</span><span class="play-txt">Jogar</span></button>
       <button id="newGameBtn" class="ghost-btn hidden">Novo jogo</button>
