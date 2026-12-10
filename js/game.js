@@ -157,7 +157,7 @@ const state = {
   manageTab: 'build',
   closing: false,
   summaryOpen: false,
-  spawnTimer: 2.4,
+  spawnTimer: 0.7,
   event: null,
   eventTimer: 28,
   saveTimer: 0,
@@ -552,7 +552,7 @@ function hydrateStore(store) {
   state.dayStartRep = state.reputation;
   state.closing = false;
   state.spawnStopped = false;
-  state.spawnTimer = 1.2;
+  state.spawnTimer = 0.7;
   state.summaryOpen = false;
   state.franchiseConfirm = false;
   state.buildMode = false;
@@ -2482,7 +2482,7 @@ function serveDishToCustomer(actor, customer, silent = false) {
   customer.satisfaction = clamp(customer.patience / customer.maxPatience, 0, 1) * priceMood;
   customer.order = null;
   customer.state = 'eating';
-  customer.eatTimer = rand(6.5, 11.5);
+  customer.eatTimer = rand(3.7, 6.6);
   if (!silent) {
     sfx.serve();
     const reaction = customer.priceOver > 0
@@ -2521,7 +2521,7 @@ class Customer extends Actor {
       scale: rand(0.9, 1.04)
     };
     super('customer', makeCharacter('customer', style), {
-      x: DOOR.x, z: DOOR.outsideZ, speed: rand(2.0, 2.35), navMode: 'customer', rot: Math.PI
+      x: DOOR.x, z: DOOR.outsideZ, speed: rand(2.4, 2.75), navMode: 'customer', rot: Math.PI
     });
     this.table = seatInfo.table;
     this.seat = seatInfo.seat;
@@ -2545,7 +2545,7 @@ class Customer extends Actor {
   enterRestaurant() {
     const seatPos = seatWorld(this.table, this.seat);
     startTask(this, [
-      { type: 'direct', target: { x: DOOR.x, z: 10.85 }, speed: 2.1, label: 'Entrando...' },
+      { type: 'direct', target: { x: DOOR.x, z: 10.85 }, speed: 2.55, label: 'Entrando...' },
       { type: 'move', target: seatPos, mode: 'customer', label: 'Indo à mesa...' },
       { type: 'do', fn: () => this.sitDown() }
     ], { label: 'Entrando...' });
@@ -2557,7 +2557,7 @@ class Customer extends Actor {
     const seatPos = seatWorld(this.table, this.seat);
     this.setPosition(seatPos.x, seatPos.z);
     this.root.rotation.y = seatFacingRotation(this.table, this.seat);
-    this.decideTimer = rand(3.4, 6.2) * (1 - clamp((state.reputation - 2) * 0.025, 0, 0.15));
+    this.decideTimer = rand(1.9, 3.6) * (1 - clamp((state.reputation - 2) * 0.025, 0, 0.15));
     sfx.tone(1568, 0.07, 'sine', 0.035);
     sfx.tone(2093, 0.09, 'sine', 0.025, 0.05);
   }
@@ -2642,11 +2642,11 @@ class Customer extends Actor {
     startTask(this, [
       { type: 'move', target: pay, mode: 'customer', label: 'Indo pagar...' },
       {
-        type: 'wait', duration: 1.1, label: 'Pagando...',
+        type: 'wait', duration: 0.75, label: 'Pagando...',
         onEnd: () => this.payBill()
       },
       { type: 'move', target: { x: DOOR.x, z: 10.9 }, mode: 'customer', label: 'Saindo...' },
-      { type: 'direct', target: { x: DOOR.x, z: DOOR.outsideZ + 1.4 }, speed: 2.2, label: 'Até logo!' },
+      { type: 'direct', target: { x: DOOR.x, z: DOOR.outsideZ + 1.4 }, speed: 2.7, label: 'Até logo!' },
       { type: 'do', fn: () => removeCustomer(this) }
     ], { label: 'Pagando...' });
   }
@@ -2669,7 +2669,7 @@ class Customer extends Actor {
   walkOut() {
     startTask(this, [
       { type: 'move', target: { x: DOOR.x, z: 10.9 }, mode: 'customer', label: 'Saindo...' },
-      { type: 'direct', target: { x: DOOR.x, z: DOOR.outsideZ + 1.6 }, speed: 2.2, label: 'Até logo!' },
+      { type: 'direct', target: { x: DOOR.x, z: DOOR.outsideZ + 1.6 }, speed: 2.7, label: 'Até logo!' },
       { type: 'do', fn: () => removeCustomer(this) }
     ], { label: 'Saindo...' });
   }
@@ -3545,7 +3545,7 @@ function applyInstantEvent(def) {
     state.reputation = clamp(state.reputation + 0.16, 0.5, 5);
     evaluateDishUnlocks({ notify: true });
     let spawned = 0;
-    for (let i = 0; i < 2; i++) if (trySpawnCustomer()) spawned++;
+    for (let i = 0; i < 3; i++) if (trySpawnCustomer()) spawned++;
     sfx.ding();
     const arrivals = spawned ? ' e ' + spawned + ' cliente' + (spawned === 1 ? '' : 's') + ' chegaram' : '';
     toast('Boca a boca! Reputação +0,16' + arrivals + '.', 'good', def.icon);
@@ -3602,23 +3602,32 @@ function updateRandomEvents(dt) {
 /* ============================================================
    SPAWNING / DAY CYCLE / GAME LOOP
    ============================================================ */
+const MAX_ACTIVE_CUSTOMERS = 24;
 function nextSpawnDelay() {
-  const repFactor = clamp((state.reputation - 1.5) * 0.8, 0, 4);
+  const repFactor = clamp((state.reputation - 1.5) * 0.9, 0, 4.5);
   const marketing = UPGRADES.marketing.effect(state.upgrades.marketing) * franchiseCustomerFlow();
-  const base = clamp(9.4 - repFactor, 3.8, 10.5);
-  let delay = clamp((base / marketing) * rand(0.78, 1.22), 2.6, 16);
-  if (isEventActive('rush')) delay = Math.max(1.8, delay * 0.55);
+  const base = clamp(7.2 - repFactor, 3.0, 8.2);
+  let delay = clamp((base / marketing) * rand(0.78, 1.22), 1.9, 12);
+  if (isEventActive('rush')) delay = Math.max(1.2, delay * 0.5);
   return delay;
 }
 function trySpawnCustomer() {
   if (!state.started || state.closing || state.spawnStopped) return false;
-  if (runtime.customers.length >= 10) return false;
+  if (runtime.customers.length >= MAX_ACTIVE_CUSTOMERS) return false;
   const seat = findFreeSeat();
   if (!seat) return false;
   new Customer(seat);
   sfx.tone(1318, 0.07, 'sine', 0.03);
   sfx.tone(1760, 0.09, 'sine', 0.022, 0.05);
   return true;
+}
+// Fill an empty room two at a time; later arrivals keep a steady one-by-one
+// pace so the kitchen can keep up with the fuller dining room.
+function spawnCustomerBatch() {
+  const batch = runtime.customers.length < 8 ? 2 : 1;
+  let spawned = 0;
+  for (let i = 0; i < batch; i++) if (trySpawnCustomer()) spawned++;
+  return spawned;
 }
 
 function updateGame(dt) {
@@ -3643,8 +3652,8 @@ function updateGame(dt) {
     if (!state.spawnStopped) {
       state.spawnTimer -= dt;
       if (state.spawnTimer <= 0) {
-        const spawned = trySpawnCustomer();
-        state.spawnTimer = spawned ? nextSpawnDelay() : 2.4;
+        const spawned = spawnCustomerBatch();
+        state.spawnTimer = spawned ? nextSpawnDelay() : 1.3;
       }
     }
   }
@@ -3723,7 +3732,7 @@ function nextDay() {
   state.dayTime = 0;
   state.closing = false;
   state.spawnStopped = false;
-  state.spawnTimer = 1.5;
+  state.spawnTimer = 0.8;
   resetEventState(rand(18, 30));
   state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
   state.running = true;
@@ -3953,7 +3962,7 @@ function resetStateToNew(styleId = DEFAULT_RESTAURANT_STYLE) {
   state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2 };
   state.closing = false;
   state.spawnStopped = false;
-  state.spawnTimer = 1.2;
+  state.spawnTimer = 0.7;
   state.summaryOpen = false;
   state.franchiseConfirm = false;
   state.saveTimer = 0;
@@ -4033,7 +4042,7 @@ function startGame(continueSave, opts = {}) {
   state.summaryOpen = false;
   state.closing = false;
   state.spawnStopped = false;
-  state.spawnTimer = 1.2;
+  state.spawnTimer = 0.7;
   resetEventState(rand(24, 38));
   state.saveTimer = 0;
   state.dayStartRep = state.reputation;
@@ -4118,7 +4127,7 @@ function enterStore(index, opts = {}) {
   state.summaryOpen = false;
   state.closing = false;
   state.spawnStopped = false;
-  state.spawnTimer = 1.2;
+  state.spawnTimer = 0.7;
   state.dayStartRep = state.reputation;
   state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
   resetEventState(rand(24, 38));
@@ -4786,28 +4795,9 @@ function openFranchise() {
   openManage('franchise');
   writeSave();
 }
-// Restyles the active unit in place. Progress, money, staff, furniture and
-// expansions stay untouched; only the concept, typical menu and decoration
-// change. Each store snapshot keeps its own style.
-function changeUnitStyle(styleId) {
-  const id = restaurantStyle(styleId).id;
-  if (id === state.style) return;
-  const style = restaurantStyle(id);
-  state.style = id;
-  state.franchiseStyle = id;
-  state.menu = fullDefaultMenu(id);
-  state.unlockedDishes = fullDefaultUnlockedDishes(id);
-  evaluateDishUnlocks();
-  reconcileMenu();
-  applyRestaurantTheme(id);
-  syncKitchenEnvironment();
-  snapshotActiveStore();
-  updateHUD(true);
-  renderManageBody();
-  writeSave();
-  sfx.build();
-  toast(`Casa reformada: ${style.icon} ${style.name}! O cardápio típico e a decoração foram atualizados.`, 'good', style.icon);
-}
+// Each unit keeps the concept chosen when it was opened. Restaurant style is
+// intentionally not editable mid-game: switching kitchens requires opening a
+// brand-new branch with its own style.
 
 function renderExpansionContent() {
   const kitchenCards = KITCHEN_EXPANSIONS.map((exp) => {
@@ -4922,12 +4912,6 @@ function renderFranchiseContent() {
       <b>${style.short}</b>
       <span>${style.tagline}</span>
     </button>`).join('');
-  const unitStyleCards = RESTAURANT_STYLES.map((style) => `
-    <button type="button" class="style-card${style.id === state.style ? ' active' : ''}" data-restyle="${style.id}">
-      <span class="sc-style-ico">${style.icon}</span>
-      <b>${style.name}</b>
-      <span>${style.tagline}</span>
-    </button>`).join('');
   const confirmHtml = state.franchiseConfirm
     ? `<div class="fo-confirm">
         <div class="fo-confirm-title">Escolha o estilo da Filial ${stores.length}</div>
@@ -4966,8 +4950,7 @@ function renderFranchiseContent() {
       <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
     </div>
     <div class="franchise-section-title">Estilo desta unidade</div>
-    <p class="manage-section-note">Reforma o salão, o letreiro e o cardápio típico sem perder dinheiro, equipe, móveis ou expansões. Cada loja da rede guarda o seu próprio estilo.</p>
-    <div class="style-pick unit-style-pick" role="group" aria-label="Estilo desta unidade">${unitStyleCards}</div>
+    <p class="manage-section-note">${restaurantStyle(state.style).icon} <b>${restaurantStyle(state.style).name}</b> · o estilo é definido ao abrir a unidade e fica fixo durante o jogo. Para servir outra cozinha típica, abra uma nova filial e escolha o estilo dela.</p>
     <div class="franchise-section-title">Sua rede de lojas</div>
     <div class="store-list">${storeCards}</div>
     <div class="franchise-section-title">Vantagens permanentes</div>
@@ -6368,8 +6351,6 @@ function setupUI() {
       renderManageBody();
       return;
     }
-    const restyle = e.target.closest('[data-restyle]');
-    if (restyle) { changeUnitStyle(restyle.dataset.restyle); return; }
     const franchise = e.target.closest('[data-franchise]');
     if (franchise) {
       if (franchise.dataset.franchise === 'confirm') openFranchise();
