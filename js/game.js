@@ -14,7 +14,7 @@ import {
   renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
   world, envGroup, applySceneQuality
 } from './scene.js';
-import { drawSign, drawMenuBoard, applyTextureQuality } from './textures.js';
+import { drawSign, drawMenuBoard, redrawChalk, applyTextureQuality } from './textures.js';
 import {
   makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial,
   applyEnvironmentReflections, applyRestaurantTheme
@@ -25,7 +25,8 @@ import {
 } from './models.js';
 import { buildExpansionStage, disposeExpansionGroup } from './expansion.js';
 import { buildOutdoors } from './city.js';
-import { makeCharacter, setActiveUniform, applyUniformToModel } from './characters.js';
+import { makeCharacter, setActiveUniform, applyUniformToModel, setCharacterQuality, getCharacterQuality } from './characters.js';
+import { LANGUAGES, DEFAULT_LANGUAGE, setLanguage } from './i18n.js';
 import {
   initCloud, cloudConfigured, createCloudCode, connectCloud, disconnectCloud,
   pushCloudSave, pullCloudSave, deleteCloudSave, scheduleCloudSave, getCloudState,
@@ -115,6 +116,7 @@ const state = {
   paused: false,
   muted: false,
   quality: 'quality',
+  language: DEFAULT_LANGUAGE,
   restaurantName: DEFAULT_RESTAURANT_NAME,
   style: DEFAULT_RESTAURANT_STYLE,
   franchiseStyle: DEFAULT_RESTAURANT_STYLE,
@@ -630,6 +632,7 @@ function saveSettings() {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       muted: state.muted,
       quality: state.quality,
+      language: state.language,
       restaurantName: state.restaurantName
     }));
   } catch (e) { /* storage can be unavailable in private mode */ }
@@ -639,6 +642,7 @@ function loadSettings() {
   if (data) {
     state.muted = !!data.muted;
     state.quality = data.quality === 'performance' ? 'performance' : 'quality';
+    state.language = LANGUAGES.some((l) => l.id === data.language) ? data.language : DEFAULT_LANGUAGE;
     if (data.restaurantName) state.restaurantName = sanitizeRestaurantName(data.restaurantName);
   } else {
     // First run after the settings split: inherit the old in-save audio flag.
@@ -2024,6 +2028,42 @@ class Actor {
     if (ai >= 0) runtime.actors.splice(ai, 1);
     if (this.root.parent) this.root.parent.remove(this.root);
   }
+}
+
+// Quality switching rebuilds the visible characters in place. Their merged
+// geometry is cheap enough to regenerate, and all gameplay state (tasks, carry
+// meshes, player ring/chevron, blob shadow) is transferred to the new model.
+function rebuildActorModel(actor) {
+  const build = actor?.root?.userData?.build;
+  if (!build) return;
+  const old = actor.root;
+  const fresh = makeCharacter(build.kind, build.opts);
+  fresh.position.copy(old.position);
+  fresh.rotation.copy(old.rotation);
+  fresh.scale.copy(old.scale);
+  const oldBody = old.userData.anim?.body;
+  for (const child of [...old.children]) {
+    if (child === oldBody) continue;
+    fresh.add(child);
+  }
+  fresh.userData.actor = actor;
+  fresh.userData.interactive = old.userData.interactive || { kind: build.kind, ref: actor };
+  fresh.traverse((o) => { if (o.isMesh) o.userData.interactive = fresh.userData.interactive; });
+  if (old.parent) {
+    old.parent.add(fresh);
+    old.parent.remove(old);
+  }
+  const ii = interactables.indexOf(old);
+  if (ii >= 0) interactables[ii] = fresh;
+  actor.root = fresh;
+  actor.anim = fresh.userData.anim;
+  old.traverse((o) => { if (o.isMesh) disposeGeometrySafe(o); });
+}
+function rebuildCharacterModels() {
+  for (const actor of runtime.actors.slice()) rebuildActorModel(actor);
+  // Fresh meshes are built with base colours, so restore the equipped uniform
+  // on the player, staff and the start-screen showcase.
+  applyUniformToAll();
 }
 
 function startTask(actor, steps, opts = {}) {
@@ -5252,6 +5292,28 @@ async function installAppFromSettings() {
   }
 }
 
+function syncLanguageUI() {
+  $$('.lang-option').forEach((btn) => {
+    const active = btn.dataset.lang === state.language;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+function applyLanguage(language, { persist = true } = {}) {
+  state.language = LANGUAGES.some((l) => l.id === language) ? language : DEFAULT_LANGUAGE;
+  setLanguage(state.language);
+  if (persist) saveSettings();
+  syncSettingsUI();
+  updateHUD(true);
+  updateStartInfo();
+  // Sign, menu board and chalkboard are painted on canvases, outside the DOM
+  // translator, so they are repainted whenever the language changes.
+  drawSign(state.restaurantName, state.style);
+  drawMenuBoard(state.style);
+  redrawChalk();
+  if (!$('#manageModal').classList.contains('hidden')) renderManageBody();
+}
 function syncSettingsUI() {
   const toggle = $('#settingsSoundToggle');
   if (toggle) {
@@ -5263,6 +5325,7 @@ function syncSettingsUI() {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-checked', String(active));
   });
+  syncLanguageUI();
   const desc = $('#qualityDesc');
   if (desc) {
     desc.textContent = state.quality === 'performance'
@@ -6209,6 +6272,12 @@ function setupUI() {
   $('#settingsModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettings(); });
   $('#settingsSoundToggle').addEventListener('click', toggleSound);
   $$('.quality-option').forEach((b) => b.addEventListener('click', () => applyQualityMode(b.dataset.quality)));
+  $$('.lang-option').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.lang === state.language) return;
+    sfx.ensure();
+    sfx.click();
+    applyLanguage(b.dataset.lang);
+  }));
   $$('.restaurant-name-input').forEach((input) => {
     input.addEventListener('input', () => applyRestaurantName(input.value, { source: input, persist: false }));
     input.addEventListener('change', () => applyRestaurantName(input.value, { persist: true }));
@@ -6495,6 +6564,10 @@ function applyQualityMode(mode, { persist = true } = {}) {
     applySceneQuality(next);
     applyEnvironmentReflections(!performance);
     applyTextureQuality(next);
+    if (getCharacterQuality() !== next) {
+      setCharacterQuality(next);
+      rebuildCharacterModels();
+    }
   }
   syncSettingsUI();
   if (persist) saveSettings();
@@ -6573,18 +6646,22 @@ function frame(now) {
 
 function initGame() {
   readActiveSlot();
+  loadSettings();
+  // Build the showcase and every future character with the saved quality
+  // profile so startup does not need a full model rebuild.
+  setCharacterQuality(state.quality);
   buildEnvironment();
   freezeStaticGroup(envGroup);
   buildInitialFurniture();
   buildShowcase();
   rebuildNav();
-  loadSettings();
   setupInput();
   setupUI();
   $$('.save-slot-btn').forEach((button) => {
     button.classList.toggle('active', Number(button.dataset.saveSlot) === activeSaveSlot);
   });
   updateStartInfo();
+  applyLanguage(state.language, { persist: false });
   applyQualityMode(state.quality, { persist: false });
   renderAllPanels();
   setSpeed(1);

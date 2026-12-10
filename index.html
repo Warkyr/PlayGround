@@ -725,6 +725,21 @@ body.editing #pauseChip{display:none}
 .style-card.active b{color:#ffd479}
 .style-card span:last-child{font-size:8.5px;line-height:1.35;color:var(--dim)}
 .style-pick-note{font-size:8.5px;line-height:1.4;color:var(--dim);margin:7px 0 0;max-width:520px}
+.lang-pick{display:inline-flex;align-items:center;gap:5px;padding:4px;border-radius:11px;
+  background:rgba(10,7,4,.55);border:1px solid rgba(255,247,234,.15);backdrop-filter:blur(10px)}
+.lang-option{display:flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:8px;border:0;
+  background:none;color:#d9cbb8;font-size:9.5px;font-weight:900;letter-spacing:.5px;cursor:pointer;
+  transition:background .18s,color .18s,transform .12s}
+.lang-option:hover{background:rgba(255,247,234,.08);color:#fff8ea}
+.lang-option:active{transform:scale(.97)}
+.lang-option.active{background:rgba(245,185,66,.2);color:#ffd479;box-shadow:inset 0 0 0 1px rgba(245,185,66,.45)}
+.lang-option .lo-flag{font-size:13px;line-height:1}
+.lang-pick.start-lang{margin-bottom:14px}
+.lang-pick.settings-lang{margin-left:auto;flex:0 0 auto}
+@media (max-width:560px){
+  .lang-option{padding:0 9px;font-size:9px}
+  .lang-option .lo-flag{font-size:12px}
+}
 .fo-style-pick{margin:12px 0 4px}
 .fo-style-pick .style-card{background:rgba(0,0,0,.22)}
 @media (max-width:560px){
@@ -1071,6 +1086,10 @@ body.editing #pauseChip{display:none}
 
 <div id="startScreen">
   <div class="start-inner">
+    <div class="lang-pick start-lang" role="group" aria-label="Idioma do jogo">
+      <button class="lang-option active" data-lang="pt-BR" type="button" aria-pressed="true" aria-label="Português (Brasil)"><span class="lo-flag" aria-hidden="true">🇧🇷</span>PT</button>
+      <button class="lang-option" data-lang="en" type="button" aria-pressed="false" aria-label="English"><span class="lo-flag" aria-hidden="true">🇺🇸</span>EN</button>
+    </div>
     <div class="start-badge"><span></span> SEU RESTAURANTE 3D</div>
     <h1 class="start-title">Mini <i>Restaurante</i> 3D</h1>
     <p class="start-sub">Escolha o nome da sua casa, monte a cozinha do seu jeito e cuide do salão como se fosse a sua casa.</p>
@@ -1160,6 +1179,14 @@ body.editing #pauseChip{display:none}
     <div class="modal-kicker">Definições</div>
     <h2>Ajustes do jogo</h2>
     <p class="settings-sub">Preferências salvas neste navegador e aplicadas na hora.</p>
+    <div class="setting-row">
+      <span class="setting-ico" aria-hidden="true">🌐</span>
+      <div class="setting-main"><b>Idioma</b><span>Escolha o idioma da interface</span></div>
+      <div class="lang-pick settings-lang" role="group" aria-label="Idioma do jogo">
+        <button class="lang-option active" data-lang="pt-BR" type="button" aria-pressed="true" aria-label="Português (Brasil)"><span class="lo-flag" aria-hidden="true">🇧🇷</span>PT</button>
+        <button class="lang-option" data-lang="en" type="button" aria-pressed="false" aria-label="English"><span class="lo-flag" aria-hidden="true">🇺🇸</span>EN</button>
+      </div>
+    </div>
     <div class="setting-row">
       <span class="setting-ico" aria-hidden="true">📲</span>
       <div class="setting-main"><b>Instalar aplicativo</b><span>Abra o restaurante direto da tela inicial.</span></div>
