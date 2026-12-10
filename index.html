@@ -964,6 +964,21 @@ body.editing #pauseChip{display:none}
    on the right edge. Everything is anchored to the viewport so no control
    can be pushed off-screen by the top bar. */
 @media (orientation: landscape) and (max-height: 600px){
+  /* Keep the end-of-day action reachable on short landscape viewports. */
+  #dayModal{padding:8px; padding-top:max(8px,env(safe-area-inset-top,0px));
+    padding-bottom:max(8px,env(safe-area-inset-bottom,0px))}
+  #dayModal .day-card{display:flex;flex-direction:column;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);
+    overflow:hidden;padding:14px 18px 12px;border-radius:18px}
+  #dayModal .day-content{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+  #dayModal .modal-kicker{margin-bottom:4px}
+  #dayModal .day-card h2{font-size:22px;line-height:1.1}
+  #dayModal .day-stars{gap:3px;margin:6px 0 8px}
+  #dayModal .big-stars{transform:scale(.85);transform-origin:center;height:28px}
+  #dayModal .summary-grid{gap:5px}
+  #dayModal .sum-item{padding:6px 8px}
+  #dayModal .day-note{margin-top:8px;padding:7px 9px}
+  #dayModal #nextDayBtn{flex:0 0 auto;height:42px;margin:8px 0 0}
+
   #topbar{top:0;left:0;right:0;height:0;padding:0;border:0;border-radius:0;background:none;
     box-shadow:none;backdrop-filter:none;gap:0;pointer-events:none}
   body.playing #topbar{transform:none}
@@ -1346,19 +1361,21 @@ body.editing #pauseChip{display:none}
 <div id="dayModal" class="modal hidden">
   <div class="modal-card day-card">
     <div class="day-glow"></div>
-    <div class="modal-kicker" id="dayKicker">Fim do expediente</div>
-    <h2 id="dayTitle">Dia 1 concluído</h2>
-    <div class="day-stars">
-      <div class="big-stars"><span class="big-base">★★★★★</span><span class="big-fill" id="bigStars">★★★★★</span></div>
-      <div class="rep-change" id="repChange">+0.12 reputação</div>
+    <div class="day-content">
+      <div class="modal-kicker" id="dayKicker">Fim do expediente</div>
+      <h2 id="dayTitle">Dia 1 concluído</h2>
+      <div class="day-stars">
+        <div class="big-stars"><span class="big-base">★★★★★</span><span class="big-fill" id="bigStars">★★★★★</span></div>
+        <div class="rep-change" id="repChange">+0.12 reputação</div>
+      </div>
+      <div class="summary-grid">
+        <div class="sum-item"><span class="si-ico">👥</span><span class="si-val" id="sumServed">0</span><span class="si-lab">Clientes servidos</span></div>
+        <div class="sum-item"><span class="si-ico">💰</span><span class="si-val" id="sumRevenue">$0</span><span class="si-lab">Receita</span></div>
+        <div class="sum-item"><span class="si-ico">🧾</span><span class="si-val" id="sumSalaries">$0</span><span class="si-lab">Salários</span></div>
+        <div class="sum-item"><span class="si-ico">😤</span><span class="si-val" id="sumAngry">0</span><span class="si-lab">Desistentes</span></div>
+      </div>
+      <div class="day-note" id="dayNote">A equipe recebeu seus salários. Amanhã é um novo dia!</div>
     </div>
-    <div class="summary-grid">
-      <div class="sum-item"><span class="si-ico">👥</span><span class="si-val" id="sumServed">0</span><span class="si-lab">Clientes servidos</span></div>
-      <div class="sum-item"><span class="si-ico">💰</span><span class="si-val" id="sumRevenue">$0</span><span class="si-lab">Receita</span></div>
-      <div class="sum-item"><span class="si-ico">🧾</span><span class="si-val" id="sumSalaries">$0</span><span class="si-lab">Salários</span></div>
-      <div class="sum-item"><span class="si-ico">😤</span><span class="si-val" id="sumAngry">0</span><span class="si-lab">Desistentes</span></div>
-    </div>
-    <div class="day-note" id="dayNote">A equipe recebeu seus salários. Amanhã é um novo dia!</div>
     <button class="primary-btn wide" id="nextDayBtn">Abrir no próximo dia →</button>
   </div>
 </div>
