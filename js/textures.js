@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tr } from './i18n.js';
 import { renderer } from './scene.js';
 import { rand, restaurantStyle, dishesForStyle } from './config.js';
 
@@ -145,7 +146,7 @@ function drawSign(name, styleId = 'classic') {
   ctx.shadowBlur = 14;
   ctx.fillStyle = skin.sub;
   ctx.font = '600 34px "Trebuchet MS", system-ui, sans-serif';
-  ctx.fillText(skin.subtitle, w / 2, h * 0.8);
+  ctx.fillText(tr(skin.subtitle), w / 2, h * 0.8);
   ctx.shadowBlur = 0;
   ctx.strokeStyle = 'rgba(255,214,150,.5)';
   ctx.lineWidth = 2;
@@ -161,7 +162,7 @@ function drawSign(name, styleId = 'classic') {
 }
 drawSign('Mini Restaurante');
 
-const chalkTex = canvasTexture(320, 420, (ctx, w, h) => {
+function paintChalk(ctx, w, h) {
   ctx.fillStyle = '#25322c';
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = 'rgba(245,238,220,.72)';
@@ -173,22 +174,29 @@ const chalkTex = canvasTexture(320, 420, (ctx, w, h) => {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f3ead6';
   ctx.font = 'italic 700 54px Georgia, serif';
-  ctx.fillText('Menu', w / 2, 104);
+  ctx.fillText(tr('Menu'), w / 2, 104);
   ctx.font = '600 34px "Trebuchet MS", system-ui, sans-serif';
   ctx.fillStyle = '#e8c07a';
-  ctx.fillText('do dia', w / 2, 148);
+  ctx.fillText(tr('do dia'), w / 2, 148);
   ctx.strokeStyle = 'rgba(245,238,220,.5)';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(60, 178); ctx.lineTo(w - 60, 178); ctx.stroke();
   ctx.fillStyle = '#dfd6c2';
   ctx.font = '500 25px "Trebuchet MS", system-ui, sans-serif';
   ['Sopa da casa', 'Massa fresca', 'Sobremesa', 'Café especial'].forEach((t, i) => {
-    ctx.fillText(t, w / 2, 222 + i * 42);
+    ctx.fillText(tr(t), w / 2, 222 + i * 42);
   });
   ctx.fillStyle = '#e8c07a';
   ctx.font = 'italic 600 24px Georgia, serif';
-  ctx.fillText('bom apetite!', w / 2, 398);
-}, 1, 1);
+  ctx.fillText(tr('bom apetite!'), w / 2, 398);
+}
+const chalkTex = canvasTexture(320, 420, paintChalk, 1, 1);
+function redrawChalk() {
+  const canvas = chalkTex.image;
+  if (!canvas) return;
+  paintChalk(canvas.getContext('2d'), canvas.width, canvas.height);
+  chalkTex.needsUpdate = true;
+}
 
 const kitchenTex = canvasTexture(256, 256, (ctx, w, h) => {
   const n = 8, s = w / n;
@@ -257,19 +265,20 @@ function drawMenuBoard(styleId = 'classic') {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f4e8c8';
   ctx.font = 'bold 34px Georgia';
-  ctx.fillText(style.id === 'classic' ? 'MENU DO DIA' : style.name.toUpperCase(), w / 2, 60);
+  ctx.fillText(tr(style.id === 'classic' ? 'MENU DO DIA' : style.name).toUpperCase(), w / 2, 60);
   ctx.strokeStyle = 'rgba(244,232,200,.35)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(110, 78); ctx.lineTo(w - 110, 78); ctx.stroke();
   ctx.textAlign = 'left'; ctx.font = '22px Georgia';
   const items = dishesForStyle(style.id).slice(0, 5);
   items.forEach((dish, i) => {
     const y = 122 + i * 45;
-    const label = dish.name.length > 23 ? dish.name.slice(0, 22) + '…' : dish.name;
+    const dishName = tr(dish.name);
+    const label = dishName.length > 23 ? dishName.slice(0, 22) + '…' : dishName;
     ctx.fillStyle = '#e9dcc0'; ctx.fillText(label, 56, y);
     ctx.textAlign = 'right'; ctx.fillStyle = '#f5b942'; ctx.fillText('$' + dish.price, w - 56, y); ctx.textAlign = 'left';
   });
   ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(244,232,200,.55)'; ctx.font = 'italic 18px Georgia';
-  ctx.fillText(style.id === 'japanese' ? 'いただきます ♥' : style.id === 'french' ? 'bon appétit ♥' : 'feito com carinho ♥', w / 2, h - 30);
+  ctx.fillText(style.id === 'japanese' ? 'いただきます ♥' : style.id === 'french' ? 'bon appétit ♥' : tr('feito com carinho ♥'), w / 2, h - 30);
   menuBoardTex.needsUpdate = true;
 }
 drawMenuBoard('classic');
@@ -359,7 +368,7 @@ const artFrTexB = canvasTexture(320, 256, (ctx, w, h) => {
   ctx.fillStyle = '#d8b36b';
   ctx.beginPath(); ctx.ellipse(246, 100, 16, 34, 0.3, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#4b5566'; ctx.font = 'italic 24px Georgia'; ctx.textAlign = 'center';
-  ctx.fillText('BISTRÔ', 160, 232);
+  ctx.fillText(tr('BISTRÔ'), 160, 232);
 });
 
 
@@ -379,5 +388,5 @@ export {
   canvasTexture, noiseOnCanvas, floorTex, tatamiTex, bistroTex, floorTextureForStyle,
   kitchenTex, woodTex, darkWoodTex, marbleTex,
   menuBoardTex, drawMenuBoard, artTexA, artTexB, artJpTexA, artJpTexB, artFrTexA, artFrTexB,
-  signTex, drawSign, chalkTex, applyTextureQuality
+  signTex, drawSign, chalkTex, redrawChalk, applyTextureQuality
 };
