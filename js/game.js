@@ -4751,6 +4751,57 @@ function franchiseStaffSpeed() {
 function franchiseCustomerFlow() {
   return 1 + franchisePerkLevel('marketing') * 0.05;
 }
+function transferMainToBranch(rawAmount, targetIndex) {
+  ensureStoreSnapshots();
+
+  const sourceIndex = 0;
+  const target = Number(targetIndex);
+  const amount = Math.floor(Number(rawAmount));
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    toast('Digite um valor válido para transferir.', 'bad', '💱');
+    return false;
+  }
+  if (!Number.isInteger(target) || target <= 0 || target >= state.stores.length) {
+    toast('Escolha uma filial válida.', 'bad', '🏷️');
+    return false;
+  }
+
+  const source = state.stores[sourceIndex];
+  const available = source.infiniteMoney ? Infinity : Math.max(0, Math.floor(Number(source.money) || 0));
+  if (amount > available) {
+    toast('Caixa insuficiente na matriz para esta transferência.', 'bad', '💱');
+    return false;
+  }
+
+  const received = Math.floor(amount * 0.75);
+  if (received <= 0) {
+    toast('O valor mínimo após a taxa é de $1.', 'bad', '💱');
+    return false;
+  }
+
+  if (!source.infiniteMoney) source.money = Math.max(0, available - amount);
+  const destination = state.stores[target];
+  destination.money = Math.max(0, Math.floor(Number(destination.money) || 0) + received);
+
+  state.franchiseExchanged = Math.max(0, Math.round(state.franchiseExchanged + amount));
+  state.stores[sourceIndex] = source;
+  state.stores[target] = destination;
+
+  if (state.storeIndex === sourceIndex) {
+    state.money = source.infiniteMoney ? state.money : source.money;
+  } else if (state.storeIndex === target) {
+    state.money = destination.money;
+  }
+
+  updateHUD(true);
+  renderAllPanels();
+  writeSave();
+  toast(`Câmbio enviado: ${fmtMoney(amount)} da matriz → ${fmtMoney(received)} em ${destination.label}. Taxa: 25%.`, 'gold', '💱');
+  sfx.click();
+  return true;
+}
+
 function exchangeMoney(amount) {
   if (!franchiseReady() && state.franchises === 0) {
     sfx.error();
@@ -4945,6 +4996,24 @@ function renderFranchiseContent() {
     </button>`;
   };
   const exchangeLocked = !ready && state.franchises === 0;
+  const branchOptions = stores.slice(1).map((store, offset) => {
+    const index = offset + 1;
+    return `<option value="${index}">${escapeText(store.label)} · ${store.infiniteMoney ? '∞' : fmtMoney(Math.round(store.money || 0))}</option>`;
+  }).join('');
+  const transferSection = state.franchises > 0 ? `
+    <div class="franchise-section-title">Câmbio da matriz para filial</div>
+    <div class="branch-transfer">
+      <div class="bt-row">
+        <label for="branchTransferAmount">Valor da matriz</label>
+        <input id="branchTransferAmount" class="bt-input" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 1000" />
+      </div>
+      <div class="bt-row">
+        <label for="branchTransferTarget">Filial de destino</label>
+        <select id="branchTransferTarget" class="bt-select">${branchOptions}</select>
+      </div>
+      <div class="bt-preview" id="branchTransferPreview">Taxa de 25% · a filial recebe 75% do valor.</div>
+      <button type="button" class="bt-send" data-transfer-to-branch disabled>Transferir dinheiro</button>
+    </div>` : '';
   const branchStyle = restaurantStyle(state.franchiseStyle);
   const branchStyleCards = RESTAURANT_STYLES.map((style) => `
     <button type="button" class="style-card${style.id === branchStyle.id ? ' active' : ''}" data-franchise-style="${style.id}">
@@ -4989,6 +5058,7 @@ function renderFranchiseContent() {
       </div>
       <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
     </div>
+    ${transferSection}
     <div class="franchise-section-title">Estilo desta unidade</div>
     <p class="manage-section-note">${restaurantStyle(state.style).icon} <b>${restaurantStyle(state.style).name}</b> · o estilo é definido ao abrir a unidade e fica fixo durante o jogo. Para servir outra cozinha típica, abra uma nova filial e escolha o estilo dela.</p>
     <div class="franchise-section-title">Sua rede de lojas</div>
@@ -5160,7 +5230,29 @@ function renderManageBody() {
   else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
   else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformsContent();
   else if (state.manageTab === 'expand') body.innerHTML = renderExpansionContent();
-  else if (state.manageTab === 'franchise') body.innerHTML = renderFranchiseContent();
+  else if (state.manageTab === 'franchise') {
+    body.innerHTML = renderFranchiseContent();
+    const amountInput = $('#branchTransferAmount');
+    const targetSelect = $('#branchTransferTarget');
+    const preview = $('#branchTransferPreview');
+    const sendButton = body.querySelector('[data-transfer-to-branch]');
+    const updateTransferPreview = () => {
+      if (!amountInput || !preview || !sendButton) return;
+      const amount = Math.floor(Number(amountInput.value));
+      const received = Number.isFinite(amount) && amount > 0 ? Math.floor(amount * 0.75) : 0;
+      ensureStoreSnapshots();
+      const source = state.stores[0];
+      const available = source?.infiniteMoney ? Infinity : Math.floor(Number(source?.money) || 0);
+      const valid = received > 0 && amount <= available && !!targetSelect?.value;
+      preview.textContent = valid
+        ? `Taxa: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} chegarem à filial.`
+        : 'Taxa de 25% · a filial recebe 75% do valor.';
+      sendButton.disabled = !valid;
+    };
+    amountInput?.addEventListener('input', updateTransferPreview);
+    targetSelect?.addEventListener('change', updateTransferPreview);
+    updateTransferPreview();
+  }
   else if (state.manageTab === 'achievements') body.innerHTML = renderAchievementsContent();
   else body.innerHTML = renderTeamContent();
 }
@@ -6411,6 +6503,16 @@ function setupUI() {
     if (kitchenExpand) { buyKitchenExpansion(Number(kitchenExpand.dataset.kitchenExpand)); return; }
     const perk = e.target.closest('[data-perk]');
     if (perk) { buyFranchisePerk(perk.dataset.perk); return; }
+    const transfer = e.target.closest('[data-transfer-to-branch]');
+    if (transfer) {
+      const amountInput = $('#branchTransferAmount');
+      const targetSelect = $('#branchTransferTarget');
+      if (amountInput && targetSelect) {
+        transferMainToBranch(amountInput.value, targetSelect.value);
+        renderManageBody();
+      }
+      return;
+    }
     const exchange = e.target.closest('[data-exchange]');
     if (exchange) { exchangeMoney(exchange.dataset.exchange); return; }
     const branchStyle = e.target.closest('[data-franchise-style]');
