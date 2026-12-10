@@ -147,6 +147,12 @@ const DISHES = [
   { id: 'mochi', name: 'Mochi de morango', icon: '🍡', price: 17, time: 3.8, station: 'dessert', cuisine: 'japanese' },
   { id: 'sake', name: 'Saquê gelado', icon: '🍶', price: 19, time: 3.0, station: 'bar', cuisine: 'japanese' },
   { id: 'wagyu', name: 'Wagyu teppan', icon: '🥩', price: 42, time: 9.0, station: 'grill', cuisine: 'japanese' },
+  { id: 'katsuCurry', name: 'Katsu curry', icon: '🍛', price: 32, time: 8.2, station: 'grill', cuisine: 'japanese' },
+  { id: 'gyoza', name: 'Gyoza na chapa', icon: '🥟', price: 19, time: 4.8, station: 'grill', cuisine: 'japanese' },
+  { id: 'udon', name: 'Udon em caldo', icon: '🍜', price: 26, time: 6.8, station: 'oven', cuisine: 'japanese' },
+  { id: 'okonomiyaki', name: 'Okonomiyaki', icon: '🥞', price: 24, time: 6.2, station: 'prep', cuisine: 'japanese' },
+  { id: 'takoyaki', name: 'Takoyaki', icon: '🐙', price: 21, time: 5.2, station: 'prep', cuisine: 'japanese' },
+  { id: 'dorayaki', name: 'Dorayaki', icon: '🥞', price: 16, time: 3.6, station: 'dessert', cuisine: 'japanese' },
   // Typical French recipes. They only appear on the menu of a French bistro.
   { id: 'croissant', name: 'Croissant amanteigado', icon: '🥐', price: 12, time: 3.2, station: 'oven', cuisine: 'french' },
   { id: 'croque', name: 'Croque monsieur', icon: '🥪', price: 20, time: 5.2, station: 'grill', cuisine: 'french' },
@@ -156,7 +162,13 @@ const DISHES = [
   { id: 'cremeBrulee', name: 'Crème brûlée', icon: '🍮', price: 21, time: 4.4, station: 'dessert', cuisine: 'french' },
   { id: 'macarons', name: 'Macarons de Paris', icon: '🧁', price: 15, time: 3.4, station: 'dessert', cuisine: 'french' },
   { id: 'vinRouge', name: 'Vin rouge da casa', icon: '🍷', price: 22, time: 3.0, station: 'bar', cuisine: 'french' },
-  { id: 'cafeAuLait', name: 'Café au lait', icon: '🥛', price: 11, time: 3.0, station: 'coffee', cuisine: 'french' }
+  { id: 'cafeAuLait', name: 'Café au lait', icon: '🥛', price: 11, time: 3.0, station: 'coffee', cuisine: 'french' },
+  { id: 'soupeOignon', name: "Soupe à l'oignon", icon: '🧅', price: 23, time: 6.4, station: 'oven', cuisine: 'french' },
+  { id: 'boeufBourguignon', name: 'Bœuf bourguignon', icon: '🍲', price: 38, time: 9.2, station: 'oven', cuisine: 'french' },
+  { id: 'confitCanard', name: 'Confit de canard', icon: '🍗', price: 39, time: 8.6, station: 'grill', cuisine: 'french' },
+  { id: 'saladeNicoise', name: 'Salade niçoise', icon: '🥗', price: 26, time: 5.4, station: 'prep', cuisine: 'french' },
+  { id: 'tarteTatin', name: 'Tarte Tatin', icon: '🥧', price: 22, time: 4.6, station: 'dessert', cuisine: 'french' },
+  { id: 'eclair', name: 'Éclair au chocolat', icon: '🍫', price: 18, time: 3.8, station: 'dessert', cuisine: 'french' }
 ];
 const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
 const dishesForStyle = (styleId) => {
@@ -218,6 +230,38 @@ const BUILD_ITEMS = {
   lamp: {
     id: 'lamp', name: 'Luminária de pé', icon: '💡', cost: 90, cat: 'decor',
     desc: 'Luz quente e acolhedora para o salão.', tag: '+charme', rep: 1.1, zone: 'decor'
+  },
+  // Theme decorations: each concept has its own signature pieces. They only
+  // appear in the build catalog while that restaurant style is active.
+  torii: {
+    id: 'torii', name: 'Portal torii', icon: '⛩️', cost: 380, cat: 'decor',
+    desc: 'Um portal vermelho de entrada que dá personalidade à casa japonesa.', tag: '+charme', rep: 1.7,
+    zone: 'decor', style: 'japanese'
+  },
+  paperLantern: {
+    id: 'paperLantern', name: 'Lanterna de papel', icon: '🏮', cost: 170, cat: 'decor',
+    desc: 'Lanterna andon com luz suave para receber os convidados.', tag: '+charme', rep: 1.2,
+    zone: 'decor', style: 'japanese'
+  },
+  zenGarden: {
+    id: 'zenGarden', name: 'Jardim zen', icon: '🪨', cost: 460, cat: 'decor',
+    desc: 'Areia raked, pedras e musgo criam um canto de calma no salão.', tag: '+charme', rep: 1.8,
+    zone: 'decor', style: 'japanese'
+  },
+  flowerCart: {
+    id: 'flowerCart', name: 'Carrinho de flores', icon: '💐', cost: 300, cat: 'decor',
+    desc: 'Flores frescas em um carrinho de madeira para um toque parisiense.', tag: '+charme', rep: 1.3,
+    zone: 'decor', style: 'french'
+  },
+  cheeseTrolley: {
+    id: 'cheeseTrolley', name: 'Carrinho de queijos', icon: '🧀', cost: 540, cat: 'decor',
+    desc: 'Queijos curados e uma tábua de mármore para o serviço à francesa.', tag: '+charme', rep: 1.9,
+    zone: 'decor', style: 'french'
+  },
+  bistroAwning: {
+    id: 'bistroAwning', name: 'Toldo de bistrô', icon: '🎪', cost: 420, cat: 'decor',
+    desc: 'Toldo listrado azul e creme que transporta o salão para Paris.', tag: '+charme', rep: 1.5,
+    zone: 'decor', style: 'french'
   },
   bench: {
     id: 'bench', name: 'Banco de espera', icon: '🪑', cost: 160, cat: 'special',
