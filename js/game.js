@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import {
   $, $$, clamp, lerp, damp, rand, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
+  RESTAURANT_STYLES, DEFAULT_RESTAURANT_STYLE, restaurantStyle, dishCuisine,
   ROOM, DOOR, PAY, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
-  DISHES, DISH_BY_ID, PRICE_LEVELS, MACHINES, isStationType,
-  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
+  DISHES, DISH_BY_ID, dishesForStyle, PRICE_LEVELS, MACHINES, isStationType,
+  BUILD_ITEMS, defaultMenuForStyle, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS
 } from './config.js';
@@ -13,10 +14,10 @@ import {
   renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
   world, envGroup, applySceneQuality
 } from './scene.js';
-import { drawSign, applyTextureQuality } from './textures.js';
+import { drawSign, drawMenuBoard, applyTextureQuality } from './textures.js';
 import {
   makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial,
-  applyEnvironmentReflections
+  applyEnvironmentReflections, applyRestaurantTheme
 } from './mesh.js';
 import {
   buildCounter, buildKitchenDressing, buildFloor, buildWalls,
@@ -39,12 +40,16 @@ function escapeHTML(value) {
   })[char]);
 }
 
-// The default menu keeps only the starter recipes enabled, but every dish id
-// must exist as a key so the UI and save shape stay predictable as recipes are
-// added in later versions.
-function fullDefaultMenu() {
+// The menu keeps a key for every recipe so the save shape stays predictable,
+// but only the recipes that belong to the restaurant concept can be served.
+function dishMatchesStyle(dish, styleId = state.style) {
+  return dishCuisine(dish) === restaurantStyle(styleId).cuisine;
+}
+
+function fullDefaultMenu(styleId = DEFAULT_RESTAURANT_STYLE) {
+  const defaults = defaultMenuForStyle(styleId);
   const menu = {};
-  for (const d of DISHES) menu[d.id] = !!DEFAULT_MENU[d.id];
+  for (const d of DISHES) menu[d.id] = dishMatchesStyle(d, styleId) ? !!defaults[d.id] : false;
   return menu;
 }
 
@@ -56,16 +61,24 @@ const DISH_UNLOCK_MILESTONES = {
   brownie: 5,
   chicken: 3, ribs: 4, risotto: 4, gnocchi: 4,
   ceviche: 3, mojito: 4, tea: 3, latte: 4,
-  tiramisu: 5, acai: 5
+  tiramisu: 5, acai: 5,
+  ramen: 1, yakitori: 1, onigiri: 2, tempura: 3, sushi: 4, matcha: 3,
+  mochi: 4, sake: 2, wagyu: 5,
+  croissant: 1, croque: 1, quiche: 2, ratatouille: 3, steakFrites: 4,
+  cremeBrulee: 3, macarons: 5, vinRouge: 2, cafeAuLait: 4
 };
 
-function fullDefaultUnlockedDishes() {
+function fullDefaultUnlockedDishes(styleId = DEFAULT_RESTAURANT_STYLE) {
   const unlocked = {};
-  for (const d of DISHES) unlocked[d.id] = (DISH_UNLOCK_MILESTONES[d.id] || 1) <= 1;
+  for (const d of DISHES) {
+    unlocked[d.id] = dishMatchesStyle(d, styleId) && (DISH_UNLOCK_MILESTONES[d.id] || 1) <= 1;
+  }
   return unlocked;
 }
 
 function isDishUnlocked(dishId) {
+  const dish = DISH_BY_ID[dishId];
+  if (!dishMatchesStyle(dish || {})) return false;
   if (!state.unlockedDishes || typeof state.unlockedDishes !== 'object') return (DISH_UNLOCK_MILESTONES[dishId] || 1) <= 1;
   return !!state.unlockedDishes[dishId];
 }
@@ -78,7 +91,7 @@ function evaluateDishUnlocks(options = {}) {
   const stars = clamp(Math.floor(clamp(state.reputation, 1, 5)), 1, 5);
   if (!state.unlockedDishes || typeof state.unlockedDishes !== 'object') state.unlockedDishes = fullDefaultUnlockedDishes();
   let changed = false;
-  for (const d of DISHES) {
+  for (const d of dishesForStyle(state.style)) {
     const shouldUnlock = dishUnlockStars(d.id) <= stars;
     if (shouldUnlock && !state.unlockedDishes[d.id]) {
       state.unlockedDishes[d.id] = true;
@@ -101,6 +114,8 @@ const state = {
   muted: false,
   quality: 'quality',
   restaurantName: DEFAULT_RESTAURANT_NAME,
+  style: DEFAULT_RESTAURANT_STYLE,
+  franchiseStyle: DEFAULT_RESTAURANT_STYLE,
   expansion: 0,
   kitchen: 0,
   money: 420,
@@ -147,11 +162,14 @@ const state = {
   elapsed: 0
 };
 
+// The start screen picker stores the concept before the player presses Play.
+let pendingStartStyle = DEFAULT_RESTAURANT_STYLE;
+
 /* ---------------- SAVE / LOAD ---------------- */
 // Bump SAVE_VERSION whenever the persisted shape changes and register the
 // matching upgrade step in SAVE_MIGRATIONS. The storage key itself must never
 // change: keeping it stable is what lets old saves meet new code.
-const SAVE_VERSION = 8;
+const SAVE_VERSION = 9;
 const SAVE_SLOT_COUNT = 3;
 const SAVE_SLOT_KEY = 'sabor-e-cia-save-slot';
 const ACTIVE_SLOT_KEY = 'sabor-e-cia-active-slot-v1';
@@ -204,6 +222,19 @@ const SAVE_MIGRATIONS = {
       stores: data.stores.map((store) => (
         store && typeof store === 'object'
           ? { ...store, prices: { ...(store.prices || {}) } }
+          : store
+      ))
+    };
+  },
+  // v9 introduces restaurant concepts. Older stores become the classic house;
+  // sanitizeStore also fills the field defensively for cloud saves.
+  8: (data) => {
+    if (!Array.isArray(data.stores)) return data;
+    return {
+      ...data,
+      stores: data.stores.map((store) => (
+        store && typeof store === 'object'
+          ? { ...store, style: restaurantStyle(store.style).id }
           : store
       ))
     };
@@ -354,9 +385,11 @@ function emptyStoreStats() {
 // A brand-new branch starts from the same base as the main restaurant, with
 // the permanent Capital de Giro perk applied. It is independent from every
 // other store: only one store is ever loaded into the 3D scene at a time.
-function makeFreshStore(label) {
+function makeFreshStore(label, styleId = DEFAULT_RESTAURANT_STYLE) {
+  const style = restaurantStyle(styleId).id;
   return {
     label,
+    style,
     expansion: 0,
     kitchen: 0,
     money: 420 + franchisePerkLevel('capital') * 250,
@@ -368,8 +401,8 @@ function makeFreshStore(label) {
     dayTime: 0,
     criticVisits: { 4: false, 5: false },
     upgrades: { speed: 0, price: 0, marketing: 0 },
-    menu: fullDefaultMenu(),
-    unlockedDishes: fullDefaultUnlockedDishes(),
+    menu: fullDefaultMenu(style),
+    unlockedDishes: fullDefaultUnlockedDishes(style),
     prices: {},
     furniture: INITIAL_LAYOUT.map((d) => ({ id: uid('f'), type: d.type, x: d.x, z: d.z })),
     staff: [],
@@ -388,6 +421,7 @@ function sanitizeFurnitureList(list) {
 }
 function sanitizeStore(raw, index) {
   const r = raw && typeof raw === 'object' ? raw : {};
+  const styleId = restaurantStyle(r.style).id;
   const uniforms = Array.isArray(r.uniforms) ? r.uniforms.filter((id) => !!UNIFORM_BY_ID[id]) : [];
   const upgrades = {
     speed: clamp(Math.round(r.upgrades?.speed || 0), 0, 5),
@@ -395,17 +429,20 @@ function sanitizeStore(raw, index) {
     marketing: clamp(Math.round(r.upgrades?.marketing || 0), 0, 5)
   };
   const menu = {};
+  const defaultMenu = fullDefaultMenu(styleId);
   for (const d of DISHES) {
-    menu[d.id] = r.menu && r.menu[d.id] !== undefined ? !!r.menu[d.id] : !!DEFAULT_MENU[d.id];
+    menu[d.id] = dishMatchesStyle(d, styleId)
+      ? (r.menu && r.menu[d.id] !== undefined ? !!r.menu[d.id] : !!defaultMenu[d.id])
+      : false;
   }
-  const unlockedDishes = fullDefaultUnlockedDishes();
+  const unlockedDishes = fullDefaultUnlockedDishes(styleId);
   if (r.unlockedDishes && typeof r.unlockedDishes === 'object') {
-    for (const d of DISHES) {
+    for (const d of dishesForStyle(styleId)) {
       if (r.unlockedDishes[d.id] !== undefined) unlockedDishes[d.id] = !!r.unlockedDishes[d.id];
     }
   }
   const reputationForLegacy = clamp(Number(r.reputation) || 2.2, 0.5, 5);
-  for (const d of DISHES) {
+  for (const d of dishesForStyle(styleId)) {
     if (dishUnlockStars(d.id) <= Math.floor(reputationForLegacy)) unlockedDishes[d.id] = true;
   }
   const prices = {};
@@ -420,6 +457,7 @@ function sanitizeStore(raw, index) {
     : (typeof r.label === 'string' && r.label.trim() ? r.label.trim().slice(0, 24) : 'Filial ' + index);
   return {
     label,
+    style: styleId,
     expansion: clamp(Math.round(Number(r.expansion) || 0), 0, EXPANSIONS.length),
     kitchen: clamp(Math.round(Number(r.kitchen) || 0), 0, KITCHEN_EXPANSIONS.length),
     money: Number.isFinite(r.money) ? Math.max(0, r.money) : 420 + franchisePerkLevel('capital') * 250,
@@ -453,6 +491,7 @@ function sanitizeStore(raw, index) {
 function snapshotStore(label = state.storeLabel) {
   return {
     label: label || 'Matriz',
+    style: state.style,
     expansion: state.expansion,
     kitchen: state.kitchen,
     money: Math.round(state.money),
@@ -483,6 +522,7 @@ function snapshotActiveStore() {
 }
 function hydrateStore(store) {
   state.storeLabel = store.label;
+  state.style = restaurantStyle(store.style).id;
   state.expansion = store.expansion;
   state.kitchen = clamp(Math.round(Number(store.kitchen) || 0), 0, KITCHEN_EXPANSIONS.length);
   state.money = store.money;
@@ -544,6 +584,7 @@ function applySave(data) {
   state.franchises = stores.length - 1;
   state.storeIndex = clamp(Math.round(Number(data.storeIndex) || 0), 0, stores.length - 1);
   hydrateStore(stores[state.storeIndex]);
+  state.franchiseStyle = state.style;
 }
 
 // Replace the local slot with a save downloaded from the cloud. The game
@@ -622,7 +663,7 @@ function applyRestaurantName(value, { source = null, persist = true } = {}) {
     : `${GAME_NAME} — Simulador de restaurante`;
   syncNameInputs(source);
   clearTimeout(signTimer);
-  signTimer = setTimeout(() => drawSign(state.restaurantName), 90);
+  signTimer = setTimeout(() => drawSign(state.restaurantName, state.style), 90);
   if (persist) {
     saveSettings();
     if (state.started) writeSave();
@@ -2158,17 +2199,22 @@ function canMakeDish(dishId) {
   return !!station && stationCount(station) > 0;
 }
 function enabledDishes() {
-  return DISHES.filter((d) => state.menu[d.id] && canMakeDish(d.id));
+  return dishesForStyle(state.style).filter((d) => state.menu[d.id] && canMakeDish(d.id));
 }
 // Keep the menu honest whenever the kitchen changes (or a save is loaded).
 function reconcileMenu() {
   let any = false;
+  const cuisine = restaurantStyle(state.style).cuisine;
   for (const d of DISHES) {
+    if (dishCuisine(d) !== cuisine) {
+      state.menu[d.id] = false;
+      continue;
+    }
     if (!canMakeDish(d.id) || !isDishUnlocked(d.id)) state.menu[d.id] = false;
     if (state.menu[d.id]) any = true;
   }
   if (!any) {
-    const fallback = DISHES.find((d) => canMakeDish(d.id) && isDishUnlocked(d.id));
+    const fallback = dishesForStyle(state.style).find((d) => canMakeDish(d.id) && isDishUnlocked(d.id));
     if (fallback) state.menu[fallback.id] = true;
   }
 }
@@ -3856,14 +3902,18 @@ function resetFranchiseProgress() {
   state.franchisePerks = {};
   state.franchiseExchanged = 0;
   state.franchiseConfirm = false;
+  state.franchiseStyle = DEFAULT_RESTAURANT_STYLE;
   state.stores = [];
   state.storeIndex = 0;
   state.storeLabel = 'Matriz';
 }
-function resetStateToNew() {
+function resetStateToNew(styleId = DEFAULT_RESTAURANT_STYLE) {
+  const style = restaurantStyle(styleId).id;
   state.stores = [];
   state.storeIndex = 0;
   state.storeLabel = 'Matriz';
+  state.style = style;
+  state.franchiseStyle = style;
   state.money = 420 + franchisePerkLevel('capital') * 250;
   state.infiniteMoney = false;
   state.uniforms = [];
@@ -3876,8 +3926,8 @@ function resetStateToNew() {
   state.criticVisits = { 4: false, 5: false };
   criticCooldownUntil = 0;
   state.upgrades = { speed: 0, price: 0, marketing: 0 };
-  state.menu = fullDefaultMenu();
-  state.unlockedDishes = fullDefaultUnlockedDishes();
+  state.menu = fullDefaultMenu(style);
+  state.unlockedDishes = fullDefaultUnlockedDishes(style);
   state.prices = {};
   state.furniture = [];
   state.staff = [];
@@ -3929,6 +3979,7 @@ function startGame(continueSave, opts = {}) {
   refreshExpansionGeometry();
   if (save) {
     applySave(save);
+    applyRestaurantTheme(state.style);
     const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 }));
     state.furniture = [];
     if (defs.length) {
@@ -3938,7 +3989,8 @@ function startGame(continueSave, opts = {}) {
       buildInitialFurniture();
     }
   } else {
-    resetStateToNew();
+    resetStateToNew(pendingStartStyle);
+    applyRestaurantTheme(state.style);
     buildInitialFurniture();
   }
   syncKitchenEnvironment();
@@ -4020,6 +4072,8 @@ function enterStore(index, opts = {}) {
   $('#pauseChip').classList.remove('show');
   state.storeIndex = index;
   hydrateStore(target);
+  state.franchiseStyle = state.style;
+  applyRestaurantTheme(state.style);
   const defs = state.furniture.map((f) => ({ id: f.id, type: f.type, x: f.x, z: f.z, rot: f.rot || 0 }));
   state.furniture = [];
   if (defs.length) {
@@ -4074,11 +4128,12 @@ function renderStoreMenu() {
   const items = stores.map((s, i) => {
     const current = i === state.storeIndex;
     const money = s.infiniteMoney ? '∞' : fmtMoney(Math.round(s.money || 0));
+    const style = restaurantStyle(s.style);
     return `<button type="button" class="store-item${current ? ' current' : ''}" data-store="${i}" role="menuitem">
       <span class="si-ico">${i === 0 ? '🏠' : '🏷️'}</span>
       <span class="si-main">
         <span class="si-name">${escapeText(s.label)}${current ? ' <em>aqui</em>' : ''}</span>
-        <span class="si-meta">Dia ${s.day} · ${money} · ${(s.reputation || 0).toFixed(1)}★</span>
+        <span class="si-meta">${style.icon} ${style.short} · Dia ${s.day} · ${money} · ${(s.reputation || 0).toFixed(1)}★</span>
       </span>
       <span class="si-go">${current ? '●' : '›'}</span>
     </button>`;
@@ -4355,10 +4410,11 @@ function recipeCardHTML(d) {
 function renderMenuContent() {
   const active = enabledDishes().length;
   const stars = starTier();
+  const style = restaurantStyle(state.style);
   const fairPct = Math.round((PRICE_LEVELS[fairPriceLevel()] - 1) * 100);
   const fairText = fairPct > 0 ? `até <b>+${fairPct}%</b> sobre a tabela` : 'somente o preço de tabela';
-  return `<p class="manage-section-note">Escolha o que a casa serve e use os botões <b>−</b>/<b>+</b> para ajustar o preço de cada receita. Os clientes comparam o preço com as estrelas da casa: <b>5★</b> sustenta o preço máximo e, hoje, <b>${stars}★</b> sustenta ${fairText}. Acima disso, eles preferem pratos mais baratos e deixam menos gorjeta. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
-    <div class="recipe-grid">${DISHES.map(recipeCardHTML).join('')}</div>`;
+  return `<p class="manage-section-note">${style.icon} <b>${style.name}</b> · receitas típicas desta casa. Escolha o que servir e use os botões <b>−</b>/<b>+</b> para ajustar o preço de cada receita. Os clientes comparam o preço com as estrelas da casa: <b>5★</b> sustenta o preço máximo e, hoje, <b>${stars}★</b> sustenta ${fairText}. Acima disso, eles preferem pratos mais baratos e deixam menos gorjeta. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
+    <div class="recipe-grid">${dishesForStyle(state.style).map(recipeCardHTML).join('')}</div>`;
 }
 function toggleRecipe(id) {
   const d = DISH_BY_ID[id];
@@ -4679,6 +4735,7 @@ function requestFranchise() {
     return;
   }
   state.franchiseConfirm = true;
+  state.franchiseStyle = state.style;
   sfx.click();
   renderManageBody();
 }
@@ -4701,12 +4758,13 @@ function openFranchise() {
   state.francos += totalGain;
   state.franchiseExchanged += exchangeValue;
   const newIndex = state.stores.length;
-  state.stores.push(makeFreshStore('Filial ' + newIndex));
+  const branchStyle = restaurantStyle(state.franchiseStyle);
+  state.stores.push(makeFreshStore('Filial ' + newIndex, branchStyle.id));
   state.franchiseConfirm = false;
   const unit = newIndex;
   closeManage();
   enterStore(newIndex, { silent: true });
-  toast(`Filial ${unit} aberta! +₣${totalGain} (₣${signingGain} de bônus + ₣${exchangeGain} de câmbio).`, 'gold', '🏷️');
+  toast(`Filial ${unit} aberta! ${branchStyle.icon} ${branchStyle.name} · +₣${totalGain} (₣${signingGain} de bônus + ₣${exchangeGain} de câmbio).`, 'gold', '🏷️');
   openManage('franchise');
   writeSave();
 }
@@ -4778,6 +4836,7 @@ function renderFranchiseContent() {
   const storeCards = stores.map((s, i) => {
     const money = s.infiniteMoney ? '∞' : fmtMoney(Math.round(s.money || 0));
     const here = i === currentIdx;
+    const style = restaurantStyle(s.style);
     return `<button type="button" class="store-card${here ? ' current' : ''}" data-store="${i}">
       <div class="sc-head">
         <span class="sc-ico">${i === 0 ? '🏠' : '🏷️'}</span>
@@ -4785,7 +4844,7 @@ function renderFranchiseContent() {
         ${here ? '<span class="sc-badge">Aqui</span>' : ''}
       </div>
       <div class="sc-stats"><span>Dia ${s.day}</span><span>${money}</span><span>${(s.reputation || 0).toFixed(1)}★</span></div>
-      <div class="sc-sub">${i === 0 ? 'Loja principal' : 'Franquia'} · Expansão ${s.expansion}/${EXPANSIONS.length} · ${s.staff.length} func.</div>
+      <div class="sc-sub">${i === 0 ? 'Loja principal' : 'Franquia'} · ${style.icon} ${style.name} · Expansão ${s.expansion}/${EXPANSIONS.length} · ${s.staff.length} func.</div>
       <div class="sc-visit">${here ? 'Você está aqui' : 'Visitar loja →'}</div>
     </button>`;
   }).join('');
@@ -4815,10 +4874,18 @@ function renderFranchiseContent() {
     </button>`;
   };
   const exchangeLocked = !ready && state.franchises === 0;
+  const branchStyle = restaurantStyle(state.franchiseStyle);
+  const branchStyleCards = RESTAURANT_STYLES.map((style) => `
+    <button type="button" class="style-card${style.id === branchStyle.id ? ' active' : ''}" data-franchise-style="${style.id}">
+      <span class="sc-style-ico">${style.icon}</span>
+      <b>${style.short}</b>
+      <span>${style.tagline}</span>
+    </button>`).join('');
   const confirmHtml = state.franchiseConfirm
     ? `<div class="fo-confirm">
-        <div class="fo-confirm-title">Confirmar a abertura?</div>
-        <div class="fo-confirm-sub">A nova filial começa do zero. A loja atual continua disponível na rede.</div>
+        <div class="fo-confirm-title">Escolha o estilo da Filial ${stores.length}</div>
+        <div class="fo-confirm-sub">O novo salão nasce com a cozinha típica deste estilo. A loja atual continua disponível na rede.</div>
+        <div class="style-pick fo-style-pick" role="group" aria-label="Estilo da nova filial">${branchStyleCards}</div>
         <div class="fo-confirm-actions">
           <button type="button" class="fo-cancel" data-franchise="cancel">Cancelar</button>
           <button type="button" class="fo-danger" data-franchise="confirm">Sim, abrir Filial ${stores.length}</button>
@@ -4833,7 +4900,7 @@ function renderFranchiseContent() {
       <div class="fh-main">
         <div class="fh-kicker">Rede de franquias</div>
         <div class="fh-title">${escapeText(state.storeLabel)} · loja ${currentIdx + 1} de ${stores.length}</div>
-        <div class="fh-sub">${state.franchises} filial${state.franchises === 1 ? '' : 'is'} na rede · <b>₣${state.francos}</b> disponíveis</div>
+        <div class="fh-sub">${state.franchises} ${state.franchises === 1 ? 'filial' : 'filiais'} na rede · <b>₣${state.francos}</b> disponíveis</div>
       </div>
     </div>
     <div class="franchise-rate">
@@ -5543,6 +5610,12 @@ function setupCloudUI() {
 
   refreshCloudOnBoot();
 }
+function syncStartStyleUI() {
+  $$('[data-start-style]').forEach((button) => {
+    button.classList.toggle('active', button.dataset.startStyle === pendingStartStyle);
+    button.setAttribute('aria-pressed', button.dataset.startStyle === pendingStartStyle ? 'true' : 'false');
+  });
+}
 function updateStartInfo() {
   const data = readSave();
   if (data) {
@@ -5553,9 +5626,11 @@ function updateStartInfo() {
       : data;
     const moneyLabel = active.infiniteMoney ? '∞' : fmtMoney(active.money || 0);
     const network = stores ? Math.max(0, stores.length - 1) : (Number(data.franchises) || 0);
-    const francoLabel = network > 0 ? ` · ₣${Math.round(Number(data.francos) || 0)} · ${network} filial${network === 1 ? '' : 'is'}` : '';
+    const francoLabel = network > 0 ? ` · ₣${Math.round(Number(data.francos) || 0)} · ${network} ${network === 1 ? 'filial' : 'filiais'}` : '';
     const storeLabel = active.label ? `${active.label} · ` : '';
-    $('#startSaveInfo').textContent = `Continuar: ${storeLabel}Dia ${active.day || 1} · ${moneyLabel} · ${(Number(active.reputation) || 2.2).toFixed(1)}★${francoLabel}`;
+    const style = restaurantStyle(active.style);
+    $('#startSaveInfo').textContent = `Continuar: ${storeLabel}${style.icon} ${style.name} · Dia ${active.day || 1} · ${moneyLabel} · ${(Number(active.reputation) || 2.2).toFixed(1)}★${francoLabel}`;
+    pendingStartStyle = style.id;
     $('#newGameBtn').classList.remove('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Continuar';
   } else {
@@ -5563,6 +5638,7 @@ function updateStartInfo() {
     $('#newGameBtn').classList.add('hidden');
     $('#playBtn').querySelector('.play-txt').textContent = 'Jogar';
   }
+  syncStartStyleUI();
   applyRestaurantName(state.restaurantName, { persist: false });
 }
 
@@ -6022,6 +6098,12 @@ function setupUI() {
     resetFranchiseProgress();
     startGame(false);
   });
+  $$('[data-start-style]').forEach((button) => button.addEventListener('click', () => {
+    pendingStartStyle = restaurantStyle(button.dataset.startStyle).id;
+    syncStartStyleUI();
+    sfx.ensure();
+    sfx.click();
+  }));
   $$('.save-slot-btn').forEach((b) => b.addEventListener('click', () => {
     const slot = normalizeSaveSlot(Number(b.dataset.saveSlot));
     setActiveSlot(slot);
@@ -6053,6 +6135,7 @@ function setupUI() {
     else $('#' + id)?.classList.add('hidden');
   }));
   $('#resetSaveBtn').addEventListener('click', () => {
+    if (state.started) pendingStartStyle = state.style;
     deleteSave();
     resetFranchiseProgress();
     closeHelp();
@@ -6171,6 +6254,13 @@ function setupUI() {
     if (perk) { buyFranchisePerk(perk.dataset.perk); return; }
     const exchange = e.target.closest('[data-exchange]');
     if (exchange) { exchangeMoney(exchange.dataset.exchange); return; }
+    const branchStyle = e.target.closest('[data-franchise-style]');
+    if (branchStyle) {
+      state.franchiseStyle = restaurantStyle(branchStyle.dataset.franchiseStyle).id;
+      sfx.click();
+      renderManageBody();
+      return;
+    }
     const franchise = e.target.closest('[data-franchise]');
     if (franchise) {
       if (franchise.dataset.franchise === 'confirm') openFranchise();
@@ -6194,6 +6284,7 @@ function setupUI() {
 
 let envKitchenLevel = 0;
 let envExpansionLevel = 0;
+let envStyle = DEFAULT_RESTAURANT_STYLE;
 function clearEnvironmentGroup() {
   for (const child of envGroup.children.slice()) {
     envGroup.remove(child);
@@ -6205,10 +6296,14 @@ function clearEnvironmentGroup() {
 function buildEnvironment() {
   envKitchenLevel = state.kitchen;
   envExpansionLevel = state.expansion;
+  envStyle = state.style;
+  applyRestaurantTheme(state.style);
+  drawSign(state.restaurantName, state.style);
+  drawMenuBoard(state.style);
   buildOutdoors();
-  buildFloor(state.kitchen);
-  buildWalls(state.kitchen, state.expansion);
-  buildCounter(state.kitchen);
+  buildFloor(state.kitchen, state.style);
+  buildWalls(state.kitchen, state.expansion, state.style);
+  buildCounter(state.kitchen, state.style);
   buildKitchenDressing(state.kitchen);
   // The room never moves, so batch it into a handful of material groups.
   mergeStaticByMaterial(envGroup);
@@ -6221,7 +6316,7 @@ function rebuildEnvironment() {
   applyEnvironmentReflections(state.quality === 'quality');
 }
 function syncKitchenEnvironment() {
-  if (envKitchenLevel !== state.kitchen || envExpansionLevel !== state.expansion) rebuildEnvironment();
+  if (envKitchenLevel !== state.kitchen || envExpansionLevel !== state.expansion || envStyle !== state.style) rebuildEnvironment();
   updateBuildGrid();
 }
 function freezeStaticGroup(group) {

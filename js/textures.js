@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { renderer } from './scene.js';
-import { rand } from './config.js';
+import { rand, restaurantStyle, dishesForStyle } from './config.js';
 
 /* ============================================================
    PROCEDURAL TEXTURES
@@ -42,6 +42,49 @@ const floorTex = canvasTexture(512, 512, (ctx, w, h) => {
   noiseOnCanvas(ctx, w, h, 1400, 0.06);
 }, 5, 4.6);
 
+// Japanese houses get woven tatami mats instead of the checkerboard floor.
+const tatamiTex = canvasTexture(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#b7ab7c';
+  ctx.fillRect(0, 0, w, h);
+  const cols = 4, rows = 4, cw = w / cols, ch = h / rows;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const px = x * cw, py = y * ch;
+    ctx.fillStyle = (x + y) % 2 === 0 ? '#c1b586' : '#b2a677';
+    ctx.fillRect(px, py, cw, ch);
+    // Woven straw lines.
+    ctx.strokeStyle = 'rgba(90,78,48,.16)';
+    ctx.lineWidth = 1;
+    for (let i = 4; i < ch; i += 7) {
+      ctx.beginPath(); ctx.moveTo(px + 3, py + i); ctx.lineTo(px + cw - 3, py + i); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(55,64,38,.55)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(px + 3, py + 3, cw - 6, ch - 6);
+    ctx.strokeStyle = 'rgba(235,226,190,.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + 8, py + 8, cw - 16, ch - 16);
+  }
+  noiseOnCanvas(ctx, w, h, 1200, 0.05);
+}, 4, 3.7);
+
+// French bistros read instantly with a small dark-and-cream checkerboard.
+const bistroTex = canvasTexture(512, 512, (ctx, w, h) => {
+  const n = 8, s = w / n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    ctx.fillStyle = (x + y) % 2 === 0 ? '#e9e0cd' : '#39434f';
+    ctx.fillRect(x * s, y * s, s, s);
+    ctx.strokeStyle = 'rgba(40,36,30,.18)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x * s + 1, y * s + 1, s - 2, s - 2);
+  }
+  noiseOnCanvas(ctx, w, h, 900, 0.05);
+}, 6, 5.5);
+const FLOOR_TEXTURE_BY_STYLE = { checker: floorTex, tatami: tatamiTex, bistro: bistroTex };
+const floorTextureForStyle = (styleId) => {
+  const style = restaurantStyle(styleId);
+  return FLOOR_TEXTURE_BY_STYLE[style.floor] || floorTex;
+};
+
 // The facade sign is redrawn whenever the player renames the restaurant.
 const SIGN_W = 1024;
 const SIGN_H = 288;
@@ -52,26 +95,44 @@ const signTex = new THREE.CanvasTexture(signCanvas);
 signTex.colorSpace = THREE.SRGBColorSpace;
 signTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 textureList.push(signTex);
-function drawSign(name) {
+function drawSign(name, styleId = 'classic') {
+  const style = restaurantStyle(styleId);
+  const skin = style.sign;
   const w = SIGN_W;
   const h = SIGN_H;
   const ctx = signCanvas.getContext('2d');
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#2c1d14');
-  grad.addColorStop(1, '#140d08');
+  grad.addColorStop(0, skin.bg1);
+  grad.addColorStop(1, skin.bg2);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#c9a24a';
+  ctx.strokeStyle = skin.accent;
   ctx.lineWidth = 9;
   ctx.strokeRect(15, 15, w - 30, h - 30);
   ctx.strokeStyle = 'rgba(255,226,170,.28)';
   ctx.lineWidth = 2;
   ctx.strokeRect(31, 31, w - 62, h - 62);
+  if (style.id === 'japanese') {
+    // A soft red sun echoes the paper lanterns in the room.
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = '#d4452f';
+    ctx.beginPath();
+    ctx.arc(w * 0.14, h * 0.5, 66, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (style.id === 'french') {
+    // Slim tricolour stripe at the bottom edge.
+    const stripe = [['#2b4b8f', 0.26], ['#f4efe4', 0.5], ['#b73a3a', 0.74]];
+    for (const [color, x] of stripe) {
+      ctx.fillStyle = color;
+      ctx.fillRect(w * x - 18, h - 34, 36, 6);
+    }
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(255,190,90,.85)';
   ctx.shadowBlur = 30;
-  ctx.fillStyle = '#ffe8b8';
+  ctx.fillStyle = skin.title;
   const label = String(name || 'Mini Restaurante').trim() || 'Mini Restaurante';
   const maxWidth = w * 0.82;
   let size = 118;
@@ -82,9 +143,9 @@ function drawSign(name) {
   } while (true);
   ctx.fillText(label, w / 2, h * 0.43);
   ctx.shadowBlur = 14;
-  ctx.fillStyle = '#e7bf7a';
+  ctx.fillStyle = skin.sub;
   ctx.font = '600 34px "Trebuchet MS", system-ui, sans-serif';
-  ctx.fillText('C O Z I N H A   A R T E S A N A L', w / 2, h * 0.8);
+  ctx.fillText(skin.subtitle, w / 2, h * 0.8);
   ctx.shadowBlur = 0;
   ctx.strokeStyle = 'rgba(255,214,150,.5)';
   ctx.lineWidth = 2;
@@ -180,25 +241,38 @@ const marbleTex = canvasTexture(256, 256, (ctx, w, h) => {
   noiseOnCanvas(ctx, w, h, 500, 0.035);
 }, 1, 1);
 
-const menuBoardTex = canvasTexture(512, 384, (ctx, w, h) => {
+const menuBoardCanvas = document.createElement('canvas');
+menuBoardCanvas.width = 512;
+menuBoardCanvas.height = 384;
+const menuBoardTex = new THREE.CanvasTexture(menuBoardCanvas);
+menuBoardTex.colorSpace = THREE.SRGBColorSpace;
+menuBoardTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+textureList.push(menuBoardTex);
+function drawMenuBoard(styleId = 'classic') {
+  const style = restaurantStyle(styleId);
+  const ctx = menuBoardCanvas.getContext('2d');
+  const w = menuBoardCanvas.width, h = menuBoardCanvas.height;
   ctx.fillStyle = '#24332c'; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 6; ctx.strokeRect(12, 12, w - 24, h - 24);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f4e8c8';
-  ctx.font = 'bold 38px Georgia';
-  ctx.fillText('MENU DO DIA', w / 2, 66);
+  ctx.font = 'bold 34px Georgia';
+  ctx.fillText(style.id === 'classic' ? 'MENU DO DIA' : style.name.toUpperCase(), w / 2, 60);
   ctx.strokeStyle = 'rgba(244,232,200,.35)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(110, 82); ctx.lineTo(w - 110, 82); ctx.stroke();
-  ctx.textAlign = 'left'; ctx.font = '26px Georgia';
-  const items = [['Burger da casa', '$18'], ['Pizza margherita', '$21'], ['Salada fresca', '$15'], ['Bolo de cenoura', '$13'], ['Café coado', '$9']];
-  items.forEach((it, i) => {
-    const y = 128 + i * 44;
-    ctx.fillStyle = '#e9dcc0'; ctx.fillText(it[0], 64, y);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#f5b942'; ctx.fillText(it[1], w - 64, y); ctx.textAlign = 'left';
+  ctx.beginPath(); ctx.moveTo(110, 78); ctx.lineTo(w - 110, 78); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.font = '22px Georgia';
+  const items = dishesForStyle(style.id).slice(0, 5);
+  items.forEach((dish, i) => {
+    const y = 122 + i * 45;
+    const label = dish.name.length > 23 ? dish.name.slice(0, 22) + '…' : dish.name;
+    ctx.fillStyle = '#e9dcc0'; ctx.fillText(label, 56, y);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#f5b942'; ctx.fillText('$' + dish.price, w - 56, y); ctx.textAlign = 'left';
   });
   ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(244,232,200,.55)'; ctx.font = 'italic 18px Georgia';
-  ctx.fillText('feito com carinho ♥', w / 2, h - 34);
-});
+  ctx.fillText(style.id === 'japanese' ? 'いただきます ♥' : style.id === 'french' ? 'bon appétit ♥' : 'feito com carinho ♥', w / 2, h - 30);
+  menuBoardTex.needsUpdate = true;
+}
+drawMenuBoard('classic');
 
 const artTexA = canvasTexture(256, 320, (ctx, w, h) => {
   ctx.fillStyle = '#f3e5cb'; ctx.fillRect(0, 0, w, h);
@@ -216,6 +290,78 @@ const artTexB = canvasTexture(320, 256, (ctx, w, h) => {
   ctx.fillStyle = '#c98668'; ctx.fillRect(40, 190, 240, 12);
 });
 
+// Themed framed art keeps the walls in character with each restaurant concept.
+const artJpTexA = canvasTexture(256, 320, (ctx, w, h) => {
+  ctx.fillStyle = '#f0e7d4'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#c8432f';
+  ctx.beginPath(); ctx.arc(88, 96, 50, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a5d6b';
+  ctx.beginPath();
+  ctx.moveTo(40, 230); ctx.lineTo(128, 130); ctx.lineTo(216, 230); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#eef1ea';
+  ctx.beginPath();
+  ctx.moveTo(92, 166); ctx.lineTo(128, 130); ctx.lineTo(164, 166);
+  ctx.lineTo(150, 166); ctx.lineTo(140, 156); ctx.lineTo(128, 170);
+  ctx.lineTo(116, 156); ctx.lineTo(106, 166); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2f6f6a'; ctx.lineWidth = 5;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.arc(38 + i * 60, 270, 24, Math.PI, 0);
+    ctx.stroke();
+  }
+});
+const artJpTexB = canvasTexture(320, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#efe6d2'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#4e6b45'; ctx.lineWidth = 11;
+  for (const x of [70, 150, 232]) {
+    ctx.beginPath(); ctx.moveTo(x, 236); ctx.lineTo(x, 30); ctx.stroke();
+  }
+  ctx.lineWidth = 6;
+  for (let i = 0; i < 9; i++) {
+    ctx.strokeStyle = i % 2 ? '#6f8b57' : '#8aa06a';
+    ctx.beginPath(); ctx.moveTo(150, 210 - i * 18); ctx.lineTo(150 + (i % 2 ? 42 : -42), 195 - i * 18); ctx.stroke();
+  }
+  ctx.fillStyle = '#b23a30';
+  ctx.fillRect(236, 172, 34, 34);
+  ctx.fillStyle = '#f4e8d2';
+  ctx.font = 'bold 22px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('和', 253, 197);
+});
+const artFrTexA = canvasTexture(256, 320, (ctx, w, h) => {
+  ctx.fillStyle = '#f1eadb'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#4b5566'; ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(128, 30); ctx.lineTo(128, 270);
+  ctx.moveTo(90, 100); ctx.lineTo(166, 100);
+  ctx.moveTo(92, 270); ctx.lineTo(164, 270);
+  ctx.moveTo(84, 170); ctx.lineTo(172, 170);
+  ctx.stroke();
+  ctx.lineWidth = 4;
+  for (const y of [128, 152, 196, 220]) {
+    ctx.beginPath(); ctx.moveTo(94, y); ctx.lineTo(162, y); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(128, 134, 18, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = '#2b4b8f'; ctx.fillRect(44, 270, 44, 8);
+  ctx.fillStyle = '#f4efe4'; ctx.fillRect(88, 270, 44, 8);
+  ctx.fillStyle = '#b73a3a'; ctx.fillRect(132, 270, 44, 8);
+});
+const artFrTexB = canvasTexture(320, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#efe6d5'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#7a2f35';
+  ctx.fillRect(46, 96, 26, 108);
+  ctx.fillRect(46, 68, 26, 30);
+  ctx.fillStyle = '#c9a24a';
+  ctx.fillRect(45, 62, 28, 8);
+  ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(120, 74); ctx.lineTo(154, 198); ctx.lineTo(188, 74); ctx.stroke();
+  ctx.strokeStyle = '#6d4a2f'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(220, 200); ctx.lineTo(250, 84); ctx.stroke();
+  ctx.fillStyle = '#d8b36b';
+  ctx.beginPath(); ctx.ellipse(246, 100, 16, 34, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4b5566'; ctx.font = 'italic 24px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('BISTRÔ', 160, 232);
+});
+
 
 /* Anisotropic filtering is one of the cheapest quality knobs to turn: quality
    mode uses 8x for crisp grazing angles, performance mode keeps just enough
@@ -230,6 +376,8 @@ function applyTextureQuality(mode) {
 }
 
 export {
-  canvasTexture, noiseOnCanvas, floorTex, kitchenTex, woodTex, darkWoodTex, marbleTex,
-  menuBoardTex, artTexA, artTexB, signTex, drawSign, chalkTex, applyTextureQuality
+  canvasTexture, noiseOnCanvas, floorTex, tatamiTex, bistroTex, floorTextureForStyle,
+  kitchenTex, woodTex, darkWoodTex, marbleTex,
+  menuBoardTex, drawMenuBoard, artTexA, artTexB, artJpTexA, artJpTexB, artFrTexA, artFrTexB,
+  signTex, drawSign, chalkTex, applyTextureQuality
 };

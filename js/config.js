@@ -33,6 +33,60 @@ const SUPABASE_ANON_KEY = '';
 const GAME_NAME = 'Mini Restaurante 3D';
 const DEFAULT_RESTAURANT_NAME = 'Mini Restaurante';
 const MAX_RESTAURANT_NAME = 24;
+// The player picks one of these concepts when opening the main restaurant or a
+// new branch. Each concept changes the room's materials, sign and menu board,
+// adds a few signature decorations and unlocks its own typical recipes.
+const RESTAURANT_STYLES = [
+  {
+    id: 'classic', name: 'Casa Clássica', short: 'Padrão', icon: '🍽️', cuisine: 'classic',
+    tagline: 'Madeira, tijolo e receitas caseiras',
+    desc: 'O restaurante aconchegante de sempre, com móveis de madeira, paredes claras e um cardápio variado.',
+    floor: 'checker',
+    palette: {
+      wall: '#eadbc3', wallWarm: '#e4cfae', trim: '#6e472c', wood: '#a86b3d',
+      woodDark: '#5e3b24', woodLight: '#c98f56', marble: '#eee6d7', seat: '#8c4b3a',
+      fabric: '#d9c3a1', terracotta: '#c96c4e', brass: '#c59a4d'
+    },
+    sign: {
+      bg1: '#2c1d14', bg2: '#140d08', accent: '#c9a24a', title: '#ffe8b8',
+      sub: '#e7bf7a', subtitle: 'C O Z I N H A   A R T E S A N A L'
+    }
+  },
+  {
+    id: 'japanese', name: 'Cozinha Japonesa', short: 'Japonesa', icon: '🍣', cuisine: 'japanese',
+    tagline: 'Sushi, ramen e lanternas de papel',
+    desc: 'Madeira escura, tatame, lanternas vermelhas e um balcão de sushi para uma casa japonesa acolhedora.',
+    floor: 'tatami',
+    palette: {
+      wall: '#dfd5bd', wallWarm: '#c9b997', trim: '#3f2b21', wood: '#7d4d30',
+      woodDark: '#35211b', woodLight: '#a87545', marble: '#cfc5b0', seat: '#7d2f2c',
+      fabric: '#a8443a', terracotta: '#8f3b2e', brass: '#a97f3f'
+    },
+    sign: {
+      bg1: '#1c2a3a', bg2: '#0d141d', accent: '#b98a4a', title: '#fff0d2',
+      sub: '#e8c07a', subtitle: 'C U L I N Á R I A   J A P O N E S A'
+    }
+  },
+  {
+    id: 'french', name: 'Bistrô Francês', short: 'Francesa', icon: '🥐', cuisine: 'french',
+    tagline: 'Croissants, vinho e mármore',
+    desc: 'Piso xadrez, toldo listrado, mármore no balcão e uma carta com clássicos de bistrô parisiense.',
+    floor: 'bistro',
+    palette: {
+      wall: '#f0e6d5', wallWarm: '#e2d3bd', trim: '#2f3c56', wood: '#9a6a42',
+      woodDark: '#463327', woodLight: '#c28c55', marble: '#f3eee4', seat: '#35506f',
+      fabric: '#dfe3ea', terracotta: '#b25b45', brass: '#c9a24a'
+    },
+    sign: {
+      bg1: '#1b2333', bg2: '#0d1119', accent: '#c9a24a', title: '#fff4dd',
+      sub: '#e8cf9a', subtitle: 'C U I S I N E   F R A N Ç A I S E'
+    }
+  }
+];
+const DEFAULT_RESTAURANT_STYLE = 'classic';
+const RESTAURANT_STYLE_BY_ID = Object.fromEntries(RESTAURANT_STYLES.map((s) => [s.id, s]));
+const restaurantStyle = (id) => RESTAURANT_STYLE_BY_ID[id] || RESTAURANT_STYLE_BY_ID[DEFAULT_RESTAURANT_STYLE];
+const dishCuisine = (dish) => dish?.cuisine || 'classic';
 // Keeps the name safe for canvas text and localStorage while allowing accents.
 const sanitizeRestaurantName = (value) => {
   const name = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_RESTAURANT_NAME);
@@ -82,9 +136,33 @@ const DISHES = [
   { id: 'tea', name: 'Chá gelado', icon: '🧋', price: 10, time: 2.6, station: 'bar' },
   { id: 'latte', name: 'Latte caramelado', icon: '☕', price: 15, time: 3.6, station: 'coffee' },
   { id: 'tiramisu', name: 'Tiramisu', icon: '🍰', price: 23, time: 4.8, station: 'dessert' },
-  { id: 'acai', name: 'Açaí na tigela', icon: '🫐', price: 19, time: 4.0, station: 'dessert' }
+  { id: 'acai', name: 'Açaí na tigela', icon: '🫐', price: 19, time: 4.0, station: 'dessert' },
+  // Typical Japanese recipes. They only appear on the menu of a Japanese house.
+  { id: 'ramen', name: 'Ramen da casa', icon: '🍜', price: 28, time: 7.2, station: 'oven', cuisine: 'japanese' },
+  { id: 'yakitori', name: 'Yakitori na brasa', icon: '🍢', price: 22, time: 5.6, station: 'grill', cuisine: 'japanese' },
+  { id: 'onigiri', name: 'Onigiri de salmão', icon: '🍙', price: 14, time: 3.4, station: 'prep', cuisine: 'japanese' },
+  { id: 'tempura', name: 'Tempura crocante', icon: '🍤', price: 25, time: 6.2, station: 'grill', cuisine: 'japanese' },
+  { id: 'sushi', name: 'Sushi do balcão', icon: '🍣', price: 30, time: 5.4, station: 'prep', cuisine: 'japanese' },
+  { id: 'matcha', name: 'Matcha latte', icon: '🍵', price: 14, time: 3.4, station: 'coffee', cuisine: 'japanese' },
+  { id: 'mochi', name: 'Mochi de morango', icon: '🍡', price: 17, time: 3.8, station: 'dessert', cuisine: 'japanese' },
+  { id: 'sake', name: 'Saquê gelado', icon: '🍶', price: 19, time: 3.0, station: 'bar', cuisine: 'japanese' },
+  { id: 'wagyu', name: 'Wagyu teppan', icon: '🥩', price: 42, time: 9.0, station: 'grill', cuisine: 'japanese' },
+  // Typical French recipes. They only appear on the menu of a French bistro.
+  { id: 'croissant', name: 'Croissant amanteigado', icon: '🥐', price: 12, time: 3.2, station: 'oven', cuisine: 'french' },
+  { id: 'croque', name: 'Croque monsieur', icon: '🥪', price: 20, time: 5.2, station: 'grill', cuisine: 'french' },
+  { id: 'quiche', name: 'Quiche lorraine', icon: '🥧', price: 22, time: 6.0, station: 'oven', cuisine: 'french' },
+  { id: 'ratatouille', name: 'Ratatouille provençal', icon: '🍆', price: 24, time: 6.8, station: 'oven', cuisine: 'french' },
+  { id: 'steakFrites', name: 'Steak frites', icon: '🥩', price: 34, time: 8.4, station: 'grill', cuisine: 'french' },
+  { id: 'cremeBrulee', name: 'Crème brûlée', icon: '🍮', price: 21, time: 4.4, station: 'dessert', cuisine: 'french' },
+  { id: 'macarons', name: 'Macarons de Paris', icon: '🧁', price: 15, time: 3.4, station: 'dessert', cuisine: 'french' },
+  { id: 'vinRouge', name: 'Vin rouge da casa', icon: '🍷', price: 22, time: 3.0, station: 'bar', cuisine: 'french' },
+  { id: 'cafeAuLait', name: 'Café au lait', icon: '🥛', price: 11, time: 3.0, station: 'coffee', cuisine: 'french' }
 ];
 const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d]));
+const dishesForStyle = (styleId) => {
+  const cuisine = restaurantStyle(styleId).cuisine;
+  return DISHES.filter((d) => dishCuisine(d) === cuisine);
+};
 
 // Per-dish price tiers chosen by the player in Gerenciar -> Cardápio.
 // Level 0 keeps the base price; each step raises revenue. Customers compare
@@ -183,6 +261,14 @@ const BUILD_ITEMS = {
   }
 };
 const DEFAULT_MENU = { burger: true, pizza: true, salad: false, cake: false, coffee: false, drink: false, sundae: false };
+// Each concept starts with its two signature recipes enabled, one for the
+// starting grill and one for the starting oven. The rest unlocks with stars.
+const DEFAULT_MENU_BY_STYLE = {
+  classic: DEFAULT_MENU,
+  japanese: { ramen: true, yakitori: true },
+  french: { croissant: true, croque: true }
+};
+const defaultMenuForStyle = (styleId) => DEFAULT_MENU_BY_STYLE[restaurantStyle(styleId).id] || DEFAULT_MENU;
 
 const UPGRADES = {
   speed: {
@@ -354,9 +440,10 @@ const UNIFORM_BY_ID = Object.fromEntries(UNIFORMS.map((u) => [u.id, u]));
 export {
   $, $$, clamp, lerp, damp, rand, randInt, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, SUPABASE_URL, SUPABASE_ANON_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
+  RESTAURANT_STYLES, RESTAURANT_STYLE_BY_ID, DEFAULT_RESTAURANT_STYLE, restaurantStyle, dishCuisine,
   ROOM, DOOR, PAY, KITCHEN, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
-  DISHES, DISH_BY_ID, PRICE_LEVELS, MACHINES, STATION_TYPES, isStationType, stationName,
-  BUILD_ITEMS, DEFAULT_MENU, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
+  DISHES, DISH_BY_ID, dishesForStyle, PRICE_LEVELS, MACHINES, STATION_TYPES, isStationType, stationName,
+  BUILD_ITEMS, DEFAULT_MENU, DEFAULT_MENU_BY_STYLE, defaultMenuForStyle, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS
 };
