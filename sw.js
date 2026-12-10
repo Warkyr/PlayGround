@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-restaurante-3d-v4';
+const CACHE_NAME = 'mini-restaurante-3d-v5';
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const APP_SHELL = [
   './js/sound.js',
   './js/textures.js',
   './js/characters.js',
+  './js/i18n.js',
   './js/expansion.js'
 ];
 const THREE_CDN_PREFIX = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
