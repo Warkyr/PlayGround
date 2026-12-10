@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-restaurante-3d-v2';
+const CACHE_NAME = 'mini-restaurante-3d-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -69,17 +69,16 @@ self.addEventListener('fetch', (event) => {
       return;
     }
 
+    // Network-first keeps deployed updates visible immediately; the cache is
+    // only a fallback for offline play or a slow connection.
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const update = fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        }).catch(() => cached);
-        return cached || update;
-      })
+      fetch(request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      }).catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
     );
     return;
   }
