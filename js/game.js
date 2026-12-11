@@ -4798,8 +4798,8 @@ function transferMainToBranch(rawAmount, targetIndex) {
   renderAllPanels();
   writeSave();
   toast(state.language === 'en'
-    ? `Transfer sent: ${fmtMoney(amount)} from main store → ${fmtMoney(received)} at ${destination.label}. Fee: 25%.`
-    : `Câmbio enviado: ${fmtMoney(amount)} da matriz → ${fmtMoney(received)} em ${destination.label}. Taxa: 25%.`, 'gold', '💱');
+    ? `Conversion sent: ${fmtMoney(amount)} from the main store → ${fmtMoney(received)} at ${destination.label}. Fee: 25%.`
+    : `Conversão enviada: ${fmtMoney(amount)} da matriz → ${fmtMoney(received)} em ${destination.label}. Taxa: 25%.`, 'gold', '💱');
   sfx.click();
   return true;
 }
@@ -4954,9 +4954,8 @@ function renderExchangeContent() {
   const reqs = franchiseRequirements();
   const ready = reqs.every((r) => r.ok);
   const rate = franchiseDollarsPerFranco();
-  const exchangeGain = francosFor(state.money);
-  const canExchange = (ready || state.franchises > 0) && state.money >= rate;
   const en = state.language === 'en';
+  const canExchange = (ready || state.franchises > 0) && state.money >= rate;
   const exchangeBtn = (value, label) => {
     const amount = value === 'all' ? Math.floor(state.money) : value;
     const gain = francosFor(amount);
@@ -4966,26 +4965,49 @@ function renderExchangeContent() {
   };
   const exchangeLocked = !ready && state.franchises === 0;
   const stores = ensureStoreSnapshots();
+  const mainStore = stores[0] || {};
+  const mainMoney = mainStore.infiniteMoney ? Infinity : Math.max(0, Math.floor(Number(mainStore.money) || 0));
+  const mainBalance = mainStore.infiniteMoney ? '∞' : fmtMoney(mainMoney);
+  const hasBranches = stores.length > 1;
   const branchOptions = stores.slice(1).map((store, offset) => {
     const index = offset + 1;
     return `<option value="${index}">${escapeText(store.label)} · ${store.infiniteMoney ? '∞' : fmtMoney(Math.round(store.money || 0))}</option>`;
   }).join('');
-  const transferSection = state.franchises > 0 ? `
-    <div class="franchise-section-title">${en ? 'Main store to branch transfer' : 'Câmbio da matriz para filial'}</div>
-    <div class="branch-transfer">
-      <div class="bt-row">
-        <label for="branchTransferAmount">${en ? 'Amount from main store' : 'Valor da matriz'}</label>
-        <input id="branchTransferAmount" class="bt-input" type="number" inputmode="numeric" min="1" step="1" placeholder="${en ? 'e.g. 1000' : 'Ex.: 1000'}" />
+  const transferSection = `
+    <div class="franchise-section-title">${en ? 'Main store → branch conversion' : 'Conversão matriz → filial'}</div>
+    <div class="franchise-rate exchange-convert">
+      <div class="fr-head">
+        <div>
+          <div class="fr-title">💱 ${en ? 'Currency conversion' : 'Conversão de moeda'}</div>
+          <div class="fr-sub">${en
+            ? 'Choose any amount from the main store cash. The branch receives 75%; the fee is 25%.'
+            : 'Escolha qualquer valor do caixa da matriz. A filial recebe 75%; a taxa é de 25%.'}</div>
+        </div>
+        <div class="fr-rate">${mainBalance} <span>${en ? 'at main store' : 'na matriz'}</span></div>
       </div>
-      <div class="bt-row">
-        <label for="branchTransferTarget">${en ? 'Destination branch' : 'Filial de destino'}</label>
-        <select id="branchTransferTarget" class="bt-select">${branchOptions}</select>
+      <div class="branch-transfer">
+        <div class="bt-row">
+          <label for="branchTransferAmount">${en ? 'Free amount' : 'Valor livre'} <small>${en ? 'any whole amount' : 'qualquer valor inteiro'}</small></label>
+          <div class="bt-inline">
+            <input id="branchTransferAmount" class="bt-input" type="number" inputmode="numeric" min="1" step="1" placeholder="${en ? 'e.g. 1000' : 'Ex.: 1000'}" ${hasBranches ? '' : 'disabled'} />
+            <button type="button" class="bt-max" data-transfer-max ${hasBranches && Number.isFinite(mainMoney) && mainMoney > 0 ? '' : 'disabled'}>${en ? 'Max' : 'Máx.'}</button>
+          </div>
+        </div>
+        <div class="bt-row">
+          <label for="branchTransferTarget">${en ? 'Destination branch' : 'Filial de destino'}</label>
+          <select id="branchTransferTarget" class="bt-select" ${hasBranches ? '' : 'disabled'}>
+            ${hasBranches ? branchOptions : `<option value="">${en ? 'No branches yet' : 'Nenhuma filial ainda'}</option>`}
+          </select>
+        </div>
+        <div class="bt-preview" id="branchTransferPreview">${hasBranches
+          ? (en ? 'Fee: 25% · the branch receives 75% of the amount.' : 'Taxa de 25% · a filial recebe 75% do valor.')
+          : (en ? 'Open a branch in the Franchise tab to enable the conversion.' : 'Abra uma filial na aba Franquia para liberar a conversão.')}</div>
+        <button type="button" class="bt-send" data-transfer-to-branch disabled>${en ? 'Convert to branch' : 'Converter para filial'}</button>
       </div>
-      <div class="bt-preview" id="branchTransferPreview">${en ? 'Fee: 25% · the branch receives 75% of the amount.' : 'Taxa de 25% · a filial recebe 75% do valor.'}</div>
-      <button type="button" class="bt-send" data-transfer-to-branch disabled>${en ? 'Transfer cash' : 'Transferir dinheiro'}</button>
-    </div>` : `
-    <div class="franchise-section-title">${en ? 'Main store to branch transfer' : 'Câmbio da matriz para filial'}</div>
-    <p class="manage-section-note">${en ? 'Open a branch in the Franchise tab to transfer money from the main store.' : 'Abra uma filial na aba Franquia para transferir dinheiro da matriz.'}</p>`;
+      <div class="fr-note">${en
+        ? 'The full amount leaves the main store cash. The 25% conversion fee is retained and 75% arrives at the selected branch.'
+        : 'O valor total sai do caixa da matriz. A taxa de conversão de 25% fica retida e 75% chegam à filial escolhida.'}</div>
+    </div>`;
   return `
     <div class="franchise-hero">
       <div class="fh-badge">₣</div>
@@ -4995,11 +5017,12 @@ function renderExchangeContent() {
         <div class="fh-sub">${state.franchises} ${state.franchises === 1 ? (en ? 'branch' : 'filial') : (en ? 'branches' : 'filiais')} ${en ? 'in the network' : 'na rede'} · <b>₣${state.francos}</b> ${en ? 'available' : 'disponíveis'} · ${fmtMoney(state.money)} ${en ? 'cash' : 'em caixa'}</div>
       </div>
     </div>
+    ${transferSection}
     <div class="franchise-rate">
       <div class="fr-head">
         <div>
-          <div class="fr-title">💱 ${en ? 'House exchange' : 'Câmbio da casa'}</div>
-          <div class="fr-sub">${en ? 'Each franchise and Preferred Exchange improve the rate.' : 'Cada franquia e o Câmbio Preferencial melhoram a taxa.'}</div>
+          <div class="fr-title">₣ ${en ? 'Buy francos' : 'Comprar francos'}</div>
+          <div class="fr-sub">${en ? 'Use francos to open branches and buy permanent perks.' : 'Use francos para abrir filiais e comprar vantagens permanentes.'}</div>
         </div>
         <div class="fr-rate">${fmtMoney(rate)} <span>→</span> ₣1</div>
       </div>
@@ -5009,8 +5032,7 @@ function renderExchangeContent() {
           : `${exchangeBtn(1000, '$1.000')}${exchangeBtn(5000, '$5.000')}${exchangeBtn('all', (en ? 'All' : 'Tudo') + ' (' + fmtMoney(state.money) + ')')}`}
       </div>
       <div class="fr-note">${en ? 'The exchange turns current cash into permanent francos. Choose how much to convert: keep it for the dining room or invest in the network.' : 'O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.'}</div>
-    </div>
-    ${transferSection}`;
+    </div>`;
 }
 
 function renderFranchiseContent() {
@@ -5262,25 +5284,66 @@ function renderManageBody() {
     const targetSelect = $('#branchTransferTarget');
     const preview = $('#branchTransferPreview');
     const sendButton = body.querySelector('[data-transfer-to-branch]');
+    const maxButton = body.querySelector('[data-transfer-max]');
     const updateTransferPreview = () => {
-      if (!amountInput || !preview || !sendButton) return;
-      const amount = Math.floor(Number(amountInput.value));
+      if (!preview || !sendButton) return;
+      const stores = ensureStoreSnapshots();
+      const source = stores[0];
+      const available = source?.infiniteMoney ? Infinity : Math.max(0, Math.floor(Number(source?.money) || 0));
+      const hasBranches = stores.length > 1;
+      const en = state.language === 'en';
+      if (!hasBranches) {
+        preview.textContent = en
+          ? 'Open a branch in the Franchise tab to enable the conversion.'
+          : 'Abra uma filial na aba Franquia para liberar a conversão.';
+        preview.classList.remove('ok');
+        preview.classList.add('bad');
+        sendButton.disabled = true;
+        return;
+      }
+      const raw = amountInput ? amountInput.value.trim() : '';
+      const amount = Math.floor(Number(raw));
       const received = Number.isFinite(amount) && amount > 0 ? Math.floor(amount * 0.75) : 0;
-      ensureStoreSnapshots();
-      const source = state.stores[0];
-      const available = source?.infiniteMoney ? Infinity : Math.floor(Number(source?.money) || 0);
-      const valid = received > 0 && amount <= available && !!targetSelect?.value;
-      preview.textContent = valid
-        ? (state.language === 'en'
-          ? `Fee: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} arrives at the branch.`
-          : `Taxa: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} chegam à filial.`)
-        : (state.language === 'en'
+      const target = Number(targetSelect?.value);
+      const validTarget = Number.isInteger(target) && target > 0 && target < stores.length;
+      const enough = available === Infinity || amount <= available;
+      const valid = Number.isFinite(amount) && amount > 0 && received > 0 && enough && validTarget;
+      let message;
+      if (!raw) {
+        message = en
           ? 'Fee: 25% · the branch receives 75% of the amount.'
-          : 'Taxa de 25% · a filial recebe 75% do valor.');
+          : 'Taxa de 25% · a filial recebe 75% do valor.';
+      } else if (!Number.isFinite(amount) || amount <= 0) {
+        message = en ? 'Enter an amount greater than zero.' : 'Digite um valor maior que zero.';
+      } else if (!enough) {
+        message = en
+          ? `Not enough cash at the main store. Available: ${fmtMoney(available)}.`
+          : `Caixa insuficiente na matriz. Disponível: ${fmtMoney(available)}.`;
+      } else if (received <= 0) {
+        message = en ? 'The minimum amount after the fee is $1.' : 'O valor mínimo após a taxa é de $1.';
+      } else if (!validTarget) {
+        message = en ? 'Choose a valid branch.' : 'Escolha uma filial válida.';
+      } else {
+        const after = available === Infinity ? '∞' : fmtMoney(available - amount);
+        message = en
+          ? `Fee: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} arrives at the branch · main store keeps ${after}.`
+          : `Taxa: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} chegam à filial · matriz fica com ${after}.`;
+      }
+      preview.textContent = message;
+      preview.classList.toggle('ok', valid);
+      preview.classList.toggle('bad', !valid && raw !== '');
       sendButton.disabled = !valid;
     };
     amountInput?.addEventListener('input', updateTransferPreview);
     targetSelect?.addEventListener('change', updateTransferPreview);
+    maxButton?.addEventListener('click', () => {
+      if (!amountInput) return;
+      const source = ensureStoreSnapshots()[0];
+      const available = source?.infiniteMoney ? Infinity : Math.max(0, Math.floor(Number(source?.money) || 0));
+      if (!Number.isFinite(available)) return;
+      amountInput.value = String(available);
+      updateTransferPreview();
+    });
     updateTransferPreview();
   }
   else if (state.manageTab === 'franchise') body.innerHTML = renderFranchiseContent();
