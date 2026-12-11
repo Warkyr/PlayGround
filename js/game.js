@@ -4807,7 +4807,9 @@ function transferMainToBranch(rawAmount, targetIndex) {
 function exchangeMoney(amount) {
   if (!franchiseReady() && state.franchises === 0) {
     sfx.error();
-    toast(`O câmbio é liberado ao concluir as melhorias e alcançar ${FRANCHISE.minStars} estrelas.`, 'bad', '🔒');
+    toast(state.language === 'en'
+      ? `The exchange unlocks after completing the upgrades and reaching ${FRANCHISE.minStars} stars.`
+      : `O câmbio é liberado ao concluir as melhorias e alcançar ${FRANCHISE.minStars} estrelas.`, 'bad', '🔒');
     return;
   }
   const available = Math.floor(Math.max(0, state.money));
@@ -4954,11 +4956,12 @@ function renderExchangeContent() {
   const rate = franchiseDollarsPerFranco();
   const exchangeGain = francosFor(state.money);
   const canExchange = (ready || state.franchises > 0) && state.money >= rate;
+  const en = state.language === 'en';
   const exchangeBtn = (value, label) => {
     const amount = value === 'all' ? Math.floor(state.money) : value;
     const gain = francosFor(amount);
     return `<button type="button" class="fr-btn" data-exchange="${value}" ${canExchange && gain > 0 ? '' : 'disabled'}>
-      <b>${label}</b><span>${gain > 0 ? '→ ₣' + gain : 'mín. ' + fmtMoney(rate)}</span>
+      <b>${label}</b><span>${gain > 0 ? '→ ₣' + gain : (en ? 'min. ' : 'mín. ') + fmtMoney(rate)}</span>
     </button>`;
   };
   const exchangeLocked = !ready && state.franchises === 0;
@@ -4968,44 +4971,44 @@ function renderExchangeContent() {
     return `<option value="${index}">${escapeText(store.label)} · ${store.infiniteMoney ? '∞' : fmtMoney(Math.round(store.money || 0))}</option>`;
   }).join('');
   const transferSection = state.franchises > 0 ? `
-    <div class="franchise-section-title">Câmbio da matriz para filial</div>
+    <div class="franchise-section-title">${en ? 'Main store to branch transfer' : 'Câmbio da matriz para filial'}</div>
     <div class="branch-transfer">
       <div class="bt-row">
-        <label for="branchTransferAmount">Valor da matriz</label>
-        <input id="branchTransferAmount" class="bt-input" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 1000" />
+        <label for="branchTransferAmount">${en ? 'Amount from main store' : 'Valor da matriz'}</label>
+        <input id="branchTransferAmount" class="bt-input" type="number" inputmode="numeric" min="1" step="1" placeholder="${en ? 'e.g. 1000' : 'Ex.: 1000'}" />
       </div>
       <div class="bt-row">
-        <label for="branchTransferTarget">Filial de destino</label>
+        <label for="branchTransferTarget">${en ? 'Destination branch' : 'Filial de destino'}</label>
         <select id="branchTransferTarget" class="bt-select">${branchOptions}</select>
       </div>
-      <div class="bt-preview" id="branchTransferPreview">Taxa de 25% · a filial recebe 75% do valor.</div>
-      <button type="button" class="bt-send" data-transfer-to-branch disabled>Transferir dinheiro</button>
+      <div class="bt-preview" id="branchTransferPreview">${en ? 'Fee: 25% · the branch receives 75% of the amount.' : 'Taxa de 25% · a filial recebe 75% do valor.'}</div>
+      <button type="button" class="bt-send" data-transfer-to-branch disabled>${en ? 'Transfer cash' : 'Transferir dinheiro'}</button>
     </div>` : `
-    <div class="franchise-section-title">Câmbio da matriz para filial</div>
-    <p class="manage-section-note">Abra uma filial na aba Franquia para transferir dinheiro da matriz.</p>`;
+    <div class="franchise-section-title">${en ? 'Main store to branch transfer' : 'Câmbio da matriz para filial'}</div>
+    <p class="manage-section-note">${en ? 'Open a branch in the Franchise tab to transfer money from the main store.' : 'Abra uma filial na aba Franquia para transferir dinheiro da matriz.'}</p>`;
   return `
     <div class="franchise-hero">
       <div class="fh-badge">₣</div>
       <div class="fh-main">
-        <div class="fh-kicker">Câmbio da rede</div>
-        <div class="fh-title">${escapeText(state.storeLabel)} · loja ${state.storeIndex + 1} de ${stores.length}</div>
-        <div class="fh-sub">${state.franchises} ${state.franchises === 1 ? 'filial' : 'filiais'} na rede · <b>₣${state.francos}</b> disponíveis · ${fmtMoney(state.money)} em caixa</div>
+        <div class="fh-kicker">${en ? 'Network exchange' : 'Câmbio da rede'}</div>
+        <div class="fh-title">${escapeText(state.storeLabel)} · ${en ? 'store' : 'loja'} ${state.storeIndex + 1} ${en ? 'of' : 'de'} ${stores.length}</div>
+        <div class="fh-sub">${state.franchises} ${state.franchises === 1 ? (en ? 'branch' : 'filial') : (en ? 'branches' : 'filiais')} ${en ? 'in the network' : 'na rede'} · <b>₣${state.francos}</b> ${en ? 'available' : 'disponíveis'} · ${fmtMoney(state.money)} ${en ? 'cash' : 'em caixa'}</div>
       </div>
     </div>
     <div class="franchise-rate">
       <div class="fr-head">
         <div>
-          <div class="fr-title">💱 Câmbio da casa</div>
-          <div class="fr-sub">Cada franquia e o Câmbio Preferencial melhoram a taxa.</div>
+          <div class="fr-title">💱 ${en ? 'House exchange' : 'Câmbio da casa'}</div>
+          <div class="fr-sub">${en ? 'Each franchise and Preferred Exchange improve the rate.' : 'Cada franquia e o Câmbio Preferencial melhoram a taxa.'}</div>
         </div>
         <div class="fr-rate">${fmtMoney(rate)} <span>→</span> ₣1</div>
       </div>
       <div class="fr-actions">
         ${exchangeLocked
-          ? `<div class="fr-locked">🔒 Conclua as melhorias e alcance ${FRANCHISE.minStars} estrelas para liberar o câmbio.</div>`
-          : `${exchangeBtn(1000, '$1.000')}${exchangeBtn(5000, '$5.000')}${exchangeBtn('all', 'Tudo (' + fmtMoney(state.money) + ')')}`}
+          ? `<div class="fr-locked">🔒 ${en ? 'Complete the upgrades and reach' : 'Conclua as melhorias e alcance'} ${FRANCHISE.minStars} ${en ? 'stars to unlock the exchange.' : 'estrelas para liberar o câmbio.'}</div>`
+          : `${exchangeBtn(1000, '$1.000')}${exchangeBtn(5000, '$5.000')}${exchangeBtn('all', (en ? 'All' : 'Tudo') + ' (' + fmtMoney(state.money) + ')')}`}
       </div>
-      <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
+      <div class="fr-note">${en ? 'The exchange turns current cash into permanent francos. Choose how much to convert: keep it for the dining room or invest in the network.' : 'O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.'}</div>
     </div>
     ${transferSection}`;
 }
@@ -5242,6 +5245,9 @@ function toggleInfiniteMoney() {
 
 /* ---------------- MANAGE MODAL ---------------- */
 function renderManageBody() {
+  const validManageTabs = new Set(['build', 'menu', 'upgrades', 'team', 'uniforms', 'expand', 'franchise', 'exchange', 'achievements']);
+  if (!validManageTabs.has(state.manageTab)) state.manageTab = 'build';
+
   const body = $('#manageBody');
   if (!body || $('#manageModal').classList.contains('hidden')) return;
   $$('.manage-tab').forEach((b) => b.classList.toggle('active', b.dataset.mtab === state.manageTab));
@@ -5279,6 +5285,7 @@ function renderManageBody() {
   }
   else if (state.manageTab === 'franchise') body.innerHTML = renderFranchiseContent();
   else if (state.manageTab === 'achievements') body.innerHTML = renderAchievementsContent();
+  else if (state.manageTab === 'team') body.innerHTML = renderTeamContent();
   else body.innerHTML = renderTeamContent();
 }
 function switchManageTab(tab) {
@@ -5424,6 +5431,7 @@ function applyLanguage(language, { persist = true } = {}) {
   syncSettingsUI();
   updateHUD(true);
   updateStartInfo();
+  renderManageBody();
   // Sign, menu board and chalkboard are painted on canvases, outside the DOM
   // translator, so they are repainted whenever the language changes.
   drawSign(state.restaurantName, state.style);
