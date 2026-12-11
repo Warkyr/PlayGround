@@ -4948,10 +4948,71 @@ function renderExpansionContent() {
 }
 
 /* ---------------- FRANCHISE PANEL ---------------- */
-function renderFranchiseContent() {
+function renderExchangeContent() {
   const reqs = franchiseRequirements();
   const ready = reqs.every((r) => r.ok);
   const rate = franchiseDollarsPerFranco();
+  const exchangeGain = francosFor(state.money);
+  const canExchange = (ready || state.franchises > 0) && state.money >= rate;
+  const exchangeBtn = (value, label) => {
+    const amount = value === 'all' ? Math.floor(state.money) : value;
+    const gain = francosFor(amount);
+    return `<button type="button" class="fr-btn" data-exchange="${value}" ${canExchange && gain > 0 ? '' : 'disabled'}>
+      <b>${label}</b><span>${gain > 0 ? '→ ₣' + gain : 'mín. ' + fmtMoney(rate)}</span>
+    </button>`;
+  };
+  const exchangeLocked = !ready && state.franchises === 0;
+  const stores = ensureStoreSnapshots();
+  const branchOptions = stores.slice(1).map((store, offset) => {
+    const index = offset + 1;
+    return `<option value="${index}">${escapeText(store.label)} · ${store.infiniteMoney ? '∞' : fmtMoney(Math.round(store.money || 0))}</option>`;
+  }).join('');
+  const transferSection = state.franchises > 0 ? `
+    <div class="franchise-section-title">Câmbio da matriz para filial</div>
+    <div class="branch-transfer">
+      <div class="bt-row">
+        <label for="branchTransferAmount">Valor da matriz</label>
+        <input id="branchTransferAmount" class="bt-input" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 1000" />
+      </div>
+      <div class="bt-row">
+        <label for="branchTransferTarget">Filial de destino</label>
+        <select id="branchTransferTarget" class="bt-select">${branchOptions}</select>
+      </div>
+      <div class="bt-preview" id="branchTransferPreview">Taxa de 25% · a filial recebe 75% do valor.</div>
+      <button type="button" class="bt-send" data-transfer-to-branch disabled>Transferir dinheiro</button>
+    </div>` : `
+    <div class="franchise-section-title">Câmbio da matriz para filial</div>
+    <p class="manage-section-note">Abra uma filial na aba Franquia para transferir dinheiro da matriz.</p>`;
+  return `
+    <div class="franchise-hero">
+      <div class="fh-badge">₣</div>
+      <div class="fh-main">
+        <div class="fh-kicker">Câmbio da rede</div>
+        <div class="fh-title">${escapeText(state.storeLabel)} · loja ${state.storeIndex + 1} de ${stores.length}</div>
+        <div class="fh-sub">${state.franchises} ${state.franchises === 1 ? 'filial' : 'filiais'} na rede · <b>₣${state.francos}</b> disponíveis · ${fmtMoney(state.money)} em caixa</div>
+      </div>
+    </div>
+    <div class="franchise-rate">
+      <div class="fr-head">
+        <div>
+          <div class="fr-title">💱 Câmbio da casa</div>
+          <div class="fr-sub">Cada franquia e o Câmbio Preferencial melhoram a taxa.</div>
+        </div>
+        <div class="fr-rate">${fmtMoney(rate)} <span>→</span> ₣1</div>
+      </div>
+      <div class="fr-actions">
+        ${exchangeLocked
+          ? `<div class="fr-locked">🔒 Conclua as melhorias e alcance ${FRANCHISE.minStars} estrelas para liberar o câmbio.</div>`
+          : `${exchangeBtn(1000, '$1.000')}${exchangeBtn(5000, '$5.000')}${exchangeBtn('all', 'Tudo (' + fmtMoney(state.money) + ')')}`}
+      </div>
+      <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
+    </div>
+    ${transferSection}`;
+}
+
+function renderFranchiseContent() {
+  const reqs = franchiseRequirements();
+  const ready = reqs.every((r) => r.ok);
   const exchangeGain = francosFor(state.money);
   const signing = franchiseSigningBonus();
   const stores = ensureStoreSnapshots();
@@ -4989,33 +5050,6 @@ function renderFranchiseContent() {
       data: `data-perk="${perk.id}"`
     });
   }).join('');
-  const canExchange = (ready || state.franchises > 0) && state.money >= rate;
-  const exchangeBtn = (value, label) => {
-    const amount = value === 'all' ? Math.floor(state.money) : value;
-    const gain = francosFor(amount);
-    return `<button type="button" class="fr-btn" data-exchange="${value}" ${canExchange && gain > 0 ? '' : 'disabled'}>
-      <b>${label}</b><span>${gain > 0 ? '→ ₣' + gain : 'mín. ' + fmtMoney(rate)}</span>
-    </button>`;
-  };
-  const exchangeLocked = !ready && state.franchises === 0;
-  const branchOptions = stores.slice(1).map((store, offset) => {
-    const index = offset + 1;
-    return `<option value="${index}">${escapeText(store.label)} · ${store.infiniteMoney ? '∞' : fmtMoney(Math.round(store.money || 0))}</option>`;
-  }).join('');
-  const transferSection = state.franchises > 0 ? `
-    <div class="franchise-section-title">Câmbio da matriz para filial</div>
-    <div class="branch-transfer">
-      <div class="bt-row">
-        <label for="branchTransferAmount">Valor da matriz</label>
-        <input id="branchTransferAmount" class="bt-input" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 1000" />
-      </div>
-      <div class="bt-row">
-        <label for="branchTransferTarget">Filial de destino</label>
-        <select id="branchTransferTarget" class="bt-select">${branchOptions}</select>
-      </div>
-      <div class="bt-preview" id="branchTransferPreview">Taxa de 25% · a filial recebe 75% do valor.</div>
-      <button type="button" class="bt-send" data-transfer-to-branch disabled>Transferir dinheiro</button>
-    </div>` : '';
   const branchStyle = restaurantStyle(state.franchiseStyle);
   const branchStyleCards = RESTAURANT_STYLES.map((style) => `
     <button type="button" class="style-card${style.id === branchStyle.id ? ' active' : ''}" data-franchise-style="${style.id}">
@@ -5038,29 +5072,13 @@ function renderFranchiseContent() {
       </button>`;
   return `
     <div class="franchise-hero">
-      <div class="fh-badge">₣</div>
+      <div class="fh-badge">🏷️</div>
       <div class="fh-main">
         <div class="fh-kicker">Rede de franquias</div>
         <div class="fh-title">${escapeText(state.storeLabel)} · loja ${currentIdx + 1} de ${stores.length}</div>
         <div class="fh-sub">${state.franchises} ${state.franchises === 1 ? 'filial' : 'filiais'} na rede · <b>₣${state.francos}</b> disponíveis</div>
       </div>
     </div>
-    <div class="franchise-rate">
-      <div class="fr-head">
-        <div>
-          <div class="fr-title">💱 Câmbio da casa</div>
-          <div class="fr-sub">Cada franquia e o Câmbio Preferencial melhoram a taxa.</div>
-        </div>
-        <div class="fr-rate">${fmtMoney(rate)} <span>→</span> ₣1</div>
-      </div>
-      <div class="fr-actions">
-        ${exchangeLocked
-          ? `<div class="fr-locked">🔒 Conclua as melhorias e alcance ${FRANCHISE.minStars} estrelas para liberar o câmbio.</div>`
-          : `${exchangeBtn(1000, '$1.000')}${exchangeBtn(5000, '$5.000')}${exchangeBtn('all', 'Tudo (' + fmtMoney(state.money) + ')')}`}
-      </div>
-      <div class="fr-note">O câmbio troca caixa atual por francos permanentes. Você escolhe quanto converter: guardar para o salão ou investir na rede.</div>
-    </div>
-    ${transferSection}
     <div class="franchise-section-title">Estilo desta unidade</div>
     <p class="manage-section-note">${restaurantStyle(state.style).icon} <b>${restaurantStyle(state.style).name}</b> · o estilo é definido ao abrir a unidade e fica fixo durante o jogo. Para servir outra cozinha típica, abra uma nova filial e escolha o estilo dela.</p>
     <div class="franchise-section-title">Sua rede de lojas</div>
@@ -5232,8 +5250,8 @@ function renderManageBody() {
   else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
   else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformsContent();
   else if (state.manageTab === 'expand') body.innerHTML = renderExpansionContent();
-  else if (state.manageTab === 'franchise') {
-    body.innerHTML = renderFranchiseContent();
+  else if (state.manageTab === 'exchange') {
+    body.innerHTML = renderExchangeContent();
     const amountInput = $('#branchTransferAmount');
     const targetSelect = $('#branchTransferTarget');
     const preview = $('#branchTransferPreview');
@@ -5259,6 +5277,7 @@ function renderManageBody() {
     targetSelect?.addEventListener('change', updateTransferPreview);
     updateTransferPreview();
   }
+  else if (state.manageTab === 'franchise') body.innerHTML = renderFranchiseContent();
   else if (state.manageTab === 'achievements') body.innerHTML = renderAchievementsContent();
   else body.innerHTML = renderTeamContent();
 }

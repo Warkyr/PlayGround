@@ -189,6 +189,7 @@ const EN = {
   'Uniformes': 'Uniforms',
   'Expandir': 'Expand',
   'Franquia': 'Franchise',
+  'Câmbio': 'Exchange',
 
   // ---------- characters / tasks / world labels ----------
   'Entrando...': 'Entering...',
@@ -380,6 +381,8 @@ const EN = {
   'Salão e jardins': 'Dining room and gardens',
   'Expanda o salão quando a equipe base estiver no máximo, todas as melhorias concluídas e todos os uniformes comprados. Cada etapa abre espaço físico, um funcionário especialista e itens exclusivos.': 'Expand the dining room when the base team is maxed, all upgrades are complete and all uniforms are owned. Each stage opens physical space, a specialist employee and exclusive items.',
   'Rede de franquias': 'Franchise network',
+  'Câmbio da rede': 'Network exchange',
+  'Abra uma filial na aba Franquia para transferir dinheiro da matriz.': 'Open a branch in the Franchise tab to transfer money from the main store.',
   'Câmbio da matriz para filial': 'Main store to branch transfer',
   'Valor da matriz': 'Amount from main store',
   'Filial de destino': 'Destination branch',
