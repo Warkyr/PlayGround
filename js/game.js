@@ -115,6 +115,7 @@ const state = {
   speed: 1,
   paused: false,
   muted: false,
+  musicTrack: 'auto',
   quality: 'quality',
   language: DEFAULT_LANGUAGE,
   restaurantName: DEFAULT_RESTAURANT_NAME,
@@ -619,6 +620,10 @@ function adoptCloudSave(data, slot = activeSaveSlot) {
 }
 
 /* ---------------- SETTINGS / RESTAURANT NAME ---------------- */
+const MUSIC_TRACK_IDS = new Set(MUSIC_TRACKS.map((track) => track.id));
+function normalizeMusicTrack(value) {
+  return value === 'auto' || MUSIC_TRACK_IDS.has(value) ? value : 'auto';
+}
 function readSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -631,6 +636,7 @@ function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       muted: state.muted,
+      musicTrack: state.musicTrack,
       quality: state.quality,
       language: state.language,
       restaurantName: state.restaurantName
@@ -641,6 +647,7 @@ function loadSettings() {
   const data = readSettings();
   if (data) {
     state.muted = !!data.muted;
+    state.musicTrack = normalizeMusicTrack(data.musicTrack);
     state.quality = data.quality === 'performance' ? 'performance' : 'quality';
     state.language = LANGUAGES.some((l) => l.id === data.language) ? data.language : DEFAULT_LANGUAGE;
     if (data.restaurantName) state.restaurantName = sanitizeRestaurantName(data.restaurantName);
@@ -5462,8 +5469,20 @@ function setMusicScene(scene, { force = false } = {}) {
   if (music.current && MUSIC_GAME_TRACKS.includes(music.current.id)) return;
   playNextGameTrack();
 }
+function selectedMusicTrack() {
+  return state.musicTrack && state.musicTrack !== 'auto' && MUSIC_TRACK_IDS.has(state.musicTrack)
+    ? state.musicTrack
+    : null;
+}
 function syncMusic({ force = false } = {}) {
   if (state.muted) { music.pause(); return; }
+  // A pick made in Settings wins over the automatic scene/rotation logic.
+  const fixed = selectedMusicTrack();
+  if (fixed) {
+    musicScene = 'fixed';
+    music.play(fixed);
+    return;
+  }
   setMusicScene(desiredMusicScene(), { force });
 }
 function updateMusicRotation() {
@@ -5548,6 +5567,62 @@ function applyLanguage(language, { persist = true } = {}) {
   redrawChalk();
   if (!$('#manageModal').classList.contains('hidden')) renderManageBody();
 }
+function musicOptionLabel(track) {
+  const en = state.language === 'en';
+  if (track.id === 'auto') {
+    return {
+      name: en ? 'Automatic' : 'Automático',
+      meta: en ? 'Menu + rotation' : 'Menu + rotação'
+    };
+  }
+  return {
+    name: track.name,
+    meta: track.mode === 'menu'
+      ? (en ? 'Menu and pause' : 'Menu e pausa')
+      : (en ? 'Service' : 'Expediente')
+  };
+}
+function renderMusicPicker() {
+  const host = $('#musicPicker');
+  if (!host) return;
+  if (host.dataset.lang !== state.language) {
+    const entries = [{ id: 'auto' }, ...MUSIC_TRACKS];
+    host.innerHTML = entries.map((track) => {
+      const label = musicOptionLabel(track);
+      return `<button type="button" class="music-option" data-music="${track.id}" data-no-i18n aria-pressed="false">
+        <b>${escapeText(label.name)}</b><span>${escapeText(label.meta)}</span>
+      </button>`;
+    }).join('');
+    host.dataset.lang = state.language;
+  }
+  const selected = state.musicTrack || 'auto';
+  $$('#musicPicker [data-music]').forEach((btn) => {
+    const active = btn.dataset.music === selected;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const now = $('#musicNow');
+  if (now) {
+    const fixed = selectedMusicTrack();
+    const track = fixed ? MUSIC_TRACKS.find((t) => t.id === fixed) : null;
+    const en = state.language === 'en';
+    now.textContent = track
+      ? (en ? `Selected: ${track.name}.` : `Selecionada: ${track.name}.`)
+      : (en
+        ? 'Automatic: menu music on pause and rotation during service.'
+        : 'Automático: menu na pausa e rotação no expediente.');
+  }
+}
+function selectMusicTrack(trackId) {
+  const next = normalizeMusicTrack(trackId);
+  sfx.ensure();
+  if (next === state.musicTrack) { sfx.click(); return; }
+  state.musicTrack = next;
+  saveSettings();
+  syncMusic({ force: true });
+  syncSettingsUI();
+  sfx.click();
+}
 function syncSettingsUI() {
   const toggle = $('#settingsSoundToggle');
   if (toggle) {
@@ -5560,6 +5635,7 @@ function syncSettingsUI() {
     btn.setAttribute('aria-checked', String(active));
   });
   syncLanguageUI();
+  renderMusicPicker();
   const desc = $('#qualityDesc');
   if (desc) {
     desc.textContent = state.quality === 'performance'
@@ -6505,6 +6581,10 @@ function setupUI() {
   syncInstallUI();
   $('#settingsModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettings(); });
   $('#settingsSoundToggle').addEventListener('click', toggleSound);
+  $('#musicPicker')?.addEventListener('click', (e) => {
+    const option = e.target.closest('[data-music]');
+    if (option) selectMusicTrack(option.dataset.music);
+  });
   $$('.quality-option').forEach((b) => b.addEventListener('click', () => applyQualityMode(b.dataset.quality)));
   $$('.lang-option').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.lang === state.language) return;
@@ -6936,7 +7016,7 @@ function initGame() {
     toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, starTier, fairPriceLevel,
     dishPriceAdvice, chooseDishForCustomer, priceMoodForOrder, staffPerformance, staffPayFactor,
     openManage, closeManage, reconcileMenu, enabledDishes,
-    music, syncMusic, playNextGameTrack, desiredMusicScene,
+    music, syncMusic, playNextGameTrack, desiredMusicScene, selectMusicTrack,
     MUSIC_TRACKS, MUSIC_GAME_TRACKS, get musicScene() { return musicScene; },
     cloudConfigured, createCloudCode, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave,
     getCloudState, adoptCloudSave, formatSyncCode, normalizeSyncCode, validSyncCode,
