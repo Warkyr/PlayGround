@@ -438,6 +438,16 @@ body.editing #pauseChip{display:none}
   background:rgba(255,247,234,.04);border:1px dashed rgba(255,247,234,.16)}
 .fr-note{font-size:8.5px;line-height:1.45;color:var(--dim);margin-top:9px}
 .franchise-section-title{font-size:8.5px;font-weight:900;letter-spacing:1px;text-transform:uppercase;color:var(--dim);margin:4px 0 8px}
+.branch-transfer{display:grid;grid-template-columns:minmax(150px,1fr) minmax(180px,1.15fr) minmax(190px,1.35fr) auto;align:end;gap:10px;margin:0 0 14px;padding:12px;border-radius:14px;background:linear-gradient(145deg,rgba(245,185,66,.14),rgba(255,247,234,.045));border:1px solid rgba(245,185,66,.3)}
+.bt-row{display:flex;flex-direction:column;gap:5px;min-width:0}
+.bt-row label{font-size:8.5px;font-weight:900;color:var(--gold-2);letter-spacing:.25px}
+.bt-input,.bt-select{width:100%;height:38px;border-radius:9px;border:1px solid rgba(255,247,234,.14);background:rgba(18,15,11,.72);color:var(--cream);font-size:10.5px;font-weight:800;padding:0 10px;outline:none}
+.bt-input:focus,.bt-select:focus{border-color:rgba(245,185,66,.55);box-shadow:0 0 0 3px rgba(245,185,66,.08)}
+.bt-select{cursor:pointer}
+.bt-preview{min-height:38px;display:flex;align-items:center;padding:7px 9px;border-radius:9px;background:rgba(255,247,234,.055);border:1px solid rgba(255,247,234,.08);font-size:8.5px;line-height:1.35;color:var(--muted)}
+.bt-send{height:38px;border-radius:9px;padding:0 12px;white-space:nowrap;font-size:10px;font-weight:900;color:#33210b;background:linear-gradient(145deg,#ffd479,#e9a638);border:1px solid rgba(255,213,121,.45);box-shadow:0 5px 14px rgba(233,166,56,.18);transition:.16s}
+.bt-send:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.05)}
+.bt-send:disabled{opacity:.38;cursor:not-allowed;box-shadow:none}
 .store-list{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:15px}
 .store-card{padding:9px 10px;border-radius:11px;text-align:left;background:rgba(255,247,234,.035);
   border:1px solid rgba(255,247,234,.08);transition:background .16s,border-color .16s,transform .16s}
@@ -879,6 +889,13 @@ body.editing #pauseChip{display:none}
   .manage-grid{grid-template-columns:1fr}
   .recipe-grid{grid-template-columns:1fr}
   .manage-body{max-height:62vh}
+  .branch-transfer{grid-template-columns:1fr 1fr}
+  .bt-preview{grid-column:1 / -1}
+  .bt-send{width:100%;grid-column:1 / -1}
+}
+@media (max-width:480px){
+  .branch-transfer{grid-template-columns:1fr}
+  .bt-preview,.bt-send{grid-column:1}
 }
 @media (max-height:760px) and (min-width:641px){
   .start-controls{margin-top:16px}
