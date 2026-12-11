@@ -4759,24 +4759,24 @@ function transferMainToBranch(rawAmount, targetIndex) {
   const amount = Math.floor(Number(rawAmount));
 
   if (!Number.isFinite(amount) || amount <= 0) {
-    toast('Digite um valor válido para transferir.', 'bad', '💱');
+    toast(state.language === 'en' ? 'Enter a valid amount to transfer.' : 'Digite um valor válido para transferir.', 'bad', '💱');
     return false;
   }
   if (!Number.isInteger(target) || target <= 0 || target >= state.stores.length) {
-    toast('Escolha uma filial válida.', 'bad', '🏷️');
+    toast(state.language === 'en' ? 'Choose a valid branch.' : 'Escolha uma filial válida.', 'bad', '🏷️');
     return false;
   }
 
   const source = state.stores[sourceIndex];
   const available = source.infiniteMoney ? Infinity : Math.max(0, Math.floor(Number(source.money) || 0));
   if (amount > available) {
-    toast('Caixa insuficiente na matriz para esta transferência.', 'bad', '💱');
+    toast(state.language === 'en' ? 'The main store has insufficient cash for this transfer.' : 'Caixa insuficiente na matriz para esta transferência.', 'bad', '💱');
     return false;
   }
 
   const received = Math.floor(amount * 0.75);
   if (received <= 0) {
-    toast('O valor mínimo após a taxa é de $1.', 'bad', '💱');
+    toast(state.language === 'en' ? 'The minimum amount after the fee is $1.' : 'O valor mínimo após a taxa é de $1.', 'bad', '💱');
     return false;
   }
 
@@ -4797,7 +4797,9 @@ function transferMainToBranch(rawAmount, targetIndex) {
   updateHUD(true);
   renderAllPanels();
   writeSave();
-  toast(`Câmbio enviado: ${fmtMoney(amount)} da matriz → ${fmtMoney(received)} em ${destination.label}. Taxa: 25%.`, 'gold', '💱');
+  toast(state.language === 'en'
+    ? `Transfer sent: ${fmtMoney(amount)} from main store → ${fmtMoney(received)} at ${destination.label}. Fee: 25%.`
+    : `Câmbio enviado: ${fmtMoney(amount)} da matriz → ${fmtMoney(received)} em ${destination.label}. Taxa: 25%.`, 'gold', '💱');
   sfx.click();
   return true;
 }
@@ -5245,8 +5247,12 @@ function renderManageBody() {
       const available = source?.infiniteMoney ? Infinity : Math.floor(Number(source?.money) || 0);
       const valid = received > 0 && amount <= available && !!targetSelect?.value;
       preview.textContent = valid
-        ? `Taxa: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} chegarem à filial.`
-        : 'Taxa de 25% · a filial recebe 75% do valor.';
+        ? (state.language === 'en'
+          ? `Fee: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} arrives at the branch.`
+          : `Taxa: ${fmtMoney(amount - received)} (25%) · ${fmtMoney(received)} chegam à filial.`)
+        : (state.language === 'en'
+          ? 'Fee: 25% · the branch receives 75% of the amount.'
+          : 'Taxa de 25% · a filial recebe 75% do valor.');
       sendButton.disabled = !valid;
     };
     amountInput?.addEventListener('input', updateTransferPreview);
