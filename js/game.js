@@ -9,7 +9,7 @@ import {
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
   TABLE_SEATS
 } from './config.js';
-import { sfx } from './sound.js';
+import { sfx, music, MUSIC_TRACKS } from './sound.js';
 import {
   renderer, scene, camera, CAM_VIEW, cameraFitDist, camRig, placeCamera, resetCameraView,
   world, envGroup, applySceneQuality
@@ -650,6 +650,7 @@ function loadSettings() {
     if (save && typeof save.muted === 'boolean') state.muted = !!save.muted;
   }
   sfx.muted = state.muted;
+  music.setMuted(state.muted);
 }
 let signTimer = 0;
 function syncNameInputs(source = null) {
@@ -3721,6 +3722,7 @@ function endDay() {
   state.summaryOpen = true;
   state.running = false;
   state.closing = true;
+  syncMusic();
   finishCriticVisit();
   resetEventState(rand(20, 32));
   const salaries = payroll();
@@ -5411,6 +5413,7 @@ function setSpeed(speed) {
   $('#pauseChip').classList.toggle('show', state.started && state.paused && !state.summaryOpen);
   hudCache.speed = speed;
   if (speed > 0 && state.started) sfx.click();
+  syncMusic();
 }
 function togglePause() {
   if (!state.started || state.summaryOpen) return;
@@ -5419,11 +5422,54 @@ function togglePause() {
 function toggleSound() {
   state.muted = !state.muted;
   sfx.muted = state.muted;
-  if (!state.muted) { sfx.ensure(); sfx.click(); }
+  music.setMuted(state.muted);
+  if (!state.muted) { sfx.ensure(); sfx.click(); syncMusic({ force: true }); }
+  else music.pause();
   updateHUD(true);
   syncSettingsUI();
   saveSettings();
   writeSave();
+}
+
+/* ---------------- MUSIC DIRECTOR ---------------- */
+// One track scores the start screen and every pause screen; the other ten
+// rotate during service so a long shift never repeats the same loop back to
+// back. The audio engine generates everything at runtime, so the PWA keeps
+// working offline without shipping media files.
+const MUSIC_MENU_TRACK = 'menu';
+const MUSIC_GAME_TRACKS = MUSIC_TRACKS.filter((track) => track.mode === 'game').map((track) => track.id);
+const MUSIC_GAME_LOOPS = 3;
+let musicScene = null;
+let musicGameIndex = -1;
+
+function desiredMusicScene() {
+  if (!state.started) return 'menu';
+  if (state.paused || state.summaryOpen) return 'menu';
+  return 'game';
+}
+function playNextGameTrack() {
+  if (!MUSIC_GAME_TRACKS.length) return;
+  musicGameIndex = (musicGameIndex + 1) % MUSIC_GAME_TRACKS.length;
+  music.play(MUSIC_GAME_TRACKS[musicGameIndex]);
+}
+function setMusicScene(scene, { force = false } = {}) {
+  if (!force && musicScene === scene) return;
+  musicScene = scene;
+  if (scene === 'menu') {
+    music.play(MUSIC_MENU_TRACK);
+    return;
+  }
+  if (music.current && MUSIC_GAME_TRACKS.includes(music.current.id)) return;
+  playNextGameTrack();
+}
+function syncMusic({ force = false } = {}) {
+  if (state.muted) { music.pause(); return; }
+  setMusicScene(desiredMusicScene(), { force });
+}
+function updateMusicRotation() {
+  if (musicScene !== 'game' || state.muted || state.paused || state.summaryOpen) return;
+  const loop = music.loopDuration();
+  if (loop > 0 && music.elapsed() >= loop * MUSIC_GAME_LOOPS) playNextGameTrack();
 }
 let installPromptEvent = null;
 
@@ -6636,7 +6682,10 @@ function setupUI() {
     }
   });
   setupCloudUI();
-  window.addEventListener('pointerdown', () => sfx.ensure(), { once: true });
+  window.addEventListener('pointerdown', () => {
+    sfx.ensure();
+    if (!state.muted) syncMusic({ force: true });
+  }, { once: true });
 }
 
 let envKitchenLevel = 0;
@@ -6827,6 +6876,7 @@ function frame(now) {
     if (state.running && !state.paused && !state.summaryOpen) {
       updateGame(realDt * (state.speed === 1 ? 0.80 : state.speed === 2 ? 1.60 : state.speed === 3 ? 2.40 : 0));
     }
+    updateMusicRotation();
     updateCamera(realDt);
     if (tickLabels) updateLabels();
     updateEffects(realDt);
@@ -6886,6 +6936,8 @@ function initGame() {
     toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, starTier, fairPriceLevel,
     dishPriceAdvice, chooseDishForCustomer, priceMoodForOrder, staffPerformance, staffPayFactor,
     openManage, closeManage, reconcileMenu, enabledDishes,
+    music, syncMusic, playNextGameTrack, desiredMusicScene,
+    MUSIC_TRACKS, MUSIC_GAME_TRACKS, get musicScene() { return musicScene; },
     cloudConfigured, createCloudCode, connectCloud, disconnectCloud, pushCloudSave, pullCloudSave,
     getCloudState, adoptCloudSave, formatSyncCode, normalizeSyncCode, validSyncCode,
     triggerRandomEvent, resetEventState, RANDOM_EVENTS, isEventActive, buildCost, nextSpawnDelay, cookDuration,
