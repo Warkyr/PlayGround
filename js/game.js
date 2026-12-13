@@ -3172,6 +3172,26 @@ class Staff extends Actor {
 function roleCount(role) {
   return state.staff.filter((s) => s.role === role).length;
 }
+// Demand grows with the dining room. The base team covers the four starter
+// tables; every extra pair of tables opens another waiter slot and every third
+// extra table opens another cook slot. Barista and manager gain one extra slot
+// only in very large rooms; a second host would add no bonus, so it stays at 1.
+function activeTableCount() {
+  return state.furniture.filter((f) => f.type === 'table').length;
+}
+function staffRoleLimit(role) {
+  const def = STAFF_DEFS[role];
+  if (!def) return 0;
+  const base = Math.max(1, def.max || 1);
+  const extraTables = Math.max(0, activeTableCount() - 4);
+  let limit = base;
+  if (role === 'waiter') limit = base + Math.floor(extraTables / 2);
+  else if (role === 'cook') limit = base + Math.floor(extraTables / 3);
+  else if (role !== 'host') limit = base + Math.floor(extraTables / 12);
+  // Removing a table must not turn an existing employee into an over-limit
+  // state; the cap can only grow past the team already hired.
+  return Math.max(limit, roleCount(role));
+}
 // A salary above the role's base wage buys faster work and stronger bonuses;
 // squeezing it to the minimum makes the employee a little less effective.
 // The multiplier is deliberately gentle (0.82x to 1.30x overall) so payroll
@@ -3242,7 +3262,7 @@ function hireStaff(role) {
     return;
   }
   const count = state.staff.filter((s) => s.role === role).length;
-  const max = def.max || 3;
+  const max = staffRoleLimit(role);
   if (count >= max) {
     toast('Limite de ' + max + ' ' + def.name.toLowerCase() + (max > 1 ? 's' : '') + ' atingido.', 'bad', '👥');
     return;
@@ -4577,7 +4597,7 @@ function renderUpgradesContent() {
 function renderTeamContent() {
   const hireCards = Object.values(STAFF_DEFS).map((def) => {
     const count = state.staff.filter((s) => s.role === def.id).length;
-    const max = def.max || 3;
+    const max = staffRoleLimit(def.id);
     const locked = (def.expansion || 0) > state.expansion;
     const wing = locked ? EXPANSION_BY_ID[def.expansion] : null;
     const poor = !hasFunds(def.cost);
@@ -4618,7 +4638,18 @@ function renderTeamContent() {
       </div>`;
     }).join('');
   }
+  const tables = activeTableCount();
+  const waiterCap = staffRoleLimit('waiter');
+  const cookCap = staffRoleLimit('cook');
+  const en = state.language === 'en';
+  const tableWord = en ? (tables === 1 ? 'table' : 'tables') : (tables === 1 ? 'mesa' : 'mesas');
+  const waiterWord = en ? (waiterCap === 1 ? 'waiter' : 'waiters') : (waiterCap === 1 ? 'garçom' : 'garçons');
+  const cookWord = en ? (cookCap === 1 ? 'cook' : 'cooks') : (cookCap === 1 ? 'cozinheiro' : 'cozinheiros');
+  const capacityNote = en
+    ? `Current capacity with ${tables} ${tableWord}: ${waiterCap} ${waiterWord} and ${cookCap} ${cookWord}. Add tables to unlock more slots.`
+    : `Capacidade atual com ${tables} ${tableWord}: ${waiterCap} ${waiterWord} e ${cookCap} ${cookWord}. Adicione mesas para liberar mais vagas.`;
   return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Cada funcionário rende mais quando ganha acima do salário-base: garçons e cozinheiros aceleram, e os bônus de recepção, bar e gerência crescem junto. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
+    <p class="manage-section-note manage-staff-capacity">${capacityNote}</p>
     <div class="manage-grid">${hireCards}</div>
     <div class="manage-team-list">${staffList}</div>`;
 }
@@ -7006,6 +7037,7 @@ function initGame() {
     buyFranchisePerk, requestFranchise, cancelFranchise, openFranchise, resetFranchiseProgress,
     enterStore, ensureStoreSnapshots, renderStoreMenu, openStoreMenu, closeStoreMenu,
     renderFranchiseContent, tipMultiplier, franchiseStaffSpeed, franchiseCustomerFlow,
+    staffRoleLimit, activeTableCount,
     validateLayout, findPath, getBuildSlots, payroll, removeFurnitureObject,
     rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
     updateGame, endDay, getObjective,
