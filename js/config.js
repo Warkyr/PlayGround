@@ -222,6 +222,14 @@ const BUILD_ITEMS = {
     id: 'table', name: 'Mesa de 4 lugares', icon: '🍽️', cost: 140, cat: 'dining',
     desc: 'Adiciona 4 lugares e deixa o salão mais aconchegante.', tag: '+4 lugares', rep: 1.2, zone: 'dining'
   },
+  table2: {
+    id: 'table2', name: 'Mesa de 2 lugares', icon: '🍽️', cost: 90, cat: 'dining',
+    desc: 'Mesa compacta e aconchegante para casais. Ocupa menos espaço no salão.', tag: '+2 lugares', rep: 0.8, zone: 'dining'
+  },
+  table6: {
+    id: 'table6', name: 'Mesa de 6 lugares', icon: '🍽️', cost: 230, cat: 'dining',
+    desc: 'Mesa grande para grupos e famílias, com seis lugares ao redor.', tag: '+6 lugares', rep: 1.6, zone: 'dining'
+  },
   ...MACHINES,
   plant: {
     id: 'plant', name: 'Vaso de planta', icon: '🪴', cost: 70, cat: 'decor',
@@ -444,6 +452,26 @@ const TABLE_SEATS = [
   { side: 'e', x: 1.55, z: 0, rot: -Math.PI / 2, plate: [0.5, 0] },
   { side: 'w', x: -1.55, z: 0, rot: Math.PI / 2, plate: [-0.5, 0] }
 ];
+const TABLE_SEATS_2 = [
+  { side: 'e', x: 1.15, z: 0, rot: -Math.PI / 2, plate: [0.38, 0] },
+  { side: 'w', x: -1.15, z: 0, rot: Math.PI / 2, plate: [-0.38, 0] }
+];
+const TABLE_SEATS_6 = [
+  { side: 'n', x: -0.62, z: -1.5, rot: 0, plate: [-0.3, -0.45] },
+  { side: 'n', x: 0.62, z: -1.5, rot: 0, plate: [0.3, -0.45] },
+  { side: 's', x: -0.62, z: 1.5, rot: Math.PI, plate: [-0.3, 0.45] },
+  { side: 's', x: 0.62, z: 1.5, rot: Math.PI, plate: [0.3, 0.45] },
+  { side: 'e', x: 1.55, z: 0, rot: -Math.PI / 2, plate: [0.5, 0] },
+  { side: 'w', x: -1.55, z: 0, rot: Math.PI / 2, plate: [-0.5, 0] }
+];
+const TABLE_SEATS_BY_TYPE = {
+  table: TABLE_SEATS,
+  table2: TABLE_SEATS_2,
+  table6: TABLE_SEATS_6
+};
+const TABLE_TYPES = Object.keys(TABLE_SEATS_BY_TYPE);
+const isTableType = (type) => TABLE_TYPES.includes(type);
+const tableSeatsFor = (type) => TABLE_SEATS_BY_TYPE[type] || TABLE_SEATS;
 
 // Five purchasable uniforms. Colours are applied to the chef and every staff
 // member, so the whole restaurant changes its look at once.
@@ -489,5 +517,5 @@ export {
   DISHES, DISH_BY_ID, dishesForStyle, PRICE_LEVELS, MACHINES, STATION_TYPES, isStationType, stationName,
   BUILD_ITEMS, DEFAULT_MENU, DEFAULT_MENU_BY_STYLE, defaultMenuForStyle, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
-  TABLE_SEATS
+  TABLE_SEATS, TABLE_SEATS_2, TABLE_SEATS_6, TABLE_SEATS_BY_TYPE, TABLE_TYPES, isTableType, tableSeatsFor
 };

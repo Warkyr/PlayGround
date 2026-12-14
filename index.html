@@ -686,6 +686,15 @@ body.editing #pauseChip{display:none}
 .si-lab{font-size:8px;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
 .day-note{font-size:9.5px;line-height:1.5;color:var(--muted);margin-top:14px;padding:9px 12px;border-radius:9px;
   background:rgba(143,176,151,.07);border:1px solid rgba(143,176,151,.12)}
+.day-reviews{display:flex;flex-direction:column;gap:6px;margin-top:9px;text-align:left;max-height:164px;overflow-y:auto;overscroll-behavior:contain}
+.dr-title{font-size:8px;letter-spacing:1.4px;text-transform:uppercase;color:var(--gold);font-weight:900;margin:1px 0 1px}
+.day-review{padding:8px 10px;border-radius:9px;background:rgba(255,247,234,.045);border:1px solid rgba(255,247,234,.08)}
+.day-review.complain,.day-review.angry{background:rgba(255,107,94,.07);border-color:rgba(255,107,94,.18)}
+.day-review.rave,.day-review.praise{background:rgba(116,214,141,.065);border-color:rgba(116,214,141,.18)}
+.dr-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:8.5px;font-weight:800;color:var(--cream)}
+.dr-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr-stars{flex:0 0 auto;color:var(--gold);letter-spacing:.6px;font-size:8px}
+.dr-text{font-size:9px;line-height:1.45;color:var(--dim);margin-top:3px}
 
 /* ============ CRITIC REVIEW ============ */
 #criticReview{position:fixed;inset:0;z-index:76;display:flex;align-items:center;justify-content:center;padding:18px;
@@ -1014,6 +1023,7 @@ body.editing #pauseChip{display:none}
   #dayModal .summary-grid{gap:5px}
   #dayModal .sum-item{padding:6px 8px}
   #dayModal .day-note{margin-top:8px;padding:7px 9px}
+  #dayModal .day-reviews{max-height:118px;gap:5px;margin-top:7px}
   #dayModal #nextDayBtn{flex:0 0 auto;height:42px;margin:8px 0 0}
 
   #topbar{top:0;left:0;right:0;height:0;padding:0;border:0;border-radius:0;background:none;
@@ -1418,6 +1428,7 @@ body.editing #pauseChip{display:none}
         <div class="sum-item"><span class="si-ico">😤</span><span class="si-val" id="sumAngry">0</span><span class="si-lab">Desistentes</span></div>
       </div>
       <div class="day-note" id="dayNote">A equipe recebeu seus salários. Amanhã é um novo dia!</div>
+      <div class="day-reviews" id="dayReviews" data-no-i18n></div>
     </div>
     <button class="primary-btn wide" id="nextDayBtn">Abrir no próximo dia →</button>
   </div>

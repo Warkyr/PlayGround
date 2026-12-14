@@ -7,7 +7,7 @@ import {
   DISHES, DISH_BY_ID, dishesForStyle, PRICE_LEVELS, MACHINES, isStationType,
   BUILD_ITEMS, defaultMenuForStyle, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
-  TABLE_SEATS
+  tableSeatsFor, isTableType
 } from './config.js';
 import { sfx, music, MUSIC_TRACKS } from './sound.js';
 import {
@@ -143,8 +143,9 @@ const state = {
   upgrades: { speed: 0, price: 0, marketing: 0 },
   furniture: [],
   staff: [],
+  reviews: [],
   stats: { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 },
-  dayStats: { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2 },
+  dayStats: { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2, reviews: [] },
   buildMode: false,
   buildType: null,
   buildCat: 'machines',
@@ -416,8 +417,27 @@ function makeFreshStore(label, styleId = DEFAULT_RESTAURANT_STYLE) {
     prices: {},
     furniture: INITIAL_LAYOUT.map((d) => ({ id: uid('f'), type: d.type, x: d.x, z: d.z })),
     staff: [],
+    reviews: [],
     stats: emptyStoreStats()
   };
+}
+function sanitizeReviews(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((r) => r && typeof r.pt === 'string' && typeof r.en === 'string')
+    .slice(0, 12)
+    .map((r) => ({
+      id: r.id || uid('r'),
+      name: typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, 24) : 'Cliente',
+      icon: typeof r.icon === 'string' ? r.icon.slice(0, 4) : '💬',
+      profilePt: typeof r.profilePt === 'string' ? r.profilePt.slice(0, 20) : 'Cliente',
+      profileEn: typeof r.profileEn === 'string' ? r.profileEn.slice(0, 20) : 'Guest',
+      tone: ['rave', 'praise', 'mixed', 'complain', 'angry'].includes(r.tone) ? r.tone : 'mixed',
+      stars: clamp(Math.round(Number(r.stars) || 3), 1, 5),
+      day: Math.max(1, Math.round(Number(r.day) || 1)),
+      pt: r.pt.slice(0, 240),
+      en: r.en.slice(0, 240)
+    }));
 }
 function sanitizeFurnitureList(list) {
   const legacyType = (type) => (type === 'stove' ? 'grill' : type);
@@ -495,6 +515,7 @@ function sanitizeStore(raw, index) {
           };
         })
       : [],
+    reviews: sanitizeReviews(r.reviews),
     stats
   };
 }
@@ -522,6 +543,7 @@ function snapshotStore(label = state.storeLabel) {
       personality: s.personality || pickStaffPersonality(s.role),
       salary: staffSalary(s)
     })),
+    reviews: (state.reviews || []).map((r) => ({ ...r })),
     stats: { ...state.stats }
   };
 }
@@ -550,8 +572,9 @@ function hydrateStore(store) {
   state.prices = { ...store.prices };
   state.furniture = store.furniture.map((f) => ({ ...f }));
   state.staff = store.staff.map((s) => ({ ...s }));
+  state.reviews = (store.reviews || []).map((r) => ({ ...r }));
   state.stats = { ...store.stats };
-  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation, reviews: [] };
   state.dayStartRep = state.reputation;
   state.closing = false;
   state.spawnStopped = false;
@@ -802,7 +825,11 @@ function paintWalkable(arr) {
   }
 }
 function furnitureHalf(f) {
-  if (f.type === 'table') return [1.06, 1.06];
+  if (isTableType(f.type)) {
+    if (f.type === 'table2') return [0.78, 0.62];
+    if (f.type === 'table6') return [1.12, 1.12];
+    return [1.06, 1.06];
+  }
   if (isStationType(f.type)) return [1.02, 0.92];
   switch (f.type) {
     case 'bench': return [1.08, 0.35];
@@ -1047,8 +1074,8 @@ function validateLayout(candidate, ignoreId = null) {
   const custSeen = floodReach(DOOR.x, 10.55, arrays.cust);
   if (!reachable(custSeen, PAY.x, PAY.z)) return { ok: false, reason: 'O caixa precisa ficar acessível.' };
   const baseFurniture = ignoreId ? state.furniture.filter((f) => f.id !== ignoreId) : state.furniture;
-  const tables = baseFurniture.filter((f) => f.type === 'table');
-  if (candidate && candidate.type === 'table') tables.push(candidate);
+  const tables = baseFurniture.filter((f) => isTableType(f.type));
+  if (candidate && isTableType(candidate.type)) tables.push(candidate);
   for (const t of tables) {
     for (const seat of t.mesh ? t.mesh.userData.seats : t.seats) {
       const p = seatWorld(t, seat);
@@ -1159,23 +1186,23 @@ function updateBuildGrid() {
 
 function getBuildSlots(type) {
   let slots;
-  if (type === 'table') slots = TABLE_SLOTS.concat(EXPANSION_TABLE_SLOTS);
+  if (isTableType(type)) slots = TABLE_SLOTS.concat(EXPANSION_TABLE_SLOTS);
   else if (isStationType(type)) slots = STOVE_SLOTS.concat(EXPANSION_STATION_SLOTS, KITCHEN_STATION_SLOTS);
   else slots = DECOR_SLOTS.concat(EXPANSION_DECOR_SLOTS, KITCHEN_DECOR_SLOTS);
   return slots.filter((s) => (s.exp || 0) <= state.expansion && (s.kitchen || 0) <= state.kitchen);
 }
 function isSlotOccupied(type, x, z, ignoreId = null) {
-  const large = type === 'table' || isStationType(type);
+  const large = isTableType(type) || isStationType(type);
   for (const f of state.furniture) {
     if (ignoreId && f.id === ignoreId) continue;
     const d = dist2(x, z, f.x, f.z);
     if (large) {
-      if (f.type === 'table' || isStationType(f.type)) { if (d < 2.8) return true; }
+      if (isTableType(f.type) || isStationType(f.type)) { if (d < 2.8) return true; }
       else if (d < 1.5) return true;
     } else {
       // Decorations may sit closer to tables; validateLayout still checks
       // that every chair and station stays reachable.
-      if (f.type === 'table' || isStationType(f.type)) { if (d < 1.7) return true; }
+      if (isTableType(f.type) || isStationType(f.type)) { if (d < 1.7) return true; }
       else if (d < 1.25) return true;
     }
   }
@@ -1212,7 +1239,7 @@ function checkPlacement(type, x, z, opts = {}) {
   const key = validationKey(type, x, z, ignoreId);
   if (validationCache.has(key)) return validationCache.get(key);
   const candidate = { type, x, z, rot: opts.rot || 0 };
-  if (type === 'table') candidate.seats = TABLE_SEATS;
+  if (isTableType(type)) candidate.seats = tableSeatsFor(type);
   const res = validateLayout(candidate, ignoreId);
   const out = res.ok ? { ok: true, reason: '' } : { ok: false, reason: res.reason };
   validationCache.set(key, out);
@@ -1230,9 +1257,10 @@ function nearestSlot(type, x, z) {
 function makeFurnitureObject(def) {
   const f = { id: def.id || uid('f'), type: def.type, x: def.x, z: def.z, rot: def.rot || 0 };
   let mesh;
-  if (def.type === 'table') {
-    mesh = makeTableMesh();
-    f.seats = TABLE_SEATS.map((s, i) => ({
+  if (isTableType(def.type)) {
+    const seats = tableSeatsFor(def.type);
+    mesh = makeTableMesh(seats);
+    f.seats = seats.map((s, i) => ({
       id: i, side: s.side, x: s.x, z: s.z, rot: s.rot, plate: s.plate,
       customer: null, dish: null, dirty: false, dirtyMesh: null
     }));
@@ -1249,8 +1277,8 @@ function makeFurnitureObject(def) {
   }
   mesh.position.set(def.x, 0, def.z);
   mesh.rotation.y = f.rot;
-  if (def.type === 'table' || isStationType(def.type)) f.label = createWorldLabel('stove');
-  mesh.userData.interactive = { kind: def.type, ref: f };
+  if (isTableType(def.type) || isStationType(def.type)) f.label = createWorldLabel('stove');
+  mesh.userData.interactive = { kind: isTableType(def.type) ? 'table' : def.type, ref: f };
   mesh.traverse((o) => { if (o.isMesh) { o.userData.interactive = mesh.userData.interactive; } });
   furnitureGroup.add(mesh);
   f.mesh = mesh;
@@ -1359,7 +1387,7 @@ function makeGhost(type, ignoreId = null) {
   ghostType = type;
   ghostIgnoreId = ignoreId;
   let model;
-  if (type === 'table') model = makeTableMesh();
+  if (isTableType(type)) model = makeTableMesh(tableSeatsFor(type));
   else if (isStationType(type)) model = makeStationMesh(type);
   else model = makeDecorMesh(type);
   ghostGroup = new THREE.Group();
@@ -1498,7 +1526,7 @@ function editItemName(f) {
   return BUILD_ITEMS[f.type]?.name || 'Móvel';
 }
 function editRingSize(f) {
-  return f.type === 'table' || isStationType(f.type) ? 1.9 : 0.95;
+  return isTableType(f.type) || isStationType(f.type) ? 1.9 : 0.95;
 }
 function updateEditRing() {
   if (!state.editMode || !state.editSelected) {
@@ -2219,7 +2247,7 @@ function taskProgress(actor) {
    ============================================================ */
 function ambience() {
   // Every decorative piece adds charm; tables and machines are not decor.
-  return state.furniture.filter((f) => f.type !== 'table' && !isStationType(f.type)).length;
+  return state.furniture.filter((f) => !isTableType(f.type) && !isStationType(f.type)).length;
 }
 function screenPos(x, y, z) {
   const v = new THREE.Vector3(x, y, z).project(camera);
@@ -2256,7 +2284,7 @@ function removeOrder(order) {
   if (i >= 0) runtime.orders.splice(i, 1);
 }
 function customerById(id) { return runtime.customers.find((c) => c.id === id); }
-function tableById(id) { return state.furniture.find((f) => f.type === 'table' && f.id === id); }
+function tableById(id) { return state.furniture.find((f) => isTableType(f.type) && f.id === id); }
 function stationById(id) { return state.furniture.find((f) => isStationType(f.type) && f.id === id); }
 function stationForDish(dishId) { return DISH_BY_ID[dishId]?.station || null; }
 function stationCount(type) { return state.furniture.filter((f) => f.type === type).length; }
@@ -2409,7 +2437,7 @@ function tableHasCustomers(table) {
 function findFreeSeat() {
   const candidates = [];
   for (const table of state.furniture) {
-    if (table.type !== 'table' || table.dirty) continue;
+    if (!isTableType(table.type) || table.dirty) continue;
     for (const seat of table.seats) {
       if (!seat.customer) candidates.push({ table, seat });
     }
@@ -2559,8 +2587,170 @@ function cancelCustomerOrder(customer) {
 }
 
 /* ============================================================
-   CUSTOMER
+   CUSTOMER PERSONALITY + GUEST REVIEWS
    ============================================================ */
+// Every guest gets a name and a small personality that nudges patience,
+// price tolerance and tips. Roughly one in thirty guests also leaves a public
+// review built from satisfaction, service speed and how fair the price felt.
+const CUSTOMER_NAMES = [
+  'Ana', 'Bruno', 'Carla', 'Diego', 'Elisa', 'Felipe', 'Gabriela', 'Hugo',
+  'Isabel', 'João', 'Karina', 'Lucas', 'Marina', 'Nelson', 'Olívia', 'Paulo',
+  'Rafael', 'Sofia', 'Tiago', 'Vitória', 'Yara', 'Zeca', 'Bianca', 'Caio'
+];
+const CUSTOMER_PROFILES = {
+  regular: {
+    id: 'regular', icon: '🙂', labelPt: 'Cliente', labelEn: 'Regular',
+    patience: 1, priceShift: 0, tip: 1,
+    flavor: {
+      positive: { pt: 'Já virou meu lugar favorito.', en: 'It is already my favorite spot.' },
+      mixed: { pt: 'Ainda dá para melhorar.', en: 'There is still room to improve.' },
+      negative: { pt: 'Esperava mais da casa.', en: 'I expected more from this place.' }
+    }
+  },
+  gourmet: {
+    id: 'gourmet', icon: '🍷', labelPt: 'Gourmet', labelEn: 'Foodie',
+    patience: 0.92, priceShift: -1, tip: 1.15,
+    flavor: {
+      positive: { pt: 'A execução do prato me surpreendeu.', en: 'The execution of the dish surprised me.' },
+      mixed: { pt: 'Faltou um pouco de técnica no prato.', en: 'The dish lacked a bit of technique.' },
+      negative: { pt: 'Não estava à altura da proposta.', en: 'It did not live up to the concept.' }
+    }
+  },
+  family: {
+    id: 'family', icon: '👨‍👩‍👧', labelPt: 'Família', labelEn: 'Family',
+    patience: 1.12, priceShift: 0, tip: 1.05,
+    flavor: {
+      positive: { pt: 'As crianças adoraram o espaço.', en: 'The kids loved the space.' },
+      mixed: { pt: 'O espaço é bom, mas a espera cansou.', en: 'The space is nice, but the wait wore us out.' },
+      negative: { pt: 'Não foi fácil com as crianças.', en: 'It was not easy with the kids.' }
+    }
+  },
+  hurried: {
+    id: 'hurried', icon: '⏱️', labelPt: 'Apressado', labelEn: 'In a hurry',
+    patience: 0.8, priceShift: 0, tip: 0.9,
+    flavor: {
+      positive: { pt: 'Entrei, comi e saí no tempo certo.', en: 'I walked in, ate and left right on time.' },
+      mixed: { pt: 'Precisava de mais agilidade.', en: 'I needed more speed.' },
+      negative: { pt: 'Perdi tempo demais esperando.', en: 'I wasted too much time waiting.' }
+    }
+  },
+  tourist: {
+    id: 'tourist', icon: '📷', labelPt: 'Turista', labelEn: 'Tourist',
+    patience: 1.05, priceShift: 1, tip: 1.1,
+    flavor: {
+      positive: { pt: 'O ambiente é charmoso e rende boas fotos.', en: 'The place is charming and makes great photos.' },
+      mixed: { pt: 'Bonito, mas esperava mais do atendimento.', en: 'Pretty, but I expected better service.' },
+      negative: { pt: 'Não valeu a parada.', en: 'Not worth the stop.' }
+    }
+  },
+  generous: {
+    id: 'generous', icon: '😄', labelPt: 'Generoso', labelEn: 'Generous',
+    patience: 1, priceShift: 1, tip: 1.3,
+    flavor: {
+      positive: { pt: 'A casa merece um brinde!', en: 'This place deserves a toast!' },
+      mixed: { pt: 'Com alguns ajustes, fica excelente.', en: 'With a few tweaks, it would be excellent.' },
+      negative: { pt: 'Fiquei triste com a experiência.', en: 'The experience left me sad.' }
+    }
+  }
+};
+const CUSTOMER_PROFILE_LIST = Object.values(CUSTOMER_PROFILES);
+
+function customerProfileLabel(profile) {
+  if (!profile) return '';
+  return state.language === 'en' ? profile.labelEn : profile.labelPt;
+}
+function reviewServicePhrase(score, en) {
+  if (score >= 0.8) return en ? 'the service was quick and attentive' : 'o atendimento foi rápido e atencioso';
+  if (score >= 0.58) return en ? 'the service was friendly' : 'o atendimento foi simpático';
+  if (score >= 0.36) return en ? 'the service took a while' : 'o atendimento demorou um pouco';
+  return en ? 'I waited far too long to be served' : 'esperei demais para ser atendido';
+}
+function reviewPricePhrase(over, deal, en) {
+  if (over >= 2) return en ? 'the price felt too high for the plate' : 'o preço ficou salgado para o que veio no prato';
+  if (over >= 1) return en ? 'the price was a bit steep' : 'o preço estava um pouco salgado';
+  if (deal >= 1) return en ? 'the price was a pleasant surprise' : 'o preço foi uma agradável surpresa';
+  return en ? 'the price was fair' : 'o preço estava justo';
+}
+function reviewFoodPhrase(satisfaction, en) {
+  if (satisfaction >= 0.74) return en ? 'the food was delicious' : 'a comida estava deliciosa';
+  if (satisfaction >= 0.48) return en ? 'the food was good' : 'a comida estava boa';
+  if (satisfaction >= 0.3) return en ? 'the food was just okay' : 'a comida estava apenas ok';
+  return en ? 'the food was disappointing' : 'a comida deixou a desejar';
+}
+function capitalizePhrase(text) {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+function buildCustomerReview(customer) {
+  if (!customer) return null;
+  const profile = customer.profile || CUSTOMER_PROFILES.regular;
+  const satisfaction = clamp(Number(customer.satisfaction) || 0, 0, 1);
+  const serviceScore = customer.maxPatience > 0
+    ? clamp(customer.patience / customer.maxPatience, 0, 1)
+    : 1;
+  const priceOver = Math.max(0, Number(customer.priceOver) || 0);
+  const priceDeal = Math.max(0, Number(customer.priceDeal) || 0);
+  const priceMood = clamp(Number(customer.priceMood) || 1, 0.45, 1.06);
+  const priceScore = clamp((priceMood - 0.45) / 0.61, 0, 1);
+  const overall = clamp(satisfaction * 0.5 + serviceScore * 0.3 + priceScore * 0.2, 0, 1);
+  let tone = 'mixed';
+  if (overall >= 0.76 && priceOver < 2) tone = 'rave';
+  else if (overall >= 0.58 && priceOver < 2) tone = 'praise';
+  else if (overall < 0.26) tone = 'angry';
+  else if (overall < 0.42) tone = 'complain';
+  const stars = { rave: 5, praise: 4, mixed: 3, complain: 2, angry: 1 }[tone];
+  const flavorKey = tone === 'rave' || tone === 'praise' ? 'positive' : (tone === 'mixed' ? 'mixed' : 'negative');
+  const flavor = profile.flavor?.[flavorKey] || CUSTOMER_PROFILES.regular.flavor[flavorKey];
+  const foodPt = reviewFoodPhrase(satisfaction, false);
+  const foodEn = reviewFoodPhrase(satisfaction, true);
+  const servicePt = reviewServicePhrase(serviceScore, false);
+  const serviceEn = reviewServicePhrase(serviceScore, true);
+  const pricePt = reviewPricePhrase(priceOver, priceDeal, false);
+  const priceEn = reviewPricePhrase(priceOver, priceDeal, true);
+  let pt, en;
+  if (tone === 'rave') {
+    pt = `${capitalizePhrase(foodPt)}! ${capitalizePhrase(servicePt)} e ${pricePt}. ${flavor.pt}`;
+    en = `${capitalizePhrase(foodEn)}! ${capitalizePhrase(serviceEn)} and ${priceEn}. ${flavor.en}`;
+  } else if (tone === 'praise') {
+    pt = `${capitalizePhrase(foodPt)}. ${capitalizePhrase(servicePt)} e ${pricePt}. ${flavor.pt}`;
+    en = `${capitalizePhrase(foodEn)}. ${capitalizePhrase(serviceEn)} and ${priceEn}. ${flavor.en}`;
+  } else if (tone === 'mixed') {
+    pt = `${capitalizePhrase(foodPt)}, mas ${servicePt} e ${pricePt}. ${flavor.pt}`;
+    en = `${capitalizePhrase(foodEn)}, but ${serviceEn} and ${priceEn}. ${flavor.en}`;
+  } else if (tone === 'complain') {
+    pt = `${capitalizePhrase(foodPt)}. ${capitalizePhrase(servicePt)} e ${pricePt}. ${flavor.pt}`;
+    en = `${capitalizePhrase(foodEn)}. ${capitalizePhrase(serviceEn)} and ${priceEn}. ${flavor.en}`;
+  } else {
+    pt = `${capitalizePhrase(foodPt)}. ${capitalizePhrase(servicePt)}, ${pricePt}. ${flavor.pt}`;
+    en = `${capitalizePhrase(foodEn)}. ${capitalizePhrase(serviceEn)}, ${priceEn}. ${flavor.en}`;
+  }
+  return {
+    id: uid('r'),
+    name: customer.customerName || (state.language === 'en' ? 'Guest' : 'Cliente'),
+    icon: profile.icon || '💬',
+    profilePt: profile.labelPt,
+    profileEn: profile.labelEn,
+    tone, stars,
+    day: state.day,
+    pt, en
+  };
+}
+function maybeLeaveCustomerReview(customer) {
+  if (!customer || isEventActive('critic')) return false;
+  if (Math.random() >= 1 / 30) return false;
+  const review = buildCustomerReview(customer);
+  if (!review) return false;
+  state.reviews = [review, ...(state.reviews || [])].slice(0, 12);
+  if (!Array.isArray(state.dayStats.reviews)) state.dayStats.reviews = [];
+  state.dayStats.reviews.push(review);
+  const en = state.language === 'en';
+  const body = en ? review.en : review.pt;
+  const who = `${review.name} · ${en ? review.profileEn : review.profilePt}`;
+  const bad = review.tone === 'complain' || review.tone === 'angry';
+  toast(`${who}: ${body}`, bad ? 'bad' : 'good', '💬');
+  floatAtActor(customer, '💬 ' + '★'.repeat(review.stars), bad ? 'bad' : 'star');
+  return true;
+}
+
 class Customer extends Actor {
   constructor(seatInfo) {
     const style = {
@@ -2577,9 +2767,11 @@ class Customer extends Actor {
     this.state = 'entering';
     this.decideTimer = 0;
     this.patience = 0;
-    this.maxPatience = (38 + state.reputation * 2.5) * patienceMultiplier();
+    this.customerName = pick(CUSTOMER_NAMES);
+    this.profile = pick(CUSTOMER_PROFILE_LIST);
+    this.maxPatience = (38 + state.reputation * 2.5) * patienceMultiplier() * this.profile.patience;
     this.satisfaction = 0.5;
-    this.priceTolerance = customerPriceTolerance();
+    this.priceTolerance = clamp(customerPriceTolerance() + this.profile.priceShift, 0, PRICE_LEVELS.length - 1);
     this.eatTimer = 0;
     this.order = null;
     this.dishId = null;
@@ -2636,7 +2828,7 @@ class Customer extends Actor {
     runtime.orders.push(order);
     this.order = order;
     this.state = 'waiting';
-    this.maxPatience = (38 + state.reputation * 2.5) * patienceMultiplier();
+    this.maxPatience = (38 + state.reputation * 2.5) * patienceMultiplier() * (this.profile?.patience || 1);
     this.patience = this.maxPatience;
     this.takeOrderAssigned = null;
     sfx.tone(880, 0.06, 'triangle', 0.035);
@@ -2703,7 +2895,7 @@ class Customer extends Actor {
     this.paid = true;
     const base = this.orderPrice || priceFor(this.dishId);
     const critic = isEventActive('critic');
-    const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1) * tipMultiplier();
+    const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1) * tipMultiplier() * (this.profile?.tip || 1);
     const total = Math.max(1, Math.round(base + tip));
     addMoney(total, this.root.position.x, this.root.position.z, '+$' + total);
     state.stats.served++;
@@ -2711,7 +2903,10 @@ class Customer extends Actor {
     state.reputation = clamp(state.reputation + 0.022 + 0.038 * this.satisfaction + (critic ? 0.03 : 0), 0.5, 5);
     evaluateDishUnlocks({ notify: true });
     sfx.cash();
-    floatAtActor(this, critic ? '🎩 Crítico encantado!' : pick(['⭐', '★ Reputação!', 'Obrigado!']), 'star');
+    const reviewed = maybeLeaveCustomerReview(this);
+    if (!reviewed) {
+      floatAtActor(this, critic ? '🎩 Crítico encantado!' : pick(['⭐', '★ Reputação!', 'Obrigado!']), 'star');
+    }
     this.dishId = null;
   }
   walkOut() {
@@ -3024,7 +3219,7 @@ class Staff extends Actor {
     }
   }
   think() {
-    if (state.closing && runtime.orders.length === 0 && !state.furniture.some((f) => f.type === 'table' && f.dirty)) return;
+    if (state.closing && runtime.orders.length === 0 && !state.furniture.some((f) => isTableType(f.type) && f.dirty)) return;
     const baristaOnly = this.role === 'barista';
     const barDish = (order) => ['bar', 'dessert'].includes(DISH_BY_ID[order.dishId]?.station);
     const serveFloor = () => {
@@ -3073,7 +3268,7 @@ class Staff extends Actor {
     return null;
   }
   findDirtyTable() {
-    return state.furniture.find((f) => f.type === 'table' && f.dirty && !f.cleanAssigned && !tableHasCustomers(f)) || null;
+    return state.furniture.find((f) => isTableType(f.type) && f.dirty && !f.cleanAssigned && !tableHasCustomers(f)) || null;
   }
   findDeliveryJob(filter = null) {
     for (const stove of state.furniture) {
@@ -3172,12 +3367,19 @@ class Staff extends Actor {
 function roleCount(role) {
   return state.staff.filter((s) => s.role === role).length;
 }
-// Demand grows with the dining room. The base team covers the four starter
-// tables; every extra pair of tables opens another waiter slot and every third
-// extra table opens another cook slot. Barista and manager gain one extra slot
-// only in very large rooms; a second host would add no bonus, so it stays at 1.
+// Demand grows with the real number of tables in the dining room, whatever
+// their size: the base team covers the four starter tables, every extra pair
+// of tables opens another waiter slot and every third extra table opens
+// another cook slot. Barista and manager gain one extra slot only in very
+// large rooms; a second host would add no bonus, so it stays at 1.
 function activeTableCount() {
-  return state.furniture.filter((f) => f.type === 'table').length;
+  return state.furniture.filter((f) => isTableType(f.type)).length;
+}
+function activeSeatCount() {
+  return state.furniture.reduce((sum, f) => {
+    if (!isTableType(f.type)) return sum;
+    return sum + (Array.isArray(f.seats) ? f.seats.length : tableSeatsFor(f.type).length);
+  }, 0);
 }
 function staffRoleLimit(role) {
   const def = STAFF_DEFS[role];
@@ -3730,7 +3932,7 @@ function updateGame(dt) {
   for (const s of runtime.staff.slice()) s.update(dt);
   if (runtime.player) runtime.player.update(dt);
   for (const f of state.furniture) {
-    if (f.type === 'table') updateTableDirty(f);
+    if (isTableType(f.type)) updateTableDirty(f);
     if (isStationType(f.type) && f.cook) {
       f.steamTimer = (f.steamTimer || 0) - dt;
       if (f.steamTimer <= 0) {
@@ -3742,6 +3944,27 @@ function updateGame(dt) {
   state.saveTimer += dt;
   if (state.saveTimer > 8) writeSave();
   if (state.closing && runtime.customers.length === 0 && !state.summaryOpen) endDay();
+}
+
+function renderDayReviews() {
+  const box = $('#dayReviews');
+  if (!box) return;
+  const reviews = (state.dayStats?.reviews || []).slice(-3).reverse();
+  if (!reviews.length) {
+    box.innerHTML = '';
+    return;
+  }
+  const en = state.language === 'en';
+  const title = en ? 'What guests said today' : 'O que os clientes disseram hoje';
+  box.innerHTML = `<div class="dr-title">${title}</div>` + reviews.map((r) => {
+    const body = en ? r.en : r.pt;
+    const profile = en ? r.profileEn : r.profilePt;
+    const stars = '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars);
+    return `<div class="day-review ${r.tone}">
+      <div class="dr-head"><span class="dr-name">${escapeHTML(r.icon)} ${escapeHTML(r.name)} · ${escapeHTML(profile)}</span><span class="dr-stars">${stars}</span></div>
+      <div class="dr-text">${escapeHTML(body)}</div>
+    </div>`;
+  }).join('');
 }
 
 function endDay() {
@@ -3787,6 +4010,7 @@ function endDay() {
   $('#sumSalaries').textContent = fmtMoney(salaries);
   $('#sumAngry').textContent = state.dayStats.angry;
   $('#dayNote').textContent = note;
+  renderDayReviews();
   $('#dayModal').classList.remove('hidden');
   sfx.day();
   updateHUD(true);
@@ -3803,13 +4027,13 @@ function nextDay() {
   state.spawnStopped = false;
   state.spawnTimer = 0.8;
   resetEventState(rand(18, 30));
-  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation, reviews: [] };
   state.running = true;
   state.speed = 1;
   state.paused = false;
   $('#closingChip').classList.remove('show');
   for (const f of state.furniture) {
-    if (f.type === 'table') cleanTable(f, true);
+    if (isTableType(f.type)) cleanTable(f, true);
     if (isStationType(f.type)) { f.cook = null; if (f.ready) { if (f.ready.mesh && f.ready.mesh.parent) f.ready.mesh.parent.remove(f.ready.mesh); f.ready = null; } }
   }
   for (const c of runtime.customers.slice()) removeCustomer(c);
@@ -3899,7 +4123,7 @@ function updateLabels() {
       } else {
         positionLabelAt(f.label, f.x, f.z, 2.1, false);
       }
-    } else if (f.type === 'table') {
+    } else if (isTableType(f.type)) {
       if (f.dirty) {
         setLabelObj(f.label, { icon: '🧹', text: 'Limpar mesa', fill: null });
         positionLabelAt(f.label, f.x, f.z, 1.55, true);
@@ -4002,6 +4226,7 @@ function resetFranchiseProgress() {
   state.stores = [];
   state.storeIndex = 0;
   state.storeLabel = 'Matriz';
+  state.reviews = [];
 }
 function resetStateToNew(styleId = DEFAULT_RESTAURANT_STYLE) {
   const style = restaurantStyle(styleId).id;
@@ -4027,8 +4252,9 @@ function resetStateToNew(styleId = DEFAULT_RESTAURANT_STYLE) {
   state.prices = {};
   state.furniture = [];
   state.staff = [];
+  state.reviews = [];
   state.stats = { served: 0, angry: 0, earned: 0, spent: 0, built: 0, hired: 0 };
-  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2 };
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: 2.2, reviews: [] };
   state.closing = false;
   state.spawnStopped = false;
   state.spawnTimer = 0.7;
@@ -4037,9 +4263,9 @@ function resetStateToNew(styleId = DEFAULT_RESTAURANT_STYLE) {
   state.saveTimer = 0;
 }
 function buildShowcase() {
-  const tables = state.furniture.filter((f) => f.type === 'table');
+  const tables = state.furniture.filter((f) => isTableType(f.type));
   tables.slice(0, 3).forEach((t, i) => {
-    const seat = t.seats[(i + 1) % 4];
+    const seat = t.seats[(i + 1) % t.seats.length];
     seat.customer = 'showcase';
     const seatPos = seatWorld(t, seat);
     const a = new Actor('customer', makeCharacter('customer', {
@@ -4115,7 +4341,7 @@ function startGame(continueSave, opts = {}) {
   resetEventState(rand(24, 38));
   state.saveTimer = 0;
   state.dayStartRep = state.reputation;
-  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation, reviews: [] };
   if (!save) state.dayTime = 0;
   resetCameraView(false);
   setSpeed(1);
@@ -4198,7 +4424,7 @@ function enterStore(index, opts = {}) {
   state.spawnStopped = false;
   state.spawnTimer = 0.7;
   state.dayStartRep = state.reputation;
-  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation };
+  state.dayStats = { served: 0, angry: 0, earned: 0, spent: 0, salaries: 0, repStart: state.reputation, reviews: [] };
   resetEventState(rand(24, 38));
   state.saveTimer = 0;
   hudCache.store = null;
@@ -4294,7 +4520,7 @@ function getObjective() {
   if (!state.staff.some((s) => s.role === 'waiter')) {
     return { title: 'Contrate um garçom', desc: 'Garçons servem pratos e limpam mesas automaticamente.', progress: 0.15 };
   }
-  if (state.furniture.filter((f) => f.type === 'table').length < 5) {
+  if (state.furniture.filter((f) => isTableType(f.type)).length < 5) {
     return { title: 'Expanda o salão', desc: 'Construa uma nova mesa para receber mais clientes.', progress: 0.35 };
   }
   if (enabledDishes().length < 4) {
@@ -4425,7 +4651,7 @@ function cardHTML({ icon, name, sub, desc, price, button, tag, disabled, selecte
 
 const BUILD_CATS = [
   { id: 'machines', icon: '🍳', label: 'Máquinas', tip: 'Coloque máquinas na cozinha; cada uma prepara receitas específicas.' },
-  { id: 'dining', icon: '🍽️', label: 'Salão', tip: 'Mesas recebem clientes e geram receita.' },
+  { id: 'dining', icon: '🍽️', label: 'Salão', tip: 'Mesas de 2, 4 e 6 lugares recebem clientes e geram receita.' },
   { id: 'decor', icon: '🪴', label: 'Decoração', tip: 'Decoração aumenta o charme e as gorjetas. Peças típicas aparecem conforme o estilo da casa.' },
   { id: 'special', icon: '✨', label: 'Especiais', tip: 'Peças exclusivas das expansões deixam o restaurante inesquecível.' }
 ];
@@ -4639,15 +4865,17 @@ function renderTeamContent() {
     }).join('');
   }
   const tables = activeTableCount();
+  const seats = activeSeatCount();
   const waiterCap = staffRoleLimit('waiter');
   const cookCap = staffRoleLimit('cook');
   const en = state.language === 'en';
   const tableWord = en ? (tables === 1 ? 'table' : 'tables') : (tables === 1 ? 'mesa' : 'mesas');
+  const seatWord = en ? (seats === 1 ? 'seat' : 'seats') : (seats === 1 ? 'lugar' : 'lugares');
   const waiterWord = en ? (waiterCap === 1 ? 'waiter' : 'waiters') : (waiterCap === 1 ? 'garçom' : 'garçons');
   const cookWord = en ? (cookCap === 1 ? 'cook' : 'cooks') : (cookCap === 1 ? 'cozinheiro' : 'cozinheiros');
   const capacityNote = en
-    ? `Current capacity with ${tables} ${tableWord}: ${waiterCap} ${waiterWord} and ${cookCap} ${cookWord}. Add tables to unlock more slots.`
-    : `Capacidade atual com ${tables} ${tableWord}: ${waiterCap} ${waiterWord} e ${cookCap} ${cookWord}. Adicione mesas para liberar mais vagas.`;
+    ? `Current capacity with ${tables} ${tableWord} (${seats} ${seatWord}): ${waiterCap} ${waiterWord} and ${cookCap} ${cookWord}. Add tables to unlock more slots.`
+    : `Capacidade atual com ${tables} ${tableWord} (${seats} ${seatWord}): ${waiterCap} ${waiterWord} e ${cookCap} ${cookWord}. Adicione mesas para liberar mais vagas.`;
   return `<p class="manage-section-note">Salários são pagos no fim de cada dia. Cada funcionário rende mais quando ganha acima do salário-base: garçons e cozinheiros aceleram, e os bônus de recepção, bar e gerência crescem junto. Equipe atual: <b>${fmtMoney(payroll())}/dia</b>.</p>
     <p class="manage-section-note manage-staff-capacity">${capacityNote}</p>
     <div class="manage-grid">${hireCards}</div>
@@ -5596,6 +5824,7 @@ function applyLanguage(language, { persist = true } = {}) {
   drawSign(state.restaurantName, state.style);
   drawMenuBoard(state.style);
   redrawChalk();
+  if (!$('#dayModal').classList.contains('hidden')) renderDayReviews();
   if (!$('#manageModal').classList.contains('hidden')) renderManageBody();
 }
 function musicOptionLabel(track) {
@@ -6177,14 +6406,20 @@ function hideTooltip() { ttEl.classList.remove('show'); }
 function tooltipFor(kind, ref) {
   if (!ref) return null;
   if (kind === 'customer') {
+    const en = state.language === 'en';
+    const who = ref.customerName ? `${ref.customerName} · ${customerProfileLabel(ref.profile)}` : '';
+    const withWho = (hint) => (who ? `${who} · ${hint}` : hint);
     if (ref.state === 'waiting') {
       const dish = DISH_BY_ID[ref.order?.dishId];
-      return { text: 'Servir ' + (dish ? dish.name : 'pedido'), sub: 'Clique: chef cozinha e serve' };
+      return {
+        text: (en ? 'Serve ' : 'Servir ') + (dish ? dish.name : (en ? 'order' : 'pedido')),
+        sub: withWho(en ? 'Click: chef cooks and serves' : 'Clique: chef cozinha e serve')
+      };
     }
-    if (ref.state === 'deciding') return { text: 'Anotar pedido', sub: 'Cliente está escolhendo' };
-    if (ref.state === 'eating') return { text: 'Cliente comendo', sub: 'Aguarde a conta' };
-    if (ref.state === 'paying') return { text: 'Pagando a conta', sub: 'O caixa agradece' };
-    return { text: 'Cliente', sub: 'Saindo do restaurante' };
+    if (ref.state === 'deciding') return { text: en ? 'Take order' : 'Anotar pedido', sub: withWho(en ? 'Customer is choosing' : 'Cliente está escolhendo') };
+    if (ref.state === 'eating') return { text: en ? 'Customer eating' : 'Cliente comendo', sub: withWho(en ? 'Wait for the bill' : 'Aguarde a conta') };
+    if (ref.state === 'paying') return { text: en ? 'Paying the bill' : 'Pagando a conta', sub: withWho(en ? 'The register says thanks' : 'O caixa agradece') };
+    return { text: en ? 'Customer' : 'Cliente', sub: withWho(en ? 'Leaving the restaurant' : 'Saindo do restaurante') };
   }
   if (kind === 'table') {
     if (ref.dirty) return { text: 'Limpar mesa', sub: 'Pratos sujos bloqueiam novos clientes' };
@@ -7035,14 +7270,17 @@ function initGame() {
     franchiseReady, franchiseRequirements, franchiseDollarsPerFranco, francosFor,
     franchiseSigningBonus, franchisePerkLevel, franchisePerkCost, exchangeMoney,
     buyFranchisePerk, requestFranchise, cancelFranchise, openFranchise, resetFranchiseProgress,
+    transferMainToBranch,
     enterStore, ensureStoreSnapshots, renderStoreMenu, openStoreMenu, closeStoreMenu,
     renderFranchiseContent, tipMultiplier, franchiseStaffSpeed, franchiseCustomerFlow,
-    staffRoleLimit, activeTableCount,
+    staffRoleLimit, activeTableCount, activeSeatCount,
     validateLayout, findPath, getBuildSlots, payroll, removeFurnitureObject,
     rebuildNav, cleanTable, findFreeSeat, writeSave, deleteSave, readSave,
-    updateGame, endDay, getObjective,
+    updateGame, endDay, getObjective, renderDayReviews,
+    isTableType, tableSeatsFor, CUSTOMER_PROFILES, CUSTOMER_NAMES,
+    buildCustomerReview, maybeLeaveCustomerReview,
     pickInteractive, getGroundPoint, interactables, placeCamera, applyQualityMode, qualityMaxRatio,
-    get tables() { return state.furniture.filter((f) => f.type === 'table'); },
+    get tables() { return state.furniture.filter((f) => isTableType(f.type)); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
     get stoves() { return state.furniture.filter((f) => isStationType(f.type)); },
     toggleRecipe, changeDishPrice, priceFor, dishPriceLevel, starTier, fairPriceLevel,

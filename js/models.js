@@ -576,27 +576,32 @@ function makeChairMesh() {
   return g;
 }
 
-function makeTableMesh() {
+function makeTableMesh(seats = TABLE_SEATS) {
   const g = new THREE.Group();
-  addBox(g, 1.78, 0.11, 1.78, MAT.wood, 0, 0.78, 0);
-  addBox(g, 1.88, 0.045, 1.88, MAT.woodDark, 0, 0.71, 0);
-  for (const sx of [-0.68, 0.68]) for (const sz of [-0.68, 0.68]) {
+  const layout = Array.isArray(seats) && seats.length ? seats : TABLE_SEATS;
+  const halfX = Math.max(0.5, Math.max(...layout.map((s) => Math.abs(s.x))) - 0.67);
+  const halfZ = Math.max(0.5, Math.max(...layout.map((s) => Math.abs(s.z))) - 0.67);
+  const width = halfX * 2;
+  const depth = halfZ * 2;
+  addBox(g, width, 0.11, depth, MAT.wood, 0, 0.78, 0);
+  addBox(g, width + 0.1, 0.045, depth + 0.1, MAT.woodDark, 0, 0.71, 0);
+  for (const sx of [-halfX * 0.76, halfX * 0.76]) for (const sz of [-halfZ * 0.76, halfZ * 0.76]) {
     addBox(g, 0.1, 0.72, 0.1, MAT.woodDark, sx, 0.36, sz);
   }
-  addBox(g, 0.34, 0.02, 1.55, MAT.cream, 0, 0.84, 0, 0, { cast: false });
+  addBox(g, Math.min(0.34, width * 0.45), 0.02, depth * 0.87, MAT.cream, 0, 0.84, 0, 0, { cast: false });
   addCyl(g, 0.07, 0.09, 0.2, 8, MAT.terracotta, 0, 0.9, 0);
   addCyl(g, 0.012, 0.012, 0.35, 5, MAT.leaf3, 0, 1.08, 0);
   addSphere(g, 0.07, makeMat('#e9b3a5'), 0, 1.27, 0, 6);
-  addCyl(g, 0.035, 0.035, 0.16, 8, MAT.cream, 0.42, 0.9, 0.42);
-  addSphere(g, 0.035, MAT.glowWarm, 0.42, 1.0, 0.42, 6, { cast: false });
-  const seats = TABLE_SEATS.map((s) => ({ ...s }));
-  seats.forEach((s) => {
+  addCyl(g, 0.035, 0.035, 0.16, 8, MAT.cream, width * 0.22, 0.9, depth * 0.22);
+  addSphere(g, 0.035, MAT.glowWarm, width * 0.22, 1.0, depth * 0.22, 6, { cast: false });
+  const seatsList = layout.map((s) => ({ ...s }));
+  seatsList.forEach((s) => {
     const chair = makeChairMesh();
     chair.position.set(s.x, 0, s.z);
     chair.rotation.y = s.rot;
     g.add(chair);
   });
-  g.userData.seats = seats;
+  g.userData.seats = seatsList;
   mergeStaticByMaterial(g);
   return g;
 }
