@@ -17,7 +17,7 @@ import {
 import { drawSign, drawMenuBoard, redrawChalk, applyTextureQuality } from './textures.js';
 import {
   makeMat, makeBlobShadow, addSphere, disposeGeometrySafe, mergeStaticByMaterial,
-  applyEnvironmentReflections, applyRestaurantTheme
+  applyEnvironmentReflections, applyRestaurantTheme, HALO_MAT
 } from './mesh.js';
 import {
   buildCounter, buildKitchenDressing, buildFloor, buildWalls,
@@ -1283,6 +1283,7 @@ function makeFurnitureObject(def) {
   furnitureGroup.add(mesh);
   f.mesh = mesh;
   interactables.push(mesh);
+  applyHaloVisibility(mesh);
   return f;
 }
 
@@ -2249,12 +2250,13 @@ function ambience() {
   // Every decorative piece adds charm; tables and machines are not decor.
   return state.furniture.filter((f) => !isTableType(f.type) && !isStationType(f.type)).length;
 }
+const screenVec = new THREE.Vector3();
 function screenPos(x, y, z) {
-  const v = new THREE.Vector3(x, y, z).project(camera);
+  screenVec.set(x, y, z).project(camera);
   return {
-    x: (v.x * 0.5 + 0.5) * window.innerWidth,
-    y: (-v.y * 0.5 + 0.5) * window.innerHeight,
-    visible: v.z > -1 && v.z < 1
+    x: (screenVec.x * 0.5 + 0.5) * window.innerWidth,
+    y: (-screenVec.y * 0.5 + 0.5) * window.innerHeight,
+    visible: screenVec.z > -1 && screenVec.z < 1
   };
 }
 function floatText(x, y, z, text, cls = '') {
@@ -5407,6 +5409,7 @@ function refreshExpansionGeometry() {
     const g = buildExpansionStage(stage, world, { verandaGap: state.expansion >= 3 });
     if (g) expansionGroups.push(g);
   }
+  applyHaloVisibility();
   markShadowsDirty();
 }
 function updateCameraForExpansion(instant = false) {
@@ -7064,6 +7067,7 @@ function rebuildEnvironment() {
   clearEnvironmentGroup();
   buildEnvironment();
   freezeStaticGroup(envGroup);
+  applyHaloVisibility();
   markShadowsDirty();
   applyEnvironmentReflections(state.quality === 'quality');
 }
@@ -7134,6 +7138,14 @@ function markShadowsDirty() {
     renderer.shadowMap.needsUpdate = true;
   }
 }
+// Additive lamp halos cost overdraw for a subtle glow; quality keeps them,
+// performance relies on the emissive bulbs instead.
+function applyHaloVisibility(root = world) {
+  const show = state.quality !== 'performance';
+  root.traverse((o) => {
+    if (o.isSprite && o.material === HALO_MAT) o.visible = show;
+  });
+}
 let appliedQuality = null;
 function applyQualityMode(mode, { persist = true } = {}) {
   const next = mode === 'performance' ? 'performance' : 'quality';
@@ -7157,6 +7169,7 @@ function applyQualityMode(mode, { persist = true } = {}) {
     applySceneQuality(next);
     applyEnvironmentReflections(!performance);
     applyTextureQuality(next);
+    applyHaloVisibility();
     if (getCharacterQuality() !== next) {
       setCharacterQuality(next);
       rebuildCharacterModels();

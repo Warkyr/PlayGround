@@ -32,36 +32,43 @@ const floorTex = canvasTexture(512, 512, (ctx, w, h) => {
   const n = 8, s = w / n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const a = (x + y) % 2 === 0;
-    ctx.fillStyle = a ? '#e9dfcb' : '#c98668';
-    ctx.fillRect(x * s, y * s, s, s);
-    ctx.fillStyle = a ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.06)';
-    ctx.fillRect(x * s + 2, y * s + 2, s - 4, 2);
-    ctx.strokeStyle = 'rgba(70,48,34,.20)';
+    const px = x * s, py = y * s;
+    ctx.fillStyle = a ? '#f2e7d2' : '#cb9075';
+    ctx.fillRect(px, py, s, s);
+    // A soft diagonal glaze gives each tile a little hand-made depth.
+    const glaze = ctx.createLinearGradient(px, py, px + s, py + s);
+    glaze.addColorStop(0, a ? 'rgba(255,250,238,.20)' : 'rgba(255,232,214,.14)');
+    glaze.addColorStop(1, a ? 'rgba(120,84,52,.06)' : 'rgba(74,34,22,.09)');
+    ctx.fillStyle = glaze;
+    ctx.fillRect(px, py, s, s);
+    ctx.fillStyle = a ? 'rgba(255,255,255,.16)' : 'rgba(255,236,214,.12)';
+    ctx.fillRect(px + 2, py + 2, s - 4, 2);
+    ctx.strokeStyle = 'rgba(74,48,32,.24)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(x * s + 1, y * s + 1, s - 2, s - 2);
+    ctx.strokeRect(px + 1, py + 1, s - 2, s - 2);
   }
-  noiseOnCanvas(ctx, w, h, 1400, 0.06);
+  noiseOnCanvas(ctx, w, h, 1400, 0.055);
 }, 5, 4.6);
 
 // Japanese houses get woven tatami mats instead of the checkerboard floor.
 const tatamiTex = canvasTexture(512, 512, (ctx, w, h) => {
-  ctx.fillStyle = '#b7ab7c';
+  ctx.fillStyle = '#bbae7f';
   ctx.fillRect(0, 0, w, h);
   const cols = 4, rows = 4, cw = w / cols, ch = h / rows;
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const px = x * cw, py = y * ch;
-    ctx.fillStyle = (x + y) % 2 === 0 ? '#c1b586' : '#b2a677';
+    ctx.fillStyle = (x + y) % 2 === 0 ? '#c8bc8d' : '#b9ad7e';
     ctx.fillRect(px, py, cw, ch);
     // Woven straw lines.
-    ctx.strokeStyle = 'rgba(90,78,48,.16)';
+    ctx.strokeStyle = 'rgba(92,80,48,.17)';
     ctx.lineWidth = 1;
     for (let i = 4; i < ch; i += 7) {
       ctx.beginPath(); ctx.moveTo(px + 3, py + i); ctx.lineTo(px + cw - 3, py + i); ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(55,64,38,.55)';
+    ctx.strokeStyle = 'rgba(58,68,40,.55)';
     ctx.lineWidth = 6;
     ctx.strokeRect(px + 3, py + 3, cw - 6, ch - 6);
-    ctx.strokeStyle = 'rgba(235,226,190,.28)';
+    ctx.strokeStyle = 'rgba(242,233,198,.28)';
     ctx.lineWidth = 2;
     ctx.strokeRect(px + 8, py + 8, cw - 16, ch - 16);
   }
@@ -72,11 +79,18 @@ const tatamiTex = canvasTexture(512, 512, (ctx, w, h) => {
 const bistroTex = canvasTexture(512, 512, (ctx, w, h) => {
   const n = 8, s = w / n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    ctx.fillStyle = (x + y) % 2 === 0 ? '#e9e0cd' : '#39434f';
-    ctx.fillRect(x * s, y * s, s, s);
-    ctx.strokeStyle = 'rgba(40,36,30,.18)';
+    const px = x * s, py = y * s;
+    const light = (x + y) % 2 === 0;
+    ctx.fillStyle = light ? '#f0e7d4' : '#35414f';
+    ctx.fillRect(px, py, s, s);
+    const glaze = ctx.createLinearGradient(px, py, px + s, py + s);
+    glaze.addColorStop(0, light ? 'rgba(255,252,240,.20)' : 'rgba(140,166,196,.16)');
+    glaze.addColorStop(1, light ? 'rgba(120,102,78,.06)' : 'rgba(14,22,32,.16)');
+    ctx.fillStyle = glaze;
+    ctx.fillRect(px, py, s, s);
+    ctx.strokeStyle = 'rgba(40,36,30,.20)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(x * s + 1, y * s + 1, s - 2, s - 2);
+    ctx.strokeRect(px + 1, py + 1, s - 2, s - 2);
   }
   noiseOnCanvas(ctx, w, h, 900, 0.05);
 }, 6, 5.5);
