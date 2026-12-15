@@ -19,32 +19,33 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
+renderer.toneMappingExposure = 1.04;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#cdd4cc');
-const baseFog = new THREE.Fog('#d9d4c5', 54, 145);
+scene.background = new THREE.Color('#d8d4c4');
+const baseFog = new THREE.Fog('#e6d8c2', 56, 150);
 scene.fog = baseFog;
 // Keep the fog behind the restaurant instead of washing it out. Portrait
 // cameras sit farther back, so the thresholds follow the camera distance.
 function updateFogForDistance(dist) {
-  baseFog.near = Math.max(48, dist + 18);
-  baseFog.far = baseFog.near + 100;
+  baseFog.near = Math.max(50, dist + 20);
+  baseFog.far = baseFog.near + 104;
 }
 
-// A proper gradient sky with a soft sun glow instead of a flat fill. It is a
-// single unlit draw call, so the extra atmosphere costs almost nothing.
+// Golden-hour sky gradient with a soft sun glow instead of a flat fill. It is
+// a single unlit draw call, so the extra atmosphere costs almost nothing.
+const SUN_POS = new THREE.Vector3(13, 20, 15);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
   fog: false,
   uniforms: {
-    topColor: { value: new THREE.Color('#7ba6c7') },
-    midColor: { value: new THREE.Color('#c4d3d2') },
-    bottomColor: { value: new THREE.Color('#e4d5bd') },
-    sunDir: { value: new THREE.Vector3(10, 22, 13).normalize() },
-    sunColor: { value: new THREE.Color('#ffd7a0') }
+    topColor: { value: new THREE.Color('#5d8fbe') },
+    midColor: { value: new THREE.Color('#bdd5dd') },
+    bottomColor: { value: new THREE.Color('#f7d8a8') },
+    sunDir: { value: SUN_POS.clone().normalize() },
+    sunColor: { value: new THREE.Color('#ffd39a') }
   },
   vertexShader: /* glsl */`
     varying vec3 vDir;
@@ -155,70 +156,78 @@ world.add(envGroup);
 /* ============================================================
    LIGHTS
    ============================================================ */
-const hemi = new THREE.HemisphereLight('#d9e8f3', '#7d5f45', 0.86);
+const hemi = new THREE.HemisphereLight('#dceaf6', '#8f6f52', 0.78);
 scene.add(hemi);
-const ambient = new THREE.AmbientLight('#ffe8c9', 0.13);
+const ambient = new THREE.AmbientLight('#ffddb8', 0.11);
 scene.add(ambient);
 
-const sun = new THREE.DirectionalLight('#ffe0b4', 2.4);
-sun.position.set(10, 22, 13);
+// Warm late-afternoon key light: a lower angle paints long soft shadows across
+// the tiled room and gives the facade real depth.
+const sun = new THREE.DirectionalLight('#ffe2b8', 2.48);
+sun.position.copy(SUN_POS);
 sun.castShadow = true;
 // Small screens get a cheaper shadow map; the visual difference is minimal at that size.
 const shadowRes = Math.min(window.innerWidth, window.innerHeight) < 720 ? 1024 : 2048;
 sun.shadow.mapSize.set(shadowRes, shadowRes);
-sun.shadow.camera.left = -22;
-sun.shadow.camera.right = 22;
-sun.shadow.camera.top = 22;
-sun.shadow.camera.bottom = -22;
+sun.shadow.camera.left = -23;
+sun.shadow.camera.right = 23;
+sun.shadow.camera.top = 23;
+sun.shadow.camera.bottom = -23;
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 60;
-sun.shadow.bias = -0.0005;
-sun.shadow.normalBias = 0.02;
+sun.shadow.camera.far = 62;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.024;
 scene.add(sun);
 const sunTarget = new THREE.Object3D();
 sunTarget.position.set(0, 0, 0);
 scene.add(sunTarget);
 sun.target = sunTarget;
 
-// Cool bounce from the street side lifts the shaded faces without flattening
-// the warm key light. It casts no shadows, so it is cheap.
-const fill = new THREE.DirectionalLight('#b9d2e8', 0.28);
-fill.position.set(-12, 9, -10);
+// Cool sky bounce from the street side lifts the shaded faces and balances the
+// warm key light. It casts no shadows, so it stays cheap in both profiles.
+const fill = new THREE.DirectionalLight('#a5c8ea', 0.3);
+fill.position.set(-12, 8, -10);
 scene.add(fill);
 
 const pointLights = [];
 function addPointLight(x, y, z, color, intensity, distance) {
-  const l = new THREE.PointLight(color, intensity, distance, 1.8);
+  const l = new THREE.PointLight(color, intensity, distance, 1.85);
   l.position.set(x, y, z);
   scene.add(l);
   pointLights.push(l);
   return l;
 }
-addPointLight(-6.5, 2.5, 4.5, '#ffbd73', 15, 12);
-addPointLight(6.5, 2.5, 4.5, '#ffbd73', 15, 12);
-addPointLight(0, 2.7, -6.2, '#ffe0b3', 12, 10);
-addPointLight(0, 2.3, 9.5, '#ffc98d', 10, 9);
+addPointLight(-6.2, 2.5, 4.2, '#ffbc6e', 15, 12.5);
+addPointLight(6.2, 2.5, 4.2, '#ffbc6e', 15, 12.5);
+addPointLight(0, 2.7, -6.1, '#ffddb0', 12.5, 10.5);
+addPointLight(0, 2.3, 9.3, '#ffc583', 10, 9.5);
 
 /* Two explicit visual profiles. "quality" turns every expensive feature on
-   (image-based reflections on shiny materials, all point lights, sky gradient,
-   fog and soft 2048/1024 shadows); "performance" strips the scene down to one
-   directional light and no shadows/reflections so the fragment shader stays
-   cheap. */
+   (image-based reflections on shiny materials, all point lights, soft shadows
+   cached between layout changes); "performance" keeps the same palette, sky
+   and fog but drops point lights, reflections and shadows, and compensates
+   with a brighter hemisphere + a warm fill direction so the room still reads
+   warm instead of flat grey. */
 function applySceneQuality(mode) {
   const performance = mode === 'performance';
   // Reflections live on the materials that actually show them (see
   // applyEnvironmentReflections); the global slot always stays empty.
   scene.environment = null;
-  sky.visible = !performance;
-  scene.fog = performance ? null : baseFog;
+  sky.visible = true;
+  scene.fog = baseFog;
   for (const light of pointLights) light.visible = !performance;
-  fill.visible = !performance;
-  // Compensate the removed interior lights with a slightly brighter ambient
-  // so the performance profile is still readable, just flatter.
-  hemi.intensity = performance ? 0.98 : 0.86;
-  ambient.intensity = performance ? 0.26 : 0.13;
+  fill.visible = true;
+  fill.intensity = performance ? 0.38 : 0.3;
+  // Compensate the removed interior lamps so the performance profile keeps
+  // the same warm mood without paying for five point lights per fragment.
+  hemi.intensity = performance ? 0.94 : 0.78;
+  hemi.color.set(performance ? '#ffeacf' : '#dceaf6');
+  hemi.groundColor.set(performance ? '#96704f' : '#8f6f52');
+  ambient.intensity = performance ? 0.22 : 0.11;
+  ambient.color.set(performance ? '#ffe3c0' : '#ffddb8');
   renderer.shadowMap.enabled = !performance;
   sun.castShadow = !performance;
+  sun.intensity = performance ? 2.32 : 2.48;
   if (sun.shadow.map) {
     sun.shadow.map.dispose();
     sun.shadow.map = null;
@@ -230,7 +239,7 @@ function applySceneQuality(mode) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
   renderer.shadowMap.needsUpdate = !performance;
-  renderer.toneMappingExposure = performance ? 1 : 1.02;
+  renderer.toneMappingExposure = performance ? 1.01 : 1.04;
 }
 
 export {

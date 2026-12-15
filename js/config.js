@@ -43,9 +43,9 @@ const RESTAURANT_STYLES = [
     desc: 'O restaurante aconchegante de sempre, com móveis de madeira, paredes claras e um cardápio variado.',
     floor: 'checker',
     palette: {
-      wall: '#eadbc3', wallWarm: '#e4cfae', trim: '#6e472c', wood: '#a86b3d',
-      woodDark: '#5e3b24', woodLight: '#c98f56', marble: '#eee6d7', seat: '#8c4b3a',
-      fabric: '#d9c3a1', terracotta: '#c96c4e', brass: '#c59a4d'
+      wall: '#f2e4c9', wallWarm: '#e5cfa9', trim: '#5c3a22', wood: '#b0713f',
+      woodDark: '#4a2f1c', woodLight: '#d3a061', marble: '#f4ede0', seat: '#8f3f35',
+      fabric: '#e2cba6', terracotta: '#c66a4d', brass: '#cfa255'
     },
     sign: {
       bg1: '#2c1d14', bg2: '#140d08', accent: '#c9a24a', title: '#ffe8b8',
@@ -58,9 +58,9 @@ const RESTAURANT_STYLES = [
     desc: 'Madeira escura, tatame, lanternas vermelhas e um balcão de sushi para uma casa japonesa acolhedora.',
     floor: 'tatami',
     palette: {
-      wall: '#dfd5bd', wallWarm: '#c9b997', trim: '#3f2b21', wood: '#7d4d30',
-      woodDark: '#35211b', woodLight: '#a87545', marble: '#cfc5b0', seat: '#7d2f2c',
-      fabric: '#a8443a', terracotta: '#8f3b2e', brass: '#a97f3f'
+      wall: '#eae0c7', wallWarm: '#d4c4a1', trim: '#3a251c', wood: '#7a4a2c',
+      woodDark: '#2c1a14', woodLight: '#b07a48', marble: '#dad0ba', seat: '#8a2f2c',
+      fabric: '#b04a3d', terracotta: '#a6402f', brass: '#bd9149'
     },
     sign: {
       bg1: '#1c2a3a', bg2: '#0d141d', accent: '#b98a4a', title: '#fff0d2',
@@ -73,9 +73,9 @@ const RESTAURANT_STYLES = [
     desc: 'Piso xadrez, toldo listrado, mármore no balcão e uma carta com clássicos de bistrô parisiense.',
     floor: 'bistro',
     palette: {
-      wall: '#f0e6d5', wallWarm: '#e2d3bd', trim: '#2f3c56', wood: '#9a6a42',
-      woodDark: '#463327', woodLight: '#c28c55', marble: '#f3eee4', seat: '#35506f',
-      fabric: '#dfe3ea', terracotta: '#b25b45', brass: '#c9a24a'
+      wall: '#f5ebd9', wallWarm: '#e6d4b6', trim: '#283550', wood: '#a06940',
+      woodDark: '#3f2c21', woodLight: '#cf9a5e', marble: '#f8f3e9', seat: '#2e4867',
+      fabric: '#e6e9f0', terracotta: '#b25742', brass: '#cfa850'
     },
     sign: {
       bg1: '#1b2333', bg2: '#0d1119', accent: '#c9a24a', title: '#fff4dd',

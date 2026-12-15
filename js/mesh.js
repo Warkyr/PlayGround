@@ -58,8 +58,8 @@ const MAT = {
   sageDark: makeMat('#4f7058', { roughness: 0.9 }),
   gold: makeMat('#e4b45a', { roughness: 0.35, metalness: 0.6 }),
   brass: makeMat('#c59a4d', { roughness: 0.3, metalness: 0.7 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#bfe1df', roughness: 0.1, metalness: 0.12, envMapIntensity: 0.55, transparent: true, opacity: 0.42, side: THREE.DoubleSide }),
-  window: new THREE.MeshStandardMaterial({ color: '#a9d4e8', emissive: '#6f9fb8', emissiveIntensity: 0.35, roughness: 0.18, metalness: 0.12, envMapIntensity: 0.5 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#c6e6e3', roughness: 0.08, metalness: 0.12, envMapIntensity: 0.75, transparent: true, opacity: 0.36, side: THREE.DoubleSide }),
+  window: new THREE.MeshStandardMaterial({ color: '#a6d0e6', emissive: '#7fb3cc', emissiveIntensity: 0.32, roughness: 0.16, metalness: 0.14, envMapIntensity: 0.65 }),
   fabric: makeMat('#d9c3a1', { roughness: 1 }),
   seat: makeMat('#8c4b3a', { roughness: 1 }),
   plate: makeMat('#f8f3e8', { roughness: 0.35 }),
@@ -68,7 +68,7 @@ const MAT = {
   leaf2: makeMat('#6b9b62', { roughness: 0.95 }),
   leaf3: makeMat('#3d6645', { roughness: 0.95 }),
   soil: makeMat('#3d2c1e', { roughness: 1 }),
-  glowWarm: makeMat('#ffd9a0', { emissive: '#ffb45e', emissiveIntensity: 1.6, roughness: 0.5 }),
+  glowWarm: makeMat('#ffe0ae', { emissive: '#ffb45e', emissiveIntensity: 1.85, roughness: 0.45 }),
   skin1: makeMat('#e8b48d', { roughness: 0.9 }),
   skin2: makeMat('#c98b62', { roughness: 0.9 }),
   skin3: makeMat('#8f5d3c', { roughness: 0.9 }),
@@ -112,15 +112,45 @@ function applyRestaurantTheme(styleId) {
   Object.assign(MAT, themeMaterialsFor(styleId));
 }
 
+/* Static props are batched by finish (matte / glossy / metal) and their
+   material colour is baked into vertex colours. A room full of one-off painted
+   props therefore collapses to a handful of draw calls instead of one per
+   colour, while keeping the exact same palette. */
+const BATCH_MATS = {};
+function vertexBatchMaterial(kind) {
+  if (BATCH_MATS[kind]) return BATCH_MATS[kind];
+  const cfg = kind === 'metal'
+    ? { roughness: 0.34, metalness: 0.58, envMapIntensity: 0.55 }
+    : kind === 'gloss'
+      ? { roughness: 0.48, metalness: 0.08, envMapIntensity: 0.35 }
+      : { roughness: 0.9, metalness: 0.02, envMapIntensity: 0.22 };
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, vertexColors: true, flatShading: true, ...cfg
+  });
+  mat.userData.shared = true;
+  BATCH_MATS[kind] = mat;
+  return mat;
+}
+function batchKindFor(mat) {
+  if (!mat || !mat.isMeshStandardMaterial) return null;
+  if (mat.transparent || mat.map || mat.vertexColors || mat.side !== THREE.FrontSide) return null;
+  if (mat.flatShading === false) return null;
+  if (mat.emissive && (mat.emissive.r || mat.emissive.g || mat.emissive.b)) return null;
+  if (mat.metalness >= 0.42) return 'metal';
+  if (mat.roughness < 0.62) return 'gloss';
+  return 'matte';
+}
+
 // Only surfaces that can plausibly mirror the room get the image-based
 // reflection. This keeps the PBR highlight where it reads (metal, brass,
 // glass, marble) without paying a cubemap sample on every wall and floor.
-const ENV_MATERIALS = [
-  MAT.metal, MAT.metalDark, MAT.steelTop, MAT.gold, MAT.brass,
-  MAT.glass, MAT.window, MAT.marble, MAT.plate
-];
+// Resolve the materials on every call: switching restaurant concept swaps the
+// themed entries of MAT for new instances.
+const ENV_MATERIAL_KEYS = ['metal', 'metalDark', 'steelTop', 'gold', 'brass', 'glass', 'window', 'marble', 'plate'];
 function applyEnvironmentReflections(enabled) {
-  for (const mat of ENV_MATERIALS) {
+  const list = ENV_MATERIAL_KEYS.map((k) => MAT[k]).concat([vertexBatchMaterial('metal')]);
+  for (const mat of list) {
+    if (!mat) continue;
     const next = enabled ? environmentTexture : null;
     if (mat.envMap !== next) {
       mat.envMap = next;
@@ -233,12 +263,25 @@ function addCone(parent, r, h, seg, mat, x = 0, y = 0, z = 0, rotY = 0) {
 function prepareMergeGeo(mesh, rootInv) {
   let g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
   if (!g.getAttribute('normal')) g.computeVertexNormals();
-  if (!g.getAttribute('uv')) {
-    const n = g.getAttribute('position').count;
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-  }
+  const count = g.getAttribute('position').count;
+  if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  const hasColor = !!g.getAttribute('color');
   for (const name of Object.keys(g.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+    if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'color') g.deleteAttribute(name);
+  }
+  // Merged buckets can be merged again by their parent group (e.g. props into
+  // the room), so keep an existing vertex-colour attribute.
+  if (hasColor && mesh.material && mesh.material.vertexColors) {
+    const src = g.getAttribute('color');
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = src.getX(i);
+      colors[i * 3 + 1] = src.getY(i);
+      colors[i * 3 + 2] = src.getZ(i);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  } else {
+    g.deleteAttribute('color');
   }
   const local = new THREE.Matrix4().copy(rootInv).multiply(mesh.matrixWorld);
   g.applyMatrix4(local);
@@ -258,19 +301,45 @@ function mergeStaticByMaterial(root, skipGroups = null) {
     }
     const mat = o.material;
     if (!mat || Array.isArray(mat) || mat.transparent) return;
-    const key = mat.uuid + '|' + (o.castShadow ? 1 : 0) + '|' + (o.receiveShadow ? 1 : 0) + '|' + (o.renderOrder || 0);
+    const kind = batchKindFor(mat);
+    const shadowKey = (o.castShadow ? 1 : 0) + '|' + (o.receiveShadow ? 1 : 0) + '|' + (o.renderOrder || 0);
+    const key = kind ? 'v|' + kind + '|' + shadowKey : mat.uuid + '|' + shadowKey;
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { mat, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder || 0, geos: [] };
+      bucket = {
+        mat: kind ? vertexBatchMaterial(kind) : mat,
+        cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder || 0,
+        geos: []
+      };
       buckets.set(key, bucket);
     }
-    bucket.geos.push(prepareMergeGeo(o, rootInv));
+    const g = prepareMergeGeo(o, rootInv);
+    if (kind || mat.vertexColors) {
+      const col = kind ? mat.color : { r: 1, g: 1, b: 1 };
+      const n = g.getAttribute('position').count;
+      if (kind || !g.getAttribute('color')) {
+        const colors = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          colors[i * 3] = col.r;
+          colors[i * 3 + 1] = col.g;
+          colors[i * 3 + 2] = col.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      }
+    }
+    bucket.geos.push(g);
     remove.push(o);
   });
   if (!remove.length) return;
   for (const b of buckets.values()) {
     b.merged = b.geos.length === 1 ? b.geos[0] : mergeGeometries(b.geos, false);
     if (!b.merged && b.geos.length > 1) b.merged = b.geos[0];
+  }
+  // Free the temporary per-mesh copies before they leave the scene.
+  for (const b of buckets.values()) {
+    if (b.merged && b.geos.length > 1) {
+      for (const g of b.geos) if (g !== b.merged) g.dispose();
+    }
   }
   for (const o of remove) if (o.parent) o.parent.remove(o);
   for (const b of buckets.values()) {
