@@ -1,22 +1,92 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#f6bc75"><title>O Primeiro Beijo — uma história em 3D</title>
-<style>
-:root{--ink:#33251f;--cream:#fff8e9;--orange:#ee8b50;--rose:#d87978;--gold:#edc16e}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#d9a774;color:var(--ink);font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}#game{position:fixed;inset:0}#hud{position:absolute;inset:0;pointer-events:none;display:none}.topbar{position:absolute;left:22px;right:22px;top:18px;display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.brand,.chapter,.objective,.hint,.dialogue,.control-card,.pill{border:1px solid #fff9e0aa;background:#fff8e9df;box-shadow:0 10px 32px #57362122;backdrop-filter:blur(10px)}.brand{border-radius:16px;padding:10px 15px;font-weight:900;letter-spacing:.02em;color:#774936}.brand small{display:block;font-size:10px;letter-spacing:.16em;color:#b2765e}.chapter{border-radius:999px;padding:10px 15px;font-size:12px;font-weight:800;color:#8f5a46}.objective{position:absolute;top:80px;left:22px;border-radius:14px;padding:12px 16px;max-width:290px;font-size:13px;font-weight:750}.objective span{display:block;color:#a27960;font-size:10px;letter-spacing:.13em;text-transform:uppercase;margin-bottom:4px}.hint{position:absolute;right:22px;bottom:25px;border-radius:14px;padding:10px 14px;font-size:12px;font-weight:800;opacity:0;transform:translateY(8px);transition:.2s}.hint.show{opacity:1;transform:none}.dialogue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);width:min(720px,calc(100% - 32px));border-radius:20px;padding:17px 20px 14px;display:none;pointer-events:auto}.dialogue.show{display:block;animation:rise .3s ease-out}.speaker{font-size:11px;text-transform:uppercase;letter-spacing:.17em;font-weight:900;color:#c27661;margin-bottom:7px}.line{font-size:15px;line-height:1.55;min-height:44px}.dialogue-footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:#a88870;font-size:11px}.continue{border:0;background:#e99562;color:white;padding:8px 13px;border-radius:999px;font-weight:900;cursor:pointer}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,#49362f36,#48312866);pointer-events:auto}.card{width:min(560px,calc(100% - 30px));border-radius:28px;padding:34px;background:#fff9edee;text-align:center;box-shadow:0 24px 80px #49311d55;backdrop-filter:blur(12px);animation:rise .45s ease-out}.eyebrow{font-size:11px;font-weight:900;letter-spacing:.25em;color:#ba755e;text-transform:uppercase}.card h1{font-family:Georgia,serif;font-size:clamp(42px,8vw,72px);line-height:.98;color:#754638;margin:13px 0 12px}.card p{color:#7a6355;font-size:14px;line-height:1.7;max-width:420px;margin:0 auto 20px}.start{border:0;border-radius:999px;background:#e58859;padding:14px 26px;color:white;font-size:14px;font-weight:900;box-shadow:0 7px 0 #bd6848;cursor:pointer;transition:transform .15s}.start:hover{transform:translateY(-2px)}.keys{font-size:11px;color:#a58a74;margin-top:18px;line-height:1.7}.end-card h1{font-size:clamp(38px,7vw,60px)}.toast{position:absolute;top:25%;left:50%;transform:translate(-50%,-10px);background:#fff8e9ef;border-radius:14px;padding:12px 18px;font-size:13px;font-weight:800;opacity:0;transition:.3s;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}#mobile-controls{display:none;position:absolute;bottom:20px;left:14px;right:14px;justify-content:space-between;pointer-events:auto}.joystick,.mobile-action{touch-action:none;user-select:none}.joystick{width:112px;height:112px;border-radius:50%;background:#fff8e999;border:1px solid #fff9e0;position:relative}.stick{position:absolute;width:43px;height:43px;left:34px;top:34px;background:#e99562dd;border-radius:50%;box-shadow:0 4px 12px #50321e44}.mobile-action{align-self:flex-end;margin-bottom:5px;border:0;border-radius:50%;width:64px;height:64px;background:#fff8e9ed;color:#774936;font-weight:900;box-shadow:0 7px 22px #56391f33}@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}@media(max-width:700px){.topbar{left:12px;right:12px;top:12px}.brand{font-size:12px;padding:8px 11px}.chapter{font-size:10px;padding:8px 11px}.objective{left:12px;top:66px;max-width:230px;font-size:11px;padding:9px 12px}.hint{right:12px;bottom:150px}.dialogue{bottom:12px;padding:13px 15px}.line{font-size:14px;min-height:54px}.card{padding:27px 22px}.keys{display:none}#mobile-controls{display:flex}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#cfc1ff">
+  <title>Lentes do Coração</title>
+  <style>
+    :root{--ink:#2f2945;--paper:#fffaf3;--lavender:#cbc3ef;--plum:#745b92;--pink:#ed9aa9;--peach:#f5c4a8;--sky:#a9c9d8;--gold:#e9bd72}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#171628;font-family:"Trebuchet MS","Segoe UI",sans-serif;color:var(--ink)}button{font:inherit}
+    #app{width:100%;height:100%;position:relative;isolation:isolate}
+    .screen{position:absolute;inset:0;display:none}.screen.active{display:block}
+
+    #menu{background:linear-gradient(145deg,#aaadd6 0%,#d7bdd8 55%,#efb9ad 100%);overflow:hidden}
+    #menu:before{content:"";position:absolute;inset:-20%;background:radial-gradient(circle at 70% 25%,#fff3bf 0 5%,transparent 5.5%),radial-gradient(ellipse at 20% 100%,#718296 0 28%,transparent 28.5%);opacity:.55}
+    .menu-card{position:absolute;right:7vw;top:50%;transform:translateY(-50%);width:min(520px,42vw);padding:42px;text-align:center}
+    .eyebrow{font-size:12px;letter-spacing:.26em;text-transform:uppercase;color:#62577d;margin-bottom:10px}.game-title{font-family:Georgia,serif;font-size:clamp(54px,7vw,105px);line-height:.82;margin:0;color:#fffaf3;text-shadow:0 5px 0 #7c648e,0 12px 35px #624f7555}.subtitle{margin:24px auto 28px;max-width:380px;line-height:1.6;color:#514662}.primary{border:0;border-radius:999px;padding:16px 30px;background:#fffaf3;color:#70557f;font-weight:900;box-shadow:0 10px 30px #62577d35;cursor:pointer;transition:.18s}.primary:hover{transform:translateY(-2px);box-shadow:0 14px 38px #62577d45}.moon{position:absolute;left:10vw;top:12vh;width:145px;height:145px;border-radius:50%;background:#fff4c7;box-shadow:0 0 60px #fff4c7aa}.silhouette{position:absolute;left:-8%;bottom:-5%;width:62%;height:66%;clip-path:polygon(0 100%,0 74%,12% 65%,22% 70%,32% 42%,43% 58%,54% 20%,64% 55%,74% 42%,83% 67%,100% 56%,100% 100%);background:linear-gradient(160deg,#6b6f90,#3f405e)}
+
+    #game{background:#d9d4ed}.topbar{position:absolute;z-index:20;left:22px;right:22px;top:18px;display:flex;justify-content:space-between;gap:12px;pointer-events:none}.status{display:flex;gap:8px}.pill{background:#fffaf3eb;border:1px solid #fff;border-radius:999px;padding:10px 14px;font-size:12px;font-weight:900;box-shadow:0 8px 24px #51426622}.affinity{color:#b05d78}.day{color:#62577d}
+
+    .scene{position:absolute;inset:0;overflow:hidden}.scene-bg{position:absolute;inset:0;transition:background .7s ease}.scene[data-location="cafe"] .scene-bg{background:linear-gradient(160deg,#9bbbd0 0 20%,#dfb38e 20.2% 100%)}.scene[data-location="park"] .scene-bg{background:linear-gradient(180deg,#9fc2d0 0 48%,#89a47c 48.2% 100%)}.scene[data-location="bookstore"] .scene-bg{background:linear-gradient(135deg,#5e6d78,#8c9d9a)}
+    .window-frame{position:absolute;left:8%;top:10%;width:34%;height:58%;border:14px solid #f5dfbd;border-radius:9px 9px 3px 3px;background:linear-gradient(180deg,#91b9cf,#d9d7b9);box-shadow:0 12px 30px #51426622}.window-frame:before{content:"";position:absolute;left:50%;top:0;bottom:0;width:10px;background:#f5dfbd}.window-frame:after{content:"";position:absolute;top:52%;left:0;right:0;height:10px;background:#f5dfbd}.park-view{position:absolute;left:0;right:0;top:0;height:66%;background:linear-gradient(180deg,#91bacb 0 65%,#9aac7c 65%)}.park-view:before,.park-view:after{content:"";position:absolute;bottom:-4%;width:30%;height:42%;border-radius:50% 50% 15% 15%;background:#738d68}.park-view:before{left:-6%}.park-view:after{right:-3%;width:36%;height:52%;background:#647c61}
+    .counter{position:absolute;left:-5%;right:-5%;bottom:-4%;height:30%;background:linear-gradient(180deg,#815d4f,#5a3f3b);transform:skewY(-1deg);box-shadow:0 -12px 30px #3c314422}.shelf{position:absolute;right:8%;top:19%;width:25%;height:58%;border:9px solid #76584d;background:repeating-linear-gradient(180deg,transparent 0 24%,#9a7661 24.2% 27%,transparent 27.2% 33%)}.table{position:absolute;left:50%;bottom:17%;width:min(390px,42vw);height:14px;transform:translateX(-50%);background:#7c594c;border-radius:50%;box-shadow:0 70px 0 -60px #9c7865}.table:before{content:"";position:absolute;left:12%;bottom:14px;width:76%;height:8px;border-radius:50%;background:#f8ead1;box-shadow:90px 0 0 -2px #f8ead1,180px 0 0 -2px #f8ead1}.shelf-books{position:absolute;inset:0;background:repeating-linear-gradient(90deg,#ddaf86 0 9px,transparent 9px 13px,#aebdc1 13px 22px,transparent 22px 26px)}
+
+    .character-wrap{position:absolute;z-index:5;left:50%;bottom:18%;width:min(330px,30vw);height:min(520px,58vh);transform:translateX(-50%);transition:.55s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 18px 18px #3f354d25)}.character-wrap.slide-left{transform:translateX(-88%) scale(.93)}.character-wrap.slide-right{transform:translateX(-12%) scale(.93)}
+    .character{width:100%;height:100%;overflow:visible}.character *{transition:.25s}.character .hair-back{fill:#49364d}.character .face{fill:#f0c3a7}.character .hair-front{fill:#59435d}.character .blush{fill:#ed9aa9;opacity:.35}.character .eye{fill:#3c3548}.character .mouth{fill:none;stroke:#a85e6f;stroke-width:4;stroke-linecap:round}.character.happy .mouth{d:path("M 118 173 Q 128 184 138 173")}.character.sad .mouth{d:path("M 117 181 Q 128 171 139 181")}.character.surprised .mouth{fill:#a85e6f;stroke:none}
+
+    .dialogue-box{position:absolute;z-index:30;left:50%;bottom:22px;transform:translateX(-50%);width:min(860px,calc(100% - 36px));min-height:170px;border:1px solid #fff;border-radius:24px;background:#fffaf3f2;box-shadow:0 18px 50px #4a3a5b35;padding:20px 24px 18px;backdrop-filter:blur(14px)}.speaker-row{display:flex;justify-content:space-between;align-items:center}.speaker{font-weight:1000;letter-spacing:.06em;color:#745b92}.scene-tag{font-size:10px;text-transform:uppercase;letter-spacing:.18em;color:#b07d83}.dialogue-text{font-family:Georgia,serif;font-size:clamp(17px,2vw,22px);line-height:1.48;margin:14px 0 10px;min-height:58px}.advance{position:absolute;right:22px;bottom:16px;border:0;background:#745b92;color:white;width:38px;height:38px;border-radius:50%;font-size:18px;cursor:pointer}.choices{position:absolute;z-index:35;right:28px;top:92px;width:min(330px,31vw);display:flex;flex-direction:column;gap:10px}.choice{border:1px solid #ffffffcc;border-radius:16px;background:#fffaf3ed;padding:14px 16px;text-align:left;color:#4e4562;font-weight:800;line-height:1.35;box-shadow:0 10px 30px #4a3a5b22;cursor:pointer;transition:.16s}.choice:hover{transform:translateX(-5px);background:white;border-color:#d59aa7}.choice small{display:block;margin-top:5px;color:#b05d78;font-size:10px;text-transform:uppercase;letter-spacing:.12em}
+
+    #ending{background:linear-gradient(155deg,#77668e,#d7a3ae 65%,#f2d09a)}.ending-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(540px,calc(100% - 40px));text-align:center;border:1px solid #fff;border-radius:30px;background:#fffaf3e8;padding:38px 36px;box-shadow:0 25px 70px #4a3a5b55}.ending-card h2{font-family:Georgia,serif;font-size:clamp(36px,7vw,64px);margin:10px 0;color:#745b92}.ending-card p{line-height:1.7}.again{margin-top:12px}.stats-row{display:flex;justify-content:center;gap:8px;margin:18px 0}.stat-chip{border-radius:999px;background:#eee7f5;padding:8px 12px;font-size:12px;font-weight:900}
+
+    @media(max-width:760px),(orientation:portrait){.menu-card{right:5vw;left:5vw;top:54%;width:auto}.moon{left:-30px}.silhouette{width:100%;height:45%;opacity:.7}.topbar{left:12px;right:12px;top:10px}.pill{padding:8px 10px}.window-frame{left:-12%;width:55%;height:48%;top:12%}.character-wrap{width:min(280px,58vw);height:50vh;bottom:24%}.character-wrap.slide-left{transform:translateX(-72%) scale(.88)}.character-wrap.slide-right{transform:translateX(-28%) scale(.88)}.choices{left:12px;right:12px;top:auto;bottom:178px;width:auto}.choice{padding:11px 13px}.dialogue-box{bottom:10px;width:calc(100% - 20px);min-height:158px;padding:15px 18px}.dialogue-text{font-size:16px;min-height:50px}.advance{right:14px;bottom:12px}.scene-tag{display:none}.table{width:70vw}.shelf{width:35%;right:-5%}}
+  </style>
 </head>
 <body>
-<div id="game"></div>
-<div id="hud">
-  <div class="topbar"><div class="brand">O PRIMEIRO BEIJO<small>UMA HISTÓRIA EM 3D</small></div><div class="chapter" id="chapter">CAPÍTULO 1 · O PRIMEIRO OLHAR</div></div>
-  <div class="objective" id="objective"><span>Sua história</span><b id="objective-text">Encontre Rose.</b></div>
-  <div class="hint" id="hint">E · conversar</div><div class="toast" id="toast"></div>
-  <div class="dialogue" id="dialogue"><div class="speaker" id="speaker"></div><div class="line" id="line"></div><div class="dialogue-footer"><span id="dialogue-note">Uma história de encontros e coragem.</span><button class="continue" id="continue">Continuar ›</button></div></div>
-  <div id="mobile-controls"><div class="joystick" id="joystick"><div class="stick" id="stick"></div></div><button class="mobile-action" id="mobile-action">FALAR</button></div>
+<div id="app">
+  <section id="menu" class="screen active">
+    <div class="moon"></div><div class="silhouette"></div>
+    <div class="menu-card">
+      <div class="eyebrow">Um romance escrito em luz</div>
+      <h1 class="game-title">Lentes do<br>Coração</h1>
+      <p class="subtitle">Durante seis encontros, escolha o que dizer, descubra o que ela esconde e transforme um acaso em memória.</p>
+      <button class="primary" id="start">Começar o primeiro encontro</button>
+    </div>
+  </section>
+
+  <section id="game" class="screen">
+    <div class="topbar"><div class="status"><div class="pill day" id="day">Encontro 1 · Café</div></div><div class="status"><div class="pill affinity" id="affinity">Coração 10%</div></div></div>
+    <div class="scene" id="scene" data-location="cafe">
+      <div class="scene-bg"></div>
+      <div id="environment"><div class="window-frame"></div><div class="counter"></div><div class="table"></div></div>
+      <div class="character-wrap" id="characterWrap">
+        <svg class="character" id="character" viewBox="0 0 256 420" role="img" aria-label="Lia">
+          <ellipse cx="128" cy="393" rx="92" ry="18" fill="#57465c" opacity=".12"/>
+          <path class="hair-back" d="M58 128C46 62 80 19 128 18c52-1 83 43 69 112l-18 155H76z"/>
+          <path d="M82 248c12-21 80-21 92 0l26 145H56z" fill="#7b718f"/>
+          <path d="M98 238l30 42 30-42 25 155H73z" fill="#eee6d9"/>
+          <path d="M128 280l-21 115m21-115 21 115" stroke="#d0c4bc" stroke-width="8" opacity=".5"/>
+          <ellipse class="face" cx="128" cy="137" rx="66" ry="76"/>
+          <ellipse cx="128" cy="92" rx="64" ry="29" fill="#59435d"/>
+          <path class="hair-front" d="M68 116C72 48 99 24 128 24c39 0 67 34 61 95-16-10-27-31-31-52-19 29-49 44-90 49z"/>
+          <path d="M75 113c-7 36-4 89 13 110-31-25-40-90-13-110zm106 0c7 36 4 89-13 110 31-25 40-90 13-110z" class="hair-back"/>
+          <ellipse class="eye" cx="103" cy="139" rx="6" ry="9"/><ellipse class="eye" cx="153" cy="139" rx="6" ry="9"/>
+          <ellipse cx="103" cy="137" rx="2" ry="3" fill="#fff"/><ellipse cx="153" cy="137" rx="2" ry="3" fill="#fff"/>
+          <ellipse class="blush" cx="88" cy="157" rx="15" ry="7"/><ellipse class="blush" cx="168" cy="157" rx="15" ry="7"/>
+          <path class="mouth" d="M116 174 Q128 181 140 174"/>
+          <circle cx="128" cy="160" r="3" fill="#d9a58e"/>
+          <path d="M71 100c-16 12-20 41-7 62m121-62c16 12 20 41 7 62" fill="none" stroke="#59435d" stroke-width="12"/>
+        </svg>
+      </div>
+    </div>
+    <div class="choices" id="choices"></div>
+    <div class="dialogue-box">
+      <div class="speaker-row"><div class="speaker" id="speaker">LIA</div><div class="scene-tag" id="sceneTag">Café Aurora · tarde</div></div>
+      <div class="dialogue-text" id="dialogueText"></div>
+      <button class="advance" id="advance" aria-label="Continuar">›</button>
+    </div>
+  </section>
+
+  <section id="ending" class="screen">
+    <div class="ending-card">
+      <div class="eyebrow">Final do capítulo</div>
+      <h2 id="endingTitle">Um primeiro passo</h2>
+      <p id="endingText"></p>
+      <div class="stats-row"><div class="stat-chip" id="finalAffinity">Coração 0%</div><div class="stat-chip" id="finalStyle">Espírito curioso</div></div>
+      <button class="primary again" id="again">Viver outra história</button>
+    </div>
+  </section>
 </div>
-<div class="overlay" id="intro"><div class="card"><div class="eyebrow">Um encontro, dois turnos, uma lembrança</div><h1>O Primeiro<br>Beijo</h1><p>Ela chega quando ele vai embora. Um “oi” apressado, uma ajudinha da Rose e um coração que já sabe o que quer. Viva essa história doce, um passo de cada vez.</p><button class="start" id="start">Começar a história</button><div class="keys">WASD ou setas para andar &nbsp;·&nbsp; E para conversar &nbsp;·&nbsp; Espaço para avançar</div></div></div>
-<div class="overlay" id="ending" style="display:none"><div class="card end-card"><div class="eyebrow">E foi assim que tudo começou</div><h1>O Primeiro Beijo</h1><p>Entre o cheirinho de pão, um caldo de cana gelado e um pastel quentinho, dois caminhos encontraram o mesmo lugar. E aquele beijo virou o começo de uma linda história.</p><button class="start" id="replay">Viver de novo</button></div></div>
 <script type="module" src="./game.js"></script>
-</body></html>
+</body>
+</html>

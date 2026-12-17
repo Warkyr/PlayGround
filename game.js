@@ -1,97 +1,249 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-const $=s=>document.querySelector(s),game=$('#game');
-const scene=new THREE.Scene();scene.background=new THREE.Color('#f4c38a');scene.fog=new THREE.Fog('#f4c38a',20,48);
-const camera=new THREE.PerspectiveCamera(innerHeight>innerWidth?50:38,innerWidth/innerHeight,.1,100);camera.position.set(0,4.8,7.2);
-const renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});const isCompact=innerWidth<700;renderer.setPixelRatio(Math.min(devicePixelRatio,isCompact?1.35:1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=!isCompact;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;game.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight('#fff1d2','#9b6b51',2));const sun=new THREE.DirectionalLight('#fff5d8',3);sun.position.set(-5,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
-const M=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});const mats={wood:M('#9b6244'),light:M('#ca9162'),dark:M('#674532'),cream:M('#fff4db'),glass:M('#9ac7c1',.2),leaf:M('#678b58'),red:M('#d87862'),gold:M('#f0c16e'),flour:M('#efdfbd'),metal:M('#777c7d',.3)};
-let world=new THREE.Group();scene.add(world);function box(p,x,y,z,w,h,d,m,cast=true){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;p.add(o);return o}function ball(p,x,y,z,r,m,sx=1,sy=1,sz=1){let o=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;p.add(o);return o}function cyl(p,x,y,z,rt,rb,h,m,n=18){let o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,n),m);o.position.set(x,y,z);o.castShadow=true;p.add(o);return o}function grp(p=world,x=0,y=0,z=0){let g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g}
-function roof(g,x,y,z,w,d,material){const geom=new THREE.ConeGeometry(w*.72,d*.72,4);const roof=new THREE.Mesh(geom,material);roof.position.set(x,y,z);roof.scale.set(w/d,1,d/w);roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);return roof}
-function cottage(x,z,scale=1,wall=M('#ead69c'),roofMat=M('#8f5d48')){const g=grp(world,x,0,z);box(g,0,1.15*scale,0,4*scale,2.3*scale,3*scale,wall);for(let i=-1;i<=1;i++)box(g,i*1.15*scale,1.18*scale,-1.53*scale,.08*scale,1.12*scale,.08*scale,mats.wood);box(g,0,.96*scale,-1.54*scale,.85*scale,1.75*scale,.12*scale,mats.dark);cyl(g,-1.35*scale,1.55*scale,-1.55*scale,.24*scale,.24*scale,.7*scale,mats.wood,12);roof(g,0,3*scale,-.05*scale,4.8*scale,4*scale,roofMat);box(g,1.52*scale,2.35*scale,-.65*scale,.55*scale,1.25*scale,.55*scale,mats.wood);cyl(g,1.52*scale,3.2*scale,-.65*scale,.38*scale,.28*scale,.12*scale,M('#5a4941'),12);addSolid(x,z,3.7*scale,3.1*scale);return g}
-function farmPlot(x,z,cols=4,rows=3){const g=grp(world,x,0,z);for(let r=0;r<rows;r++){for(let c=0;c<cols;c++){const px=(c-(cols-1)/2)*1.05,pz=(r-(rows-1)/2)*1.05;box(g,px,.05,pz,.9,.16,.9,M(r%2?'#724d35':'#7d5538'));box(g,px,.18,pz,.62,.09,.62,M('#9bb65a'));for(let n=0;n<3;n++){ball(g,px+(n-1)*.16,.31+pz*.001,pz,.09,M(n%2?'#70a94d':'#87bd58'),.8,.7,.8)}}}return g}
-function fenceSegment(x,z,rotation=0){const g=grp(world,x,0,z);g.rotation.y=rotation;for(const px of [-1.2,0,1.2])cyl(g,px,.55,0,.07,.09,1.1,mats.wood,8);box(g,0,.45,0,2.55,.11,.11,mats.light);box(g,0,.82,0,2.55,.11,.11,mats.wood);return g}
-function curvedPath(points,width=1.25){for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);const g=grp(world,(a[0]+b[0])/2,.005,(a[1]+b[1])/2);g.rotation.y=-Math.atan2(dz,dx);box(g,0,0,0,len,.025,width,M('#d9ad78'),false)}}
-function bush(x,z,s=.55){const g=grp(world,x,0,z);ball(g,0,.38,0,.48*s,M('#688f4e'),1,.9,1);ball(g,-.32*s,.34,-.05*s,.38*s,M('#7da25a'));ball(g,.34*s,.42,.03*s,.36*s,M('#83a95e'));ball(g,0,.55,.18*s,.28*s,M('#9ab66a'));return g}
-function bridge(x,z,length=5){const g=grp(world,x,0,z);for(let i=0;i<length;i++){const px=(i-(length-1)/2)*.72;box(g,px,.18,0,.68,.12,2.1,mats.light);ball(g,px,.28,-1.0,.11,mats.wood,1,.55,1)}for(const sx of [-1.2,1.2]){cyl(g,0,1.05,sx,.08,.08,1.8,mats.wood,8);for(let i=0;i<length;i++){const px=(i-(length-1)/2)*.72;cyl(g,px,.75,sx,.06,.06,.8,mats.wood,8)}}return g}
-function label(text,x,y,z,scale=.48){let c=document.createElement('canvas'),ctx=c.getContext('2d');c.width=512;c.height=128;ctx.fillStyle='rgba(77,51,39,.75)';ctx.beginPath();ctx.roundRect(16,16,480,96,32);ctx.fill();ctx.font='bold 42px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff8e9';ctx.fillText(text,256,64);let tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;let o=new THREE.Mesh(new THREE.PlaneGeometry(scale*3.1,scale*.78),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));o.position.set(x,y,z);world.add(o);return o}
-function person(name,skin,hair,shirt,pants){let g=grp(),sm=M(skin),hm=M(hair),sh=M(shirt),pm=M(pants),shoe=M('#553d38'),eye=M('#fffdf4'),iris=M('#49352f'),accent=M('#d78679'),detail=M('#8d4e4c');g.userData.personName=name;const legs=[],arms=[];const male=name!=='Rose';const isRose=name==='Rose';
-const shoesSide=M('#49302a');
-for(const side of [-1,1]){const leg=grp(g,side*.15,.69,0);cyl(leg,0,-.27,0,.105,.12,.56,pm,18);ball(leg,0,-.57,-.01,.105,pm,1,1.15,.95);box(leg,0,-.61,-.09,.24,.12,.46,shoe);ball(leg,0,-.61,-.29,.125,shoesSide,1,.78,1.22);ball(leg,0,-.61,-.39,.085,M('#704940'),1,.55,.8);legs.push(leg)}
-ball(g,0,.69,0,.29,pm,1.05,.12,.72);
-const torso=cyl(g,0,1.08,0,.28,.36,.78,sh,20);torso.rotation.z=isRose?0:.02;
-ball(g,0,.81,-.02,.2,sh,1,.55,.7);
-ball(g,0,1.47,-.02,.16,sm,1,.85,.85);
-if(name==='O padeiro'||name==='Feirante'||isRose){let apron=M(name==='O padeiro'?'#f0dfc2':name==='Feirante'?'#765848':'#9eb18a');box(g,0,1.04,-.323,.39,.52,.055,apron);box(g,0,1.31,-.34,.42,.12,.055,apron);cyl(g,.18,1.31,-.34,.035,.035,.08,apron,12);cyl(g,-.18,1.31,-.34,.035,.035,.08,apron,12);for(let y of [1.12,1.0,.88])ball(g,0,y,-.36,.018,M('#b58756'))}
-for(const side of [-1,1])ball(g,side*.13,1.36,-.15,.135,sh,.95,.48,.58);
-ball(g,0,1.75,0,.31,sm,1.06,.98,.96);
-ball(g,0,1.98,.035,.32,hm,1.04,.52,1.02);
-for(const side of [-1,1]){ball(g,side*.27,1.79,.03,.13,hm,1,.82,1);ball(g,side*.19,1.94,-.07,.16,hm,.85,.75,.85)}
-ball(g,-.13,1.89,-.235,.19,hm,1,.58,.55);ball(g,.13,1.89,-.235,.19,hm,1,.58,.55);
-for(const x of [-.11,.11]){ball(g,x,1.77,-.274,.068,eye,1,.86,.52);ball(g,x,1.765,-.322,.039,iris,1,1,.5);ball(g,x-.012,1.805,-.35,.012,eye)}
-ball(g,-.218,1.64,-.275,.075,accent,1,.55,.3);ball(g,.218,1.64,-.275,.075,accent,1,.55,.3);ball(g,0,1.66,-.3,.04,accent,.85,.72,.6);ball(g,0,1.58,-.31,.068,detail,1,.22,.36);
-for(const side of [-1,1]){const brow=ball(g,side*.11,1.87,-.292,.078,hm,1,.22,.38);brow.rotation.z=side*-.14;const arm=grp(g,side*.34,1.31,0);const limb=cyl(arm,0,-.28,0,.108,.082,.58,sh,18);limb.rotation.z=side*.14;ball(arm,side*.058,-.59,-.01,.095,sm,1,1,.95);for(let i=0;i<3;i++){const finger=grp(arm,side*.06*(1+i*.11),-.66+i*.008,-.02);ball(finger,0,0,0,.025,sm,1,1.1,.9)}arms.push(arm)}
-if(name==='O padeiro'){for(const x of [-.24,-.12,0,.12,.24])ball(g,x,1.98,-.02,.07,hm,1,.7,.9)}
-if(name==='Rose'||male===false){for(let i=0;i<5;i++){const a=i*Math.PI*2/5;ball(g,Math.cos(a)*.28,1.76,Math.sin(a)*.09-.02,.14,hm,.8,1.1,.75)}}
-g.userData.walkParts={legs,arms,phase:Math.random()*Math.PI*2};return g}
-function tree(x,z,s=1){let g=grp(world,x,0,z);cyl(g,0,.8*s,0,.17*s,.24*s,1.6*s,mats.wood);ball(g,0,1.9*s,0,.85*s,mats.leaf,1,1.05,1);ball(g,-.4*s,1.8*s,0,.54*s,M('#7d9b61'));ball(g,.4*s,2*s,0,.55*s,M('#86a368'))}function flower(x,z,c){let g=grp(world,x,0,z);cyl(g,0,.17,0,.018,.02,.34,mats.leaf,8);for(let i=0;i<5;i++){let a=i*6.28/5;ball(g,Math.cos(a)*.11,.36,Math.sin(a)*.11,.07,M(c))}}
-let player,rose,crush,vendor,interactables=[],solids=[],bounds={minX:-14,maxX:14,minZ:-11,maxZ:11},currentScene='bakery',stage=0,dialogueBusy=false,queue=[],after=null,started=false,nearby=null;
-const chapters=['CAPÍTULO 1 · O PRIMEIRO OLHAR','CAPÍTULO 2 · UM DIA MAIS CEDO','CAPÍTULO 3 · A FEIRA E O BEIJO'];const goals=['Encontre Rose e peça uma ajudinha.','Converse com o padeiro.','Encontre-o no horário do almoço.','Conversem e marquem o encontro.','Peça um caldo de cana na barraca.','Escolha um pastel quentinho.','Encontre-o no caminho de volta.'];
-function objective(){let i=Math.min(stage,6);$('#objective-text').textContent=goals[i];$('#chapter').textContent=chapters[i<2?0:i<4?1:2]}function addTarget(o,fn){o.userData.action=fn;interactables.push(o)}function addSolid(x,z,w,d){solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2})}function clear(){world.clear();interactables=[];solids=[];bounds={minX:-14,maxX:14,minZ:-11,maxZ:11};player=rose=crush=vendor=null}function floor(c,s){box(world,0,-.18,0,s,.35,s,M(c),false)}function set(p,x,z,r=0){p.position.set(x,0,z);p.rotation.y=r}function blocked(x,z){const r=.32;return solids.some(o=>{const nx=Math.max(o.minX,Math.min(x,o.maxX)),nz=Math.max(o.minZ,Math.min(z,o.maxZ));return (x-nx)**2+(z-nz)**2<r*r})}function movePlayer(dx,dz){const x=Math.max(bounds.minX,Math.min(bounds.maxX,player.position.x+dx)),z=Math.max(bounds.minZ,Math.min(bounds.maxZ,player.position.z+dz));if(!blocked(x,player.position.z))player.position.x=x;if(!blocked(player.position.x,z))player.position.z=z}function cameraFocusX(){if(!player)return 0;let bias=innerHeight>innerWidth&&currentScene==='bakery' ? .7 : 0;if(nearby)bias+=(nearby.position.x-player.position.x)*.3;return player.position.x+bias}function snapCameraToPlayer(){if(!player)return;const focusX=cameraFocusX();camera.position.set(focusX,4.8,player.position.z+7.2);camera.lookAt(focusX,1,player.position.z-.4)}
-function bakery(){
-  currentScene='bakery';clear();scene.background.set('#a8ce78');scene.fog.color.set('#a8ce78');scene.fog.near=22;scene.fog.far=52;floor('#78a85d',34);
-  bounds={minX:-11,maxX:11,minZ:-8.5,maxZ:8.5};
-  curvedPath([[-11,5],[-6,4],[-2,2],[2,1],[7,-1],[11,-3]],1.45);curvedPath([[0,8],[0,4],[0,0],[0,-4],[0,-8]],1.25);
-  box(world,8,.03,0,.35,.35,17,M('#65af99'),false);box(world,8,.18,0,.12,.12,17,M('#96d0ad'),false);bridge(8,0,6);addSolid(8,0,.25,3.3);
-  cottage(-5,-3,1.12,M('#f1d9ad'),M('#b95e4f'));cottage(5,-6,.82,M('#d8b58a'),M('#7c8d56'));farmPlot(-7,6,4,3);
-  for(const z of [-1,2])for(let x=-10;x<=-3;x+=2.1)fenceSegment(x,z,0);
-  for(const x of [-10,-2])for(let z=0;z<=6;z+=2)fenceSegment(x,z,Math.PI/2);
-  for(let i=0;i<18;i++)flower(-10+(i*2.1)%19,-7+(i*1.7)%15,i%2?'#f39aa1':'#f7d56d');
-  for(const p of [[-10,-7],[-10,-1],[10,-7],[10,6],[3,7],[10,1]])bush(p[0],p[1],.75);
-  for(const p of [[-8,-8],[-2,-8],[10,-8],[10,7],[3,6]])tree(p[0],p[1],.72);
+const $ = (selector) => document.querySelector(selector);
 
-  label('Fazenda da Vila',-5,3.2,-3,.48);
+const encounters = [
+  {
+    location: 'cafe', day: 'Encontro 1 · Café', tag: 'Café Aurora · tarde',
+    lines: [
+      { speaker: 'LIA', text: 'Você chegou bem na hora em que a luz dourada entrou pela janela.', mood: 'happy', side: 'left' },
+      { speaker: 'VOCÊ', text: 'Eu quase pedi uma mesa para sempre. Pensei que você também podia gostar daqui.', mood: 'happy', side: 'left' },
+      { speaker: 'LIA', text: 'Eu gosto de lugares onde as pessoas deixam o tempo passar devagar.', mood: 'surprised', side: 'left' }
+    ],
+    prompt: 'Como quebrar o silêncio?', choices: [
+      { text: 'Gosto do seu jeito tranquilo. Parece fácil conversar com você.', meta: 'Gentileza', affinity: 12, style: 'coração aberto', response: 'Entendi por que você me chamou aqui. Talvez seja por isso.', mood: 'happy' },
+      { text: 'Fazer uma piada sobre o tamanho desta xícara.', meta: 'Humor', affinity: 7, style: 'espírito leve', response: 'Esta xícara vence qualquer café da manhã em tamanho — e em coragem.', mood: 'surprised' },
+      { text: 'O silêncio está ótimo. Eu só queria olhar a cidade.', meta: 'Reflexão', affinity: 9, style: 'alma observadora', response: 'Às vezes não dizer nada também é uma maneira de ficar perto.', mood: 'sad' }
+    ]
+  },
+  {
+    location: 'cafe', day: 'Encontro 2 · Café', tag: 'Café Aurora · pôr do sol',
+    lines: [
+      { speaker: 'LIA', text: 'Meu irmão diz que eu invento histórias para proteger minha lente favorita.', mood: 'sad', side: 'right' },
+      { speaker: 'VOCÊ', text: 'Fotografar é encontrar uma razão para guardar um instante?', mood: 'happy', side: 'right' },
+      { speaker: 'LIA', text: 'Às vezes é só um jeito de não esquecer como alguém me fez sorrir.', mood: 'happy', side: 'right' }
+    ],
+    prompt: 'Ela mostra uma foto guardada no celular.', choices: [
+      { text: 'Mostre-me o que você nunca publica.', meta: 'Curiosidade', affinity: 13, style: 'coragem sincera', response: 'Essa é minha parte favorita de conhecer alguém: confiar numa lembrança.', mood: 'happy' },
+      { text: 'Adoro descobrir detalhes sem perguntar nada.', meta: 'Romantismo', affinity: 9, style: 'alma poética', response: 'Acho que é por isso que você olha as coisas com tanta atenção.', mood: 'surprised' },
+      { text: 'Você não precisa me mostrar, se ainda não quiser.', meta: 'Respeito', affinity: 11, style: 'coração paciente', response: 'Obrigado. Saber esperar também pode ser uma prova de carinho.', mood: 'happy' }
+    ]
+  },
+  {
+    location: 'park', day: 'Encontro 3 · Parque', tag: 'Parque das Cerejeiras · manhã',
+    lines: [
+      { speaker: 'LIA', text: 'Você realmente veio! Eu estava com medo de que a chuva mudasse nossos planos.', mood: 'surprised', side: 'left' },
+      { speaker: 'VOCÊ', text: 'Eu estava levando uma surpresa… mas ela ficou molhada.', mood: 'happy', side: 'left' },
+      { speaker: 'LIA', text: 'Isso já virou uma história melhor do que a surpresa seria.', mood: 'happy', side: 'left' }
+    ],
+    prompt: 'O caminho divide-se entre o lago e o jardim.', choices: [
+      { text: 'Vamos ao jardim. Acho que flores sabem guardar segredos.', meta: 'Romantismo', affinity: 12, style: 'alma poética', response: 'Então vamos cuidar deste segredo por enquanto.', mood: 'happy' },
+      { text: 'Lago primeiro. Eu quero ver o céu dobrar no chão.', meta: 'Imaginação', affinity: 10, style: 'espírito sonhador', response: 'Você vê poesia até na água. Eu gosto disso.', mood: 'surprised' },
+      { text: 'Escolha você. Hoje eu quero seguir seu ritmo.', meta: 'Lealdade', affinity: 11, style: 'coração atento', response: 'Então fique perto. A gente chega junto, mesmo que eu me perca.', mood: 'happy' }
+    ]
+  },
+  {
+    location: 'park', day: 'Encontro 4 · Parque', tag: 'Parque das Cerejeiras · tarde',
+    lines: [
+      { speaker: 'LIA', text: 'Ontem tirei uma foto de nós sem que você percebesse.', mood: 'surprised', side: 'right' },
+      { speaker: 'VOCÊ', text: 'Posso ver?', mood: 'happy', side: 'right' },
+      { speaker: 'LIA', text: 'Está desfocada. Mas o sorriso ficou nítido.', mood: 'happy', side: 'right' }
+    ],
+    prompt: 'Ela entrega a câmera.', choices: [
+      { text: 'Guarde do seu jeito. Eu gosto de parecer espontâneo.', meta: 'Confiança', affinity: 10, style: 'espírito livre', response: 'E eu gosto de olhar para isso sem precisar explicar.', mood: 'happy' },
+      { text: 'Posaríamos melhor se tentássemos outra vez juntos.', meta: 'Encontro', affinity: 14, style: 'coragem sincera', response: 'Outra vez… e depois outra. Acho que consigo viver assim.', mood: 'surprised' },
+      { text: 'O mais importante é que você estava feliz.', meta: 'Empatia', affinity: 12, style: 'coração atento', response: 'Estava. Você torna até o caminho incerto em casa.', mood: 'happy' }
+    ]
+  },
+  {
+    location: 'bookstore', day: 'Encontro 5 · Livraria', tag: 'Livraria Entrelinhas · noite',
+    lines: [
+      { speaker: 'LIA', text: 'Eu passei a semana procurando um livro que dissesse exatamente o que sinto.', mood: 'sad', side: 'left' },
+      { speaker: 'VOCÊ', text: 'Talvez ele ainda esteja sendo escrito.', mood: 'happy', side: 'left' },
+      { speaker: 'LIA', text: 'Você acha que vale escrever sobre o que ainda dá medo?', mood: 'surprised', side: 'left' }
+    ],
+    prompt: 'Entre as prateleiras, ela espera sua resposta.', choices: [
+      { text: 'Vale. Qualquer sentimento vira forte quando encontra a verdade.', meta: 'Sinceridade', affinity: 13, style: 'coração aberto', response: 'Então talvez eu esteja pronta para escrever o próximo capítulo.', mood: 'happy' },
+      { text: 'Com medo é melhor, porque a gente vira a página devagar.', meta: 'Paciência', affinity: 12, style: 'alma paciente', response: 'Devagar ainda pode ser longe. Desde que seja junto.', mood: 'happy' },
+      { text: 'Eu não sei escrever bem, mas posso ler tudo com você.', meta: 'Companheirismo', affinity: 10, style: 'espírito fiel', response: 'Não precisa saber. Só fique até o fim da frase.', mood: 'surprised' }
+    ]
+  },
+  {
+    location: 'bookstore', day: 'Encontro 6 · Livraria', tag: 'Livraria Entrelinhas · última página',
+    lines: [
+      { speaker: 'LIA', text: 'Sei que estamos perto do fim deste encontro.', mood: 'sad', side: 'right' },
+      { speaker: 'VOCÊ', text: 'Eu não queria que parecesse um fim.', mood: 'happy', side: 'right' },
+      { speaker: 'LIA', text: 'Nem eu. Existe outro jeito de olhar para esta página?', mood: 'surprised', side: 'right' }
+    ],
+    prompt: 'Escolha a lembrança que deseja deixar.', choices: [
+      { text: 'Um beijo, para que nenhum instante precise ser explicado.', meta: 'Afinidade', affinity: 15, style: 'coração corajoso', response: 'Então esta página será a primeira que vou lembrar.', mood: 'happy' },
+      { text: 'A promessa de um café na próxima quinta.', meta: 'Futuro', affinity: 11, style: 'coração atento', response: 'Na próxima quinta? Só falta você me ensinar a contar os dias.', mood: 'happy' },
+      { text: 'Uma fotografia nossa, mesmo que saia desfocada.', meta: 'Memória', affinity: 13, style: 'alma observadora', response: 'Eu já guardei o momento. Agora podemos guardar a luz.', mood: 'surprised' }
+    ]
+  }
+];
 
-  player=person('Você','#f1c7a4','#4c3028','#e8a4a1','#785044');set(player,-7,5.2,Math.PI);
-  rose=person('Rose','#d39a76','#493126','#759467','#645244');set(rose,-2.8,2.6,Math.PI);
-  crush=person('O padeiro','#754b39','#211c1a','#638da0','#514d61');set(crush,1.7,-2.5,Math.PI);
-  label('ROSE',-2.8,2.55,2.6);label('O PADEIRO',1.7,2.55,-2.5);
-  addTarget(rose,talkRose);addTarget(crush,talkFirstHello);snapCameraToPlayer();objective();
+let index = 0;
+let lineIndex = 0;
+let affinity = 10;
+let styleName = 'espírito curioso';
+let pendingNext = false;
+
+const menu = $('#menu');
+const game = $('#game');
+const ending = $('#ending');
+const scene = $('#scene');
+const character = $('#character');
+const characterWrap = $('#characterWrap');
+const environment = $('#environment');
+const dialogueText = $('#dialogueText');
+const speaker = $('#speaker');
+const sceneTag = $('#sceneTag');
+const choicesEl = $('#choices');
+const affinityEl = $('#affinity');
+const dayEl = $('#day');
+
+function showScreen(target) {
+  [menu, game, ending].forEach((screen) => screen.classList.remove('active'));
+  target.classList.add('active');
 }
 
-function fair(){
-  currentScene='fair';clear();scene.background.set('#b9d78f');scene.fog.color.set('#b9d78f');scene.fog.near=24;scene.fog.far=55;floor('#78a868',38);bounds={minX:-17,maxX:17,minZ:-6.8,maxZ:6.8};
-  box(world,0,-.02,-7.5,30,.35,.8,M('#d5aa75'),false);box(world,0,-.01,7.5,30,.35,.8,M('#d5aa75'),false);
-  for(let x=-11;x<=11;x+=5.5){for(let z of [-4.8,4.8]){addSolid(x,z,4.35,1.8);box(world,x,1.1,z,4,2.2,.18,mats.wood);box(world,x,.8,z-0.65,3.8,.12,.9,mats.cream);cyl(world,x-1.8,.8,z-1.1,.08,.08,2,mats.wood,8);cyl(world,x+1.8,.8,z-1.1,.08,.08,2,mats.wood,8)}}
-  for(let x of [-11,-6,-1,4,9]){tree(x,-8.8,.75);tree(x,8.8,.75)}
-  for(let i=0;i<12;i++)flower(-14+i*2.5,-6+i%3*.45,i%2?'#f09a9a':'#f6d66f');
-  box(world,-7,.75,-4.8,3.2,1.5,1.15,M('#c98a63'));box(world,-7,1.65,-4.8,3.6,.15,1.35,mats.gold);for(let i=0;i<3;i++)cyl(world,-8+i*.9,1.05,-4.05,.18,.24,.55,mats.metal,12);
-  box(world,7,.75,-4.8,3.2,1.5,1.15,M('#b85d4d'));box(world,7,1.65,-4.8,3.6,.15,1.35,mats.gold);for(let i=0;i<5;i++)ball(world,6+i*.5,.95,-4.05,.18,M(i%2?'#e6a95d':'#f4c97a'),1.4,.55,.8);
-  vendor=person('Feirante','#d2a17f','#4b392d','#dfb260','#6d664e');set(vendor,-7,-3.7,Math.PI);crush=person('O padeiro','#754b39','#211c1a','#638da0','#514d61');set(crush,8,-1.2,Math.PI);player=person('Você','#f1c7a4','#4c3028','#e8a4a1','#785044');set(player,0,1.5,Math.PI);
-  label('CALDO DE CANA',-7,2.55,-4.8,.55);label('PASTEIS',7,2.55,-4.8,.55);label('O PADEIRO',8,2.55,-1.2,.5);
-  addTarget(vendor,talkVendor);addTarget(crush,talkDate);
-  snapCameraToPlayer();objective();
+function updateAffinity() {
+  affinity = Math.max(0, Math.min(100, affinity));
+  affinityEl.textContent = `Coração ${affinity}%`;
 }
 
-function say(speaker,text,done){queue.push({speaker,text,done});if(!dialogueBusy)showNext()}
-function showNext(){if(!queue.length){dialogueBusy=false;$('#dialogue').classList.remove('show');if(after){let f=after;after=null;f()}return}dialogueBusy=true;const q=queue.shift();$('#speaker').textContent=q.speaker;$('#line').textContent=q.text;$('#dialogue').classList.add('show');$('#dialogue').dataset.done='false';$('#dialogue').dataset.pending=JSON.stringify(!!q.done);$('#continue').onclick=()=>{if(q.done)q.done();showNext()}}
-function advanceDialogue(){if(dialogueBusy)$('#continue').click()}
+function setEnvironment(location) {
+  if (location === 'cafe') {
+    environment.innerHTML = '<div class="window-frame"></div><div class="counter"></div><div class="table"></div>';
+  } else if (location === 'park') {
+    environment.innerHTML = '<div class="park-view"></div><div class="table"></div>';
+  } else {
+    environment.innerHTML = '<div class="shelf"><div class="shelf-books"></div></div><div class="table"></div>';
+  }
+}
 
-function talkRose(){if(stage!==0)return say('Rose','Rose não parece ter pressa hoje.');say('Você','Rose, você viu o novo padeiro?');say('Rose','Vi! Ele é tímido, mas faz um pão que faz até o sol acordar mais tarde.');say('Rose','Fale com ele antes que eu veja aquela carinha de “e agora?” virar uma jarra quebrada.');after=()=>{stage=1;objective();toast('Rose te deu uma pista!')}}
-function talkFirstHello(){if(stage===0)return say('O padeiro','Boa manhã! Você chegou tarde… quer dizer, eu cheguei cedo… deixa pra lá.');if(stage===1){say('Você','Oi! Meu nome é… bom, você pode me ajudar com essa jarra?');say('O padeiro','Claro!');say('Rose','Menino, cuidado com o jarro!');say('Você','Ops!');say('O padeiro','Eu ia dizer que seu sorriso combina com o pão do dia… mas a jarra ganhou a conversa.');say('Você','Que tal um almoço mais tranquilo na feira?');say('O padeiro','Um caldo de cana e pastel? Hoje parece perfeito. Nos vemos na feira!');after=()=>{stage=2;objective();setTimeout(()=>{toast('A feira está esperando!');fair()},700)}}else say('O padeiro','Nos vemos na feira. E dessa vez sem jarra.')}
-function talkVendor(){if(stage===2){say('Feirante','Caldo de cana bem gelado. Dois copos?');say('Você','Um é meu, o outro é surpresa.');say('Feirante','Então venha buscar o primeiro copo!');after=()=>{stage=3;objective();toast('O encontro ganhou açúcar!')}}else say('Feirante','Caldo de cana fresco, pastel crocante e muita sombra.','')}
-function talkDate(){if(stage===3||stage===4||stage===5){say('Você','Você veio!');say('O padeiro','Eu quase me perdi no caminho do cheirinho de pastel.');say('Você','Ainda bem que algumas coisas são doces demais para a gente deixar passar.');say('O padeiro','Então… quer dividir um pastel comigo?');after=()=>{stage=5;objective();toast('Escolha o pastel na barraca!')}}else if(stage===6){say('O padeiro','No turnos opostos, a gente aprende a esperar o outro sorrir.');say('Você','Hoje encontrei o meu lugar favorito.');say('O padeiro','É mesmo? Onde?');say('Você','Bem perto de você.');say('O padeiro','Então aqui vai o meu primeiro beijo.');after=()=>{stage=7;ending()}}else say('O padeiro','A feira ficou ainda mais bonita com você aqui.')}
+function setMood(mood) {
+  character.classList.remove('happy', 'sad', 'surprised');
+  if (mood) character.classList.add(mood);
+}
 
-function toast(text){const t=$('#toast');if(!t)return;t.textContent=text;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),2200)}
-function ending(){$('#ending').style.display='flex';$('#hud').style.display='none'}
+function setCharacterSide(side) {
+  characterWrap.classList.remove('slide-left', 'slide-right');
+  if (side === 'left') characterWrap.classList.add('slide-left');
+  if (side === 'right') characterWrap.classList.add('slide-right');
+}
 
-function interact(){if(dialogueBusy){advanceDialogue();return}if(!nearby)return;nearby.userData.action&&nearby.userData.action()}
+function showChoices(encounter) {
+  choicesEl.innerHTML = '';
+  encounter.choices.forEach((choice) => {
+    const button = document.createElement('button');
+    button.className = 'choice';
+    button.innerHTML = `${choice.text}<small>${choice.meta}</small>`;
+    button.addEventListener('click', () => choose(choice));
+    choicesEl.appendChild(button);
+  });
+}
 
-const keys={};const movementKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' ']);window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(movementKeys.has(key))e.preventDefault();if(key==='e'||key===' '){if(!e.repeat)interact();return}keys[key]=true});window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});window.addEventListener('blur',()=>{for(const key of Object.keys(keys))keys[key]=false;joy.x=joy.y=0;joyActive=false;if(stick)stick.style.transform='translate(0,0)'});
-let joy={x:0,y:0},joyActive=false;const joystick=$('#joystick'),stick=$('#stick');function joyMove(e){const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let x=e.clientX-cx,y=e.clientY-cy,d=Math.hypot(x,y),m=r.width*.36;if(d>m){x=x/d*m;y=y/d*m}joy.x=x/m;joy.y=y/m;stick.style.transform=`translate(${x}px,${y}px)`}function resetJoy(){joyActive=false;joy.x=joy.y=0;if(stick)stick.style.transform='translate(0,0)'}joystick?.addEventListener('pointerdown',e=>{e.preventDefault();joyActive=true;joystick.setPointerCapture(e.pointerId);joyMove(e)});joystick?.addEventListener('pointermove',e=>{if(joyActive&&joystick.hasPointerCapture(e.pointerId))joyMove(e)});joystick?.addEventListener('pointerup',resetJoy);joystick?.addEventListener('pointercancel',resetJoy);joystick?.addEventListener('lostpointercapture',resetJoy);$('#mobile-action')?.addEventListener('pointerdown',e=>{e.preventDefault();interact()});
+function renderLine() {
+  const encounter = encounters[index];
+  const line = encounter.lines[lineIndex];
+  speaker.textContent = line.speaker;
+  dialogueText.textContent = line.text;
+  sceneTag.textContent = encounter.tag;
+  setMood(line.mood);
+  setCharacterSide(line.side);
+}
 
-$('#start').onclick=()=>{$('#intro').style.display='none';$('#hud').style.display='block';started=true;objective();toast('Bem-vindo à vila!')};$('#replay').onclick=()=>location.reload();
+function renderEncounter() {
+  pendingNext = false;
+  lineIndex = 0;
+  choicesEl.innerHTML = '';
+  const encounter = encounters[index];
+  scene.dataset.location = encounter.location;
+  setEnvironment(encounter.location);
+  dayEl.textContent = encounter.day;
+  sceneTag.textContent = encounter.tag;
+  updateAffinity();
+  renderLine();
+}
 
-const clock=new THREE.Clock();let walkAmount=0;function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);let dx=0,dy=0,strength=0;if(started&&!dialogueBusy&&player){dx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0)+joy.x;dy=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0)+joy.y;strength=Math.hypot(dx,dy);if(strength>.08){if(strength>1){dx/=strength;dy/=strength;strength=1}const dirLength=Math.hypot(dx,dy);movePlayer(dx/dirLength*dt*4.2*strength,dy/dirLength*dt*4.2*strength);player.rotation.y=Math.atan2(-dx,-dy)}}if(player){walkAmount=strength>.08?Math.min(1,walkAmount+dt*10):Math.max(0,walkAmount-dt*10);const gait=player.userData.walkParts;if(gait){if(walkAmount>.001)gait.phase+=dt*10;const swing=Math.sin(gait.phase)*walkAmount;gait.legs[0].rotation.x=swing*.48;gait.legs[1].rotation.x=-swing*.48;gait.arms[0].rotation.x=-swing*.32;gait.arms[1].rotation.x=swing*.32;player.position.y=Math.abs(Math.sin(gait.phase))*walkAmount*.045}}nearby=null;let nearDist=2.0;for(const o of interactables){const d=player?player.position.distanceTo(o.position):99;if(d<nearDist){nearDist=d;nearby=o}}$('#hint').classList.toggle('show',!!nearby&&!dialogueBusy);if(nearby)$('#hint').textContent='E · conversar';for(const o of [rose,crush,vendor])if(o){o.rotation.y+=Math.sin(clock.elapsedTime*1.4+o.position.x)*.0015}if(player){const follow=1-Math.exp(-dt*5),focusX=cameraFocusX(),targetZ=player.position.z+7.2;camera.position.x+=(focusX-camera.position.x)*follow;camera.position.y+=(4.8-camera.position.y)*follow;camera.position.z+=(targetZ-camera.position.z)*follow;camera.lookAt(focusX,1,player.position.z-.4)}renderer.render(scene,camera)}
+function choose(choice) {
+  affinity += choice.affinity;
+  styleName = choice.style;
+  updateAffinity();
+  choicesEl.innerHTML = '';
+  speaker.textContent = 'LIA';
+  dialogueText.textContent = choice.response;
+  setMood(choice.mood);
+  pendingNext = true;
+}
 
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.fov=innerHeight>innerWidth?50:38;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);snapCameraToPlayer()});
-bakery();objective();animate();
+function advance() {
+  if (choicesEl.children.length) return;
+
+  if (pendingNext) {
+    if (index < encounters.length - 1) {
+      index += 1;
+      renderEncounter();
+    } else {
+      showEnding();
+    }
+    return;
+  }
+
+  const encounter = encounters[index];
+  if (lineIndex < encounter.lines.length - 1) {
+    lineIndex += 1;
+    renderLine();
+  } else {
+    speaker.textContent = 'ESCOLHA';
+    dialogueText.textContent = encounter.prompt;
+    setMood('surprised');
+    showChoices(encounter);
+  }
+}
+
+function showEnding() {
+  let title;
+  let text;
+
+  if (affinity >= 80) {
+    title = 'Uma luz em comum';
+    text = `Entre cafés, parques e livrarias, vocês criaram uma lembrança que parece conhecida desde sempre. Lia sorriu e disse: “Agora eu sei onde a próxima página começa.”`;
+  } else if (affinity >= 55) {
+    title = 'O próximo encontro';
+    text = `Nem tudo precisou ser dito para fazer sentido. Lia deixou um espaço marcado no livro e você entendeu: essa história ainda pode mudar de direção.`;
+  } else {
+    title = 'Cada encontro deixa uma luz';
+    text = `A despedida foi delicada. Lia guardou a lente, mas não o sorriso. Algumas histórias terminam apenas para ensinar o que devemos levar adiante.`;
+  }
+
+  $('#endingTitle').textContent = title;
+  $('#endingText').textContent = text;
+  $('#finalAffinity').textContent = `Coração ${affinity}%`;
+  $('#finalStyle').textContent = `Espírito ${styleName}`;
+  showScreen(ending);
+}
+
+function startGame() {
+  index = 0;
+  lineIndex = 0;
+  affinity = 10;
+  styleName = 'espirito curioso';
+  showScreen(game);
+  renderEncounter();
+}
+
+$('#start').addEventListener('click', startGame);
+$('#advance').addEventListener('click', advance);
+$('#again').addEventListener('click', startGame);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    if (game.classList.contains('active')) {
+      event.preventDefault();
+      advance();
+    }
+  }
+});
+
+renderEncounter();
