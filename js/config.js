@@ -95,10 +95,15 @@ const sanitizeRestaurantName = (value) => {
 const ROOM = { minX: -12, maxX: 12, minZ: -10, maxZ: 12, wallH: 3.35 };
 const DOOR = { x: 0, z: 11.15, outsideZ: 13.4 };
 const PAY = { x: 3.3, z: -4.55 };
+// Bar stools along the customer side of the service counter.
+const COUNTER_STOOLS = [-3.8, -1.2, 1.4, 4.0].map((x) => ({ x, z: -4.6 }));
 const KITCHEN = { minZ: -9.4, maxZ: -5.2 };
 // Each kitchen annex adds a full 24 x 4.6 m strip behind the previous one,
 // so the two purchasable stages take the work area from 1x to 3x.
 const KITCHEN_DEPTH = 4.6;
+// Depth of the machine rows: base kitchen and each kitchen annex. Keeping the
+// rows on these lines leaves a real work aisle in front of every machine.
+const KITCHEN_ROWS = [-8.3, -11.9, -16.1];
 const KITCHEN_EXPANSIONS = [
   {
     level: 1, name: 'Anexo da Cozinha', icon: '🍳', cost: 3200,
@@ -513,7 +518,7 @@ export {
   $, $$, clamp, lerp, damp, rand, randInt, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, SUPABASE_URL, SUPABASE_ANON_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   RESTAURANT_STYLES, RESTAURANT_STYLE_BY_ID, DEFAULT_RESTAURANT_STYLE, restaurantStyle, dishCuisine,
-  ROOM, DOOR, PAY, KITCHEN, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
+  ROOM, DOOR, PAY, COUNTER_STOOLS, KITCHEN, KITCHEN_DEPTH, KITCHEN_ROWS, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
   DISHES, DISH_BY_ID, dishesForStyle, PRICE_LEVELS, MACHINES, STATION_TYPES, isStationType, stationName,
   BUILD_ITEMS, DEFAULT_MENU, DEFAULT_MENU_BY_STYLE, defaultMenuForStyle, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,

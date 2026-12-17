@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { envGroup } from './scene.js';
 import { MAT, makeMat, addBox, addCyl, addSphere, addCone, addMesh, HALO_MAT, mergeStaticByMaterial } from './mesh.js';
 import { menuBoardTex, artTexA, artTexB, artJpTexA, artJpTexB, artFrTexA, artFrTexB, floorTextureForStyle, kitchenTex, signTex, chalkTex, canvasTexture } from './textures.js';
-import { rand, TABLE_SEATS, KITCHEN_DEPTH, restaurantStyle } from './config.js';
+import { rand, TABLE_SEATS, KITCHEN_DEPTH, KITCHEN_ROWS, COUNTER_STOOLS, restaurantStyle } from './config.js';
 
 function buildFloor(kitchenLevel = 0, styleId = 'classic') {
   const style = restaurantStyle(styleId);
@@ -55,8 +55,8 @@ function buildFloor(kitchenLevel = 0, styleId = 'classic') {
 function buildWalls(kitchenLevel = 0, expansionLevel = 0, styleId = 'classic') {
   const backZ = -9.95 - KITCHEN_DEPTH * kitchenLevel;
   // Back wall (full height) with wainscoting. When the kitchen grows, this
-  // wall moves to the far end of the annex and the old line becomes a low
-  // pass-through, so the isometric camera can see the new work area.
+  // wall moves to the far end of the annex while the old line opens up, so
+  // the isometric camera can see the new work area.
   addBox(envGroup, 24.4, 3.35, 0.4, MAT.wall, 0, 1.675, backZ, 0, { cast: false });
   addBox(envGroup, 24.2, 1.08, 0.1, MAT.woodDark, 0, 0.54, backZ + 0.23, 0, { cast: false });
   for (let i = 0; i < 10; i++) {
@@ -66,20 +66,9 @@ function buildWalls(kitchenLevel = 0, expansionLevel = 0, styleId = 'classic') {
   addBox(envGroup, 24.2, 0.12, 0.14, MAT.trim, 0, 3.2, backZ + 0.25, 0, { cast: false });
 
   if (kitchenLevel > 0) {
-    // Low service counter where the old back wall stood. A wide central gap
-    // keeps the kitchen connected while leaving the annex visible.
-    const gap = 3.8;
-    const segW = 11.75 - gap;
-    const segX = gap + segW / 2;
-    for (const sx of [-segX, segX]) {
-      addBox(envGroup, segW, 1.05, 0.34, MAT.wallWarm, sx, 0.525, -9.95, 0, { cast: false });
-      addBox(envGroup, segW + 0.2, 0.12, 0.52, MAT.woodDark, sx, 1.08, -9.94, 0, { cast: false });
-      addBox(envGroup, segW + 0.2, 0.08, 0.1, MAT.brass, sx, 0.18, -9.76, 0, { cast: false });
-    }
-    addBox(envGroup, 0.22, 1.18, 0.22, MAT.brass, -gap, 0.59, -9.95);
-    addBox(envGroup, 0.22, 1.18, 0.22, MAT.brass, gap, 0.59, -9.95);
-
-    // Side walls connect the old room to the far wall of the annex.
+    // The old back wall opens fully into the annex: the kitchen becomes one
+    // continuous room with clear aisles between the machine rows. Side walls
+    // connect the base room to the far wall of the annex.
     const extLen = KITCHEN_DEPTH * kitchenLevel;
     const extZ = -9.95 - extLen / 2;
     for (const sx of [-11.95, 11.95]) {
@@ -522,9 +511,9 @@ function buildKitchenDressing(kitchenLevel = 0) {
       addCyl(g, 0.12, 0.12, 0.26, 8, i % 2 ? MAT.cream : MAT.terracotta,
         -9.6 + i * 0.42, 1.06, farZ + 0.5);
     }
-    // Pendants over every new work strip.
+    // Pendants hang over the centre of every annex work row.
     for (let stage = 1; stage <= kitchenLevel; stage++) {
-      const z = -9.95 - KITCHEN_DEPTH * (stage - 0.5);
+      const z = KITCHEN_ROWS[stage] ?? (-9.95 - KITCHEN_DEPTH * (stage - 0.5));
       addPendant(envGroup, -6.0, z, '#ffe0b3');
       addPendant(envGroup, 6.0, z, '#ffe0b3');
     }
@@ -550,8 +539,8 @@ function buildKitchenDressing(kitchenLevel = 0) {
   const rug = addMesh(envGroup, new THREE.PlaneGeometry(7, 4.5), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 }), 0, 0.02, 9.4, 0, { rotX: -Math.PI / 2, cast: false });
   rug.receiveShadow = true;
   // A couple of bar stools by the counter's customer side
-  for (const x of [-3.8, -1.2, 1.4, 4.0]) {
-    const stool = new THREE.Group(); stool.position.set(x, 0, -4.6); envGroup.add(stool);
+  for (const { x, z } of COUNTER_STOOLS) {
+    const stool = new THREE.Group(); stool.position.set(x, 0, z); envGroup.add(stool);
     addCyl(stool, 0.3, 0.3, 0.08, 12, MAT.wood, 0, 0.7, 0);
     addCyl(stool, 0.28, 0.28, 0.05, 12, MAT.seat, 0, 0.75, 0);
     for (let i = 0; i < 3; i++) {

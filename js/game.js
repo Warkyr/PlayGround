@@ -3,7 +3,7 @@ import {
   $, $$, clamp, lerp, damp, rand, pick, dist2, fmtMoney, fmtClock, uid,
   SAVE_KEY, SETTINGS_KEY, GAME_NAME, DEFAULT_RESTAURANT_NAME, MAX_RESTAURANT_NAME, sanitizeRestaurantName,
   RESTAURANT_STYLES, DEFAULT_RESTAURANT_STYLE, restaurantStyle, dishCuisine,
-  ROOM, DOOR, PAY, KITCHEN_DEPTH, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
+  ROOM, DOOR, PAY, COUNTER_STOOLS, KITCHEN_DEPTH, KITCHEN_ROWS, KITCHEN_EXPANSIONS, KITCHEN_EXPANSION_BY_LEVEL,
   DISHES, DISH_BY_ID, dishesForStyle, PRICE_LEVELS, MACHINES, isStationType,
   BUILD_ITEMS, defaultMenuForStyle, UPGRADES, STAFF_DEFS, STAFF_NAMES, EXPANSIONS, EXPANSION_BY_ID, FRANCHISE,
   UNIFORMS, UNIFORM_BY_ID, SHIRT_COLORS, PANTS_COLORS, SKIN_COLORS, HAIR_COLORS,
@@ -732,10 +732,18 @@ const FIXED_BLOCKS = [
 ];
 function getFixedBlocks() {
   const blocks = FIXED_BLOCKS.slice();
+  // Bar stools and the potted plants by the entrance are real furniture too:
+  // give them footprints so paths never cut through them.
+  for (const { x, z } of COUNTER_STOOLS) {
+    blocks.push({ x1: x - 0.34, x2: x + 0.34, z1: z - 0.34, z2: z + 0.34 });
+  }
+  blocks.push({ x1: -3.72, x2: -2.88, z1: 10.78, z2: 11.62 });
+  blocks.push({ x1: 2.88, x2: 3.72, z1: 10.78, z2: 11.62 });
+  if (state.style === 'french') {
+    // Leaning chalkboard against the west wall.
+    blocks.push({ x1: -11.75, x2: -11.22, z1: 6.82, z2: 8.38 });
+  }
   if (state.kitchen > 0) {
-    // Low pass-through counter that replaced the old back wall.
-    blocks.push({ x1: -11.75, x2: -3.8, z1: -10.15, z2: -9.75 });
-    blocks.push({ x1: 3.8, x2: 11.75, z1: -10.15, z2: -9.75 });
     // Stainless counters against the current far wall of the kitchen.
     const farZ = -9.95 - KITCHEN_DEPTH * state.kitchen;
     blocks.push({ x1: -10.35, x2: -4.05, z1: farZ + 0.3, z2: farZ + 1.35 });
@@ -1099,7 +1107,7 @@ function validateLayout(candidate, ignoreId = null) {
 
 const TABLE_SLOTS = [];
 [-8, -4, 0, 4, 8].forEach((x) => [0, 4, 8].forEach((z) => TABLE_SLOTS.push({ x, z })));
-const STOVE_SLOTS = [-8, -4, 0, 4, 8].map((x) => ({ x, z: -8 }));
+const STOVE_SLOTS = [-8, -4, 0, 4, 8].map((x) => ({ x, z: KITCHEN_ROWS[0] }));
 const DECOR_SLOTS = [];
 for (let x = -10; x <= 10; x += 2) for (const z of [-3, 1, 5, 9]) DECOR_SLOTS.push({ x, z });
 
@@ -1107,7 +1115,7 @@ for (let x = -10; x <= 10; x += 2) for (const z of [-3, 1, 5, 9]) DECOR_SLOTS.pu
 const KITCHEN_STATION_SLOTS = [];
 const KITCHEN_DECOR_SLOTS = [];
 for (let stage = 1; stage <= KITCHEN_EXPANSIONS.length; stage++) {
-  const z = -11.8 - KITCHEN_DEPTH * (stage - 1);
+  const z = KITCHEN_ROWS[stage] ?? (-11.8 - KITCHEN_DEPTH * (stage - 1));
   for (const x of [-8, -4, 0, 4, 8]) KITCHEN_STATION_SLOTS.push({ x, z, kitchen: stage });
   KITCHEN_DECOR_SLOTS.push({ x: -10.6, z, kitchen: stage });
   KITCHEN_DECOR_SLOTS.push({ x: 10.6, z, kitchen: stage });
@@ -1346,7 +1354,7 @@ function clearFurniture() {
 const INITIAL_LAYOUT = [
   { type: 'table', x: -8, z: 0 }, { type: 'table', x: -8, z: 8 },
   { type: 'table', x: 8, z: 0 }, { type: 'table', x: 8, z: 8 },
-  { type: 'grill', x: -4, z: -8 }, { type: 'oven', x: 4, z: -8 },
+  { type: 'grill', x: -4, z: KITCHEN_ROWS[0] }, { type: 'oven', x: 4, z: KITCHEN_ROWS[0] },
   { type: 'plant', x: -10, z: 4 }, { type: 'plant', x: 10, z: 4 },
   { type: 'lamp', x: -10, z: -2 }, { type: 'lamp', x: 10, z: -2 }
 ];
