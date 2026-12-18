@@ -718,6 +718,10 @@ function applyRestaurantName(value, { source = null, persist = true } = {}) {
 // The grid covers the base room plus the east wing so expansions can open
 // new walkable areas without reallocating the pathfinding buffers.
 const NAV = { cell: 0.5, minX: -20.55, maxX: 20.55, minZ: -19.35, maxZ: 17.75 };
+// Character bodies are wider than a grid cell, so footprints are inflated a
+// little. This keeps shoulders and trays from clipping through counters,
+// tables and machines while still leaving the designed aisles walkable.
+const NAV_CLEARANCE = 0.16;
 NAV.cols = Math.round((NAV.maxX - NAV.minX) / NAV.cell);
 NAV.rows = Math.round((NAV.maxZ - NAV.minZ) / NAV.cell);
 const NAV_N = NAV.cols * NAV.rows;
@@ -862,15 +866,17 @@ function buildBlockedArrays(extra, ignoreId = null) {
   paintWalkable(navStaffTmp);
   paintWalkable(navCustTmp);
   for (const b of getFixedBlocks()) {
-    markRect(navStaffTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
-    markRect(navCustTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, (b.x2 - b.x1) / 2, (b.z2 - b.z1) / 2);
+    const hx = (b.x2 - b.x1) / 2 + NAV_CLEARANCE;
+    const hz = (b.z2 - b.z1) / 2 + NAV_CLEARANCE;
+    markRect(navStaffTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, hx, hz);
+    markRect(navCustTmp, (b.x1 + b.x2) / 2, (b.z1 + b.z2) / 2, hx, hz);
   }
   const base = ignoreId ? state.furniture.filter((f) => f.id !== ignoreId) : state.furniture;
   const all = extra ? base.concat([extra]) : base;
   for (const f of all) {
     const [hx, hz] = furnitureHalf(f);
-    markRect(navStaffTmp, f.x, f.z, hx, hz);
-    markRect(navCustTmp, f.x, f.z, hx, hz);
+    markRect(navStaffTmp, f.x, f.z, hx + NAV_CLEARANCE, hz + NAV_CLEARANCE);
+    markRect(navCustTmp, f.x, f.z, hx + NAV_CLEARANCE, hz + NAV_CLEARANCE);
   }
   // Customers never enter the base kitchen, but the garden room to the east
   // is a dining area and stays open even though it shares the same z range.
@@ -886,6 +892,19 @@ function rebuildNav() {
   const arrays = buildBlockedArrays(null);
   navStaff.set(arrays.staff);
   navCust.set(arrays.cust);
+  refreshActorPaths();
+}
+// A player can move or remove furniture while the staff is walking. Rebuild
+// the active move paths so nobody keeps following a route that now crosses a
+// newly placed table or machine. Direct door steps stay untouched because they
+// intentionally travel through the non-walkable street area.
+function refreshActorPaths() {
+  if (!runtime || !Array.isArray(runtime.actors)) return;
+  for (const actor of runtime.actors) {
+    if (!actor || actor.pathDirect || !actor.pathGoal || !actor.path || !actor.path.length) continue;
+    const next = findPath(actor.x, actor.z, actor.pathGoal.x, actor.pathGoal.z, actor.pathMode || actor.navMode);
+    if (next.length) actor.path = next;
+  }
 }
 function blockedCell(ix, iz, mode, arr) {
   if (ix < 0 || iz < 0 || ix >= NAV.cols || iz >= NAV.rows) return true;
@@ -2126,6 +2145,9 @@ function beginTaskStep(actor) {
   if (t.i >= t.steps.length) {
     const done = t.onDone;
     actor.task = null;
+    actor.pathGoal = null;
+    actor.pathMode = null;
+    actor.pathDirect = false;
     actor.taskLabel = '';
     actor.moving = false;
     actor.working = false;
@@ -2154,6 +2176,9 @@ function beginTaskStep(actor) {
         else { failTask(actor, step.failMessage || 'Caminho bloqueado.'); return; }
       }
     }
+    actor.pathGoal = { x: target.x, z: target.z };
+    actor.pathMode = step.mode || actor.navMode;
+    actor.pathDirect = step.type === 'direct';
     actor.speed = step.speed || actor.baseSpeed;
     actor.moving = true;
     actor.working = false;
@@ -2185,6 +2210,9 @@ function cancelTask(actor, silent = false) {
   if (t.onCancel) t.onCancel(actor);
   actor.task = null;
   actor.path = [];
+  actor.pathGoal = null;
+  actor.pathMode = null;
+  actor.pathDirect = false;
   actor.taskLabel = '';
   actor.moving = false;
   actor.working = false;
@@ -2348,6 +2376,7 @@ function cookDuration(order, actor) {
   if (actor && actor.role === 'cook') t *= 0.82;
   if (actor && actor.kind === 'player') t *= 0.94;
   if (isEventActive('blackout')) t *= 1.4;
+  if (isEventActive('fresh')) t *= 0.75;
   return Math.max(1.2, t);
 }
 function dishPriceLevel(dishId) {
@@ -3430,10 +3459,15 @@ function rolePayBonus(role) {
 // Specialist bonuses from the expansion staff scale with the best-paid
 // member of that role.
 function patienceMultiplier() {
-  return 1 + 0.25 * rolePayBonus('host');
+  let mult = 1 + 0.25 * rolePayBonus('host');
+  if (isEventActive('happyHour')) mult *= 1.2;
+  if (isEventActive('rain')) mult *= 1.15;
+  return mult;
 }
 function tipMultiplier() {
-  return (1 + 0.15 * rolePayBonus('barista')) * (1 + franchisePerkLevel('charm') * 0.04);
+  let mult = (1 + 0.15 * rolePayBonus('barista')) * (1 + franchisePerkLevel('charm') * 0.04);
+  if (isEventActive('happyHour')) mult *= 1.5;
+  return mult;
 }
 function salaryMultiplier() {
   return 1 - 0.1 * rolePayBonus('manager');
@@ -3774,6 +3808,26 @@ const RANDOM_EVENTS = [
   {
     id: 'tip', name: 'Gorjeta inesperada', icon: '💵', tone: 'gold', instant: true, weight: 2,
     desc: 'Um cliente generoso deixou uma gorjeta caprichada no balcão.'
+  },
+  {
+    id: 'happyHour', name: 'Happy hour', icon: '🍹', tone: 'good', duration: 34, weight: 2,
+    desc: 'Gorjetas +50% e clientes mais pacientes durante a promoção do balcão.'
+  },
+  {
+    id: 'fresh', name: 'Ingredientes frescos', icon: '🥬', tone: 'good', duration: 28, weight: 2,
+    desc: 'A entrega do dia deixa a cozinha 25% mais rápida por um tempo.'
+  },
+  {
+    id: 'rain', name: 'Chuva na cidade', icon: '🌧️', tone: 'bad', duration: 30, weight: 2,
+    desc: 'A chuva espanta parte do movimento, mas quem entra espera com mais calma.'
+  },
+  {
+    id: 'tourists', name: 'Ônibus de turistas', icon: '🚌', tone: 'good', instant: true, weight: 2,
+    desc: 'Um ônibus de turistas parou na porta: novos clientes chegam de uma vez.'
+  },
+  {
+    id: 'inspection', name: 'Inspeção surpresa', icon: '📋', tone: 'gold', instant: true, weight: 1,
+    desc: 'A fiscalização chegou de surpresa. Mesas limpas rendem elogios; pratos sujos custam reputação.'
   }
 ];
 
@@ -3834,6 +3888,24 @@ function applyInstantEvent(def) {
     addMoney(bonus, null, null);
     sfx.cash();
     toast('Gorjeta inesperada: +' + fmtMoney(bonus) + ' no caixa!', 'gold', def.icon);
+  } else if (def.id === 'tourists') {
+    let spawned = 0;
+    for (let i = 0; i < 4; i++) if (trySpawnCustomer()) spawned++;
+    sfx.ding();
+    if (!spawned) toast('Ônibus de turistas: o salão já estava cheio.', 'gold', def.icon);
+    else toast('Ônibus de turistas: ' + spawned + (spawned === 1 ? ' cliente chegou!' : ' clientes chegaram!'), 'good', def.icon);
+  } else if (def.id === 'inspection') {
+    const dirty = state.furniture.filter((f) => isTableType(f.type) && f.dirty).length;
+    if (dirty > 0) {
+      state.reputation = clamp(state.reputation - 0.12, 0.5, 5);
+      sfx.error();
+      toast('Inspeção surpresa: havia mesas sujas. Reputação -0,12.', 'bad', def.icon);
+    } else {
+      state.reputation = clamp(state.reputation + 0.18, 0.5, 5);
+      evaluateDishUnlocks({ notify: true });
+      sfx.ding();
+      toast('Inspeção surpresa: cozinha impecável! Reputação +0,18.', 'good', def.icon);
+    }
   }
 }
 function triggerRandomEvent() {
@@ -3889,6 +3961,7 @@ function nextSpawnDelay() {
   const base = clamp(7.2 - repFactor, 3.0, 8.2);
   let delay = clamp((base / marketing) * rand(0.78, 1.22), 1.9, 12);
   if (isEventActive('rush')) delay = Math.max(1.2, delay * 0.5);
+  if (isEventActive('rain')) delay = Math.min(16, delay * 1.3);
   return delay;
 }
 function trySpawnCustomer() {
