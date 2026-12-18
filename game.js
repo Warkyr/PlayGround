@@ -4,9 +4,9 @@ const encounters = [
   {
     location: 'cafe', day: 'Encontro 1 · Café', tag: 'Café Aurora · tarde',
     lines: [
-      { speaker: 'LIA', text: 'Você chegou bem na hora em que a luz dourada entrou pela janela.', mood: 'happy', side: 'left' },
+      { speaker: 'LETÍCIA', text: 'Você chegou bem na hora em que a luz dourada entrou pela janela.', mood: 'happy', side: 'left' },
       { speaker: 'VOCÊ', text: 'Eu quase pedi uma mesa para sempre. Pensei que você também podia gostar daqui.', mood: 'happy', side: 'left' },
-      { speaker: 'LIA', text: 'Eu gosto de lugares onde as pessoas deixam o tempo passar devagar.', mood: 'surprised', side: 'left' }
+      { speaker: 'LETÍCIA', text: 'Eu gosto de lugares onde as pessoas deixam o tempo passar devagar.', mood: 'surprised', side: 'left' }
     ],
     prompt: 'Como quebrar o silêncio?', choices: [
       { text: 'Gosto do seu jeito tranquilo. Parece fácil conversar com você.', meta: 'Gentileza', affinity: 12, style: 'coração aberto', response: 'Entendi por que você me chamou aqui. Talvez seja por isso.', mood: 'happy' },
@@ -17,9 +17,9 @@ const encounters = [
   {
     location: 'cafe', day: 'Encontro 2 · Café', tag: 'Café Aurora · pôr do sol',
     lines: [
-      { speaker: 'LIA', text: 'Meu irmão diz que eu invento histórias para proteger minha lente favorita.', mood: 'sad', side: 'right' },
+      { speaker: 'LETÍCIA', text: 'Meu irmão diz que eu invento histórias para proteger minha lente favorita.', mood: 'sad', side: 'right' },
       { speaker: 'VOCÊ', text: 'Fotografar é encontrar uma razão para guardar um instante?', mood: 'happy', side: 'right' },
-      { speaker: 'LIA', text: 'Às vezes é só um jeito de não esquecer como alguém me fez sorrir.', mood: 'happy', side: 'right' }
+      { speaker: 'LETÍCIA', text: 'Às vezes é só um jeito de não esquecer como alguém me fez sorrir.', mood: 'happy', side: 'right' }
     ],
     prompt: 'Ela mostra uma foto guardada no celular.', choices: [
       { text: 'Mostre-me o que você nunca publica.', meta: 'Curiosidade', affinity: 13, style: 'coragem sincera', response: 'Essa é minha parte favorita de conhecer alguém: confiar numa lembrança.', mood: 'happy' },
@@ -30,9 +30,9 @@ const encounters = [
   {
     location: 'park', day: 'Encontro 3 · Parque', tag: 'Parque das Cerejeiras · manhã',
     lines: [
-      { speaker: 'LIA', text: 'Você realmente veio! Eu estava com medo de que a chuva mudasse nossos planos.', mood: 'surprised', side: 'left' },
+      { speaker: 'LETÍCIA', text: 'Você realmente veio! Eu estava com medo de que a chuva mudasse nossos planos.', mood: 'surprised', side: 'left' },
       { speaker: 'VOCÊ', text: 'Eu estava levando uma surpresa… mas ela ficou molhada.', mood: 'happy', side: 'left' },
-      { speaker: 'LIA', text: 'Isso já virou uma história melhor do que a surpresa seria.', mood: 'happy', side: 'left' }
+      { speaker: 'LETÍCIA', text: 'Isso já virou uma história melhor do que a surpresa seria.', mood: 'happy', side: 'left' }
     ],
     prompt: 'O caminho divide-se entre o lago e o jardim.', choices: [
       { text: 'Vamos ao jardim. Acho que flores sabem guardar segredos.', meta: 'Romantismo', affinity: 12, style: 'alma poética', response: 'Então vamos cuidar deste segredo por enquanto.', mood: 'happy' },
@@ -43,9 +43,9 @@ const encounters = [
   {
     location: 'park', day: 'Encontro 4 · Parque', tag: 'Parque das Cerejeiras · tarde',
     lines: [
-      { speaker: 'LIA', text: 'Ontem tirei uma foto de nós sem que você percebesse.', mood: 'surprised', side: 'right' },
+      { speaker: 'LETÍCIA', text: 'Ontem tirei uma foto de nós sem que você percebesse.', mood: 'surprised', side: 'right' },
       { speaker: 'VOCÊ', text: 'Posso ver?', mood: 'happy', side: 'right' },
-      { speaker: 'LIA', text: 'Está desfocada. Mas o sorriso ficou nítido.', mood: 'happy', side: 'right' }
+      { speaker: 'LETÍCIA', text: 'Está desfocada. Mas o sorriso ficou nítido.', mood: 'happy', side: 'right' }
     ],
     prompt: 'Ela entrega a câmera.', choices: [
       { text: 'Guarde do seu jeito. Eu gosto de parecer espontâneo.', meta: 'Confiança', affinity: 10, style: 'espírito livre', response: 'E eu gosto de olhar para isso sem precisar explicar.', mood: 'happy' },
@@ -56,9 +56,9 @@ const encounters = [
   {
     location: 'bookstore', day: 'Encontro 5 · Livraria', tag: 'Livraria Entrelinhas · noite',
     lines: [
-      { speaker: 'LIA', text: 'Eu passei a semana procurando um livro que dissesse exatamente o que sinto.', mood: 'sad', side: 'left' },
+      { speaker: 'LETÍCIA', text: 'Eu passei a semana procurando um livro que dissesse exatamente o que sinto.', mood: 'sad', side: 'left' },
       { speaker: 'VOCÊ', text: 'Talvez ele ainda esteja sendo escrito.', mood: 'happy', side: 'left' },
-      { speaker: 'LIA', text: 'Você acha que vale escrever sobre o que ainda dá medo?', mood: 'surprised', side: 'left' }
+      { speaker: 'LETÍCIA', text: 'Você acha que vale escrever sobre o que ainda dá medo?', mood: 'surprised', side: 'left' }
     ],
     prompt: 'Entre as prateleiras, ela espera sua resposta.', choices: [
       { text: 'Vale. Qualquer sentimento vira forte quando encontra a verdade.', meta: 'Sinceridade', affinity: 13, style: 'coração aberto', response: 'Então talvez eu esteja pronta para escrever o próximo capítulo.', mood: 'happy' },
@@ -69,9 +69,9 @@ const encounters = [
   {
     location: 'bookstore', day: 'Encontro 6 · Livraria', tag: 'Livraria Entrelinhas · última página',
     lines: [
-      { speaker: 'LIA', text: 'Sei que estamos perto do fim deste encontro.', mood: 'sad', side: 'right' },
+      { speaker: 'LETÍCIA', text: 'Sei que estamos perto do fim deste encontro.', mood: 'sad', side: 'right' },
       { speaker: 'VOCÊ', text: 'Eu não queria que parecesse um fim.', mood: 'happy', side: 'right' },
-      { speaker: 'LIA', text: 'Nem eu. Existe outro jeito de olhar para esta página?', mood: 'surprised', side: 'right' }
+      { speaker: 'LETÍCIA', text: 'Nem eu. Existe outro jeito de olhar para esta página?', mood: 'surprised', side: 'right' }
     ],
     prompt: 'Escolha a lembrança que deseja deixar.', choices: [
       { text: 'Um beijo, para que nenhum instante precise ser explicado.', meta: 'Afinidade', affinity: 15, style: 'coração corajoso', response: 'Então esta página será a primeira que vou lembrar.', mood: 'happy' },
@@ -171,7 +171,7 @@ function choose(choice) {
   styleName = choice.style;
   updateAffinity();
   choicesEl.innerHTML = '';
-  speaker.textContent = 'LIA';
+  speaker.textContent = 'LETÍCIA';
   dialogueText.textContent = choice.response;
   setMood(choice.mood);
   pendingNext = true;
@@ -208,13 +208,13 @@ function showEnding() {
 
   if (affinity >= 80) {
     title = 'Uma luz em comum';
-    text = `Entre cafés, parques e livrarias, vocês criaram uma lembrança que parece conhecida desde sempre. Lia sorriu e disse: “Agora eu sei onde a próxima página começa.”`;
+    text = `Entre cafés, parques e livrarias, vocês criaram uma lembrança que parece conhecida desde sempre. Letícia sorriu e disse: “Agora eu sei onde a próxima página começa.”`;
   } else if (affinity >= 55) {
     title = 'O próximo encontro';
-    text = `Nem tudo precisou ser dito para fazer sentido. Lia deixou um espaço marcado no livro e você entendeu: essa história ainda pode mudar de direção.`;
+    text = `Nem tudo precisou ser dito para fazer sentido. Letícia deixou um espaço marcado no livro e você entendeu: essa história ainda pode mudar de direção.`;
   } else {
     title = 'Cada encontro deixa uma luz';
-    text = `A despedida foi delicada. Lia guardou a lente, mas não o sorriso. Algumas histórias terminam apenas para ensinar o que devemos levar adiante.`;
+    text = `A despedida foi delicada. Letícia guardou a lente, mas não o sorriso. Algumas histórias terminam apenas para ensinar o que devemos levar adiante.`;
   }
 
   $('#endingTitle').textContent = title;
