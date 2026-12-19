@@ -4975,22 +4975,48 @@ function renderInternetContent() {
   ensureRecipeResearch();
   const research = state.recipeResearch;
   const active = research.active ? DISH_BY_ID[research.active] : null;
-  const available = dishesForStyle(state.style).filter((d) => !research.learned[d.id]);
-  let html = '<p class="manage-section-note">🌐 <b>Receitas na internet</b> · Pesquise uma receita por vez. Cada pesquisa leva 3 dias, custa ' + fmtMoney(RECIPE_RESEARCH_COST) + ' e aprende permanentemente a receita nesta filial.</p>';
+  const style = restaurantStyle(state.style);
+  const recipes = dishesForStyle(state.style);
+  const learnedCount = recipes.filter((d) => !!research.learned[d.id]).length;
+  const poor = !state.infiniteMoney && state.money < RECIPE_RESEARCH_COST;
+
+  let html = '<div class="fake-browser">';
+  html += '<div class="fake-browser-bar"><div class="fake-browser-dots"><i></i><i></i><i></i></div><div class="fake-browser-address">🔒 receitas.local / ' + String(style.name).toLowerCase().replace(/[^a-zà-ÿ0-9]+/gi, '-') + '</div><div class="fake-browser-menu">⋮</div></div>';
+  html += '<div class="fake-browser-page">';
+  html += '<div class="recipe-web-head"><div><div class="recipe-web-kicker">CATÁLOGO GASTRONÔMICO</div><h3>' + style.icon + ' Receitas da rede</h3></div><div class="recipe-web-count"><b>' + learnedCount + '/' + recipes.length + '</b><span>aprendidas nesta filial</span></div></div>';
+  html += '<label class="recipe-web-search">⌕ <input type="search" id="recipeWebSearch" placeholder="Pesquisar receitas ou estações…" aria-label="Pesquisar receitas"></label>';
+  html += '<p class="manage-section-note">Pesquise uma receita por vez. Cada pesquisa leva <b>3 dias</b>, custa <b>' + fmtMoney(RECIPE_RESEARCH_COST) + '</b> e desbloqueia permanentemente o prato nesta filial.</p>';
+
   if (active) {
     const station = MACHINES[active.station];
-    html += '<div class="card selected"><div class="card-top"><div class="card-ico">' + active.icon + '</div><div><div class="card-name">Pesquisando ' + active.name + '</div><div class="card-sub">' + (station?.name || '') + '</div></div></div><div class="card-desc">Progresso: <b>' + research.remainingDays + ' dia' + (research.remainingDays === 1 ? '' : 's') + '</b> restante' + (research.remainingDays === 1 ? '' : 's') + '.</div><div class="lvl-pips"><i class="on"></i><i class="on"></i><i class="on"></i></div><div class="card-bottom"><span class="price">Em andamento</span><span class="card-buy">🌐</span></div></div>';
+    const elapsed = 3 - research.remainingDays;
+    const progress = Math.max(0, Math.min(100, (elapsed / 3) * 100));
+    html += '<div class="recipe-research-active"><div class="recipe-research-icon">' + active.icon + '</div><div class="recipe-research-info"><div class="card-sub">PESQUISA EM ANDAMENTO</div><div class="card-name">' + active.name + '</div><div class="recipe-progress"><i style="width:' + progress + '%"></i></div></div><div class="recipe-research-status"><b>' + research.remainingDays + ' dia' + (research.remainingDays === 1 ? '' : 's') + '</b><span>restante' + (research.remainingDays === 1 ? '' : 's') + '</span></div></div>';
   }
-  html += '<div class="recipe-grid">';
-  for (const d of available) {
+
+  html += '<div class="recipe-grid recipe-web-results" id="recipeWebResults">';
+  let resultCount = 0;
+  for (const d of recipes) {
     const learned = !!research.learned[d.id];
     const station = MACHINES[d.station];
     const inResearch = research.active === d.id;
-    const poor = !state.infiniteMoney && state.money < RECIPE_RESEARCH_COST;
-    html += '<button type="button" class="card" data-research-dish="' + d.id + '" ' + (inResearch || research.active || poor || learned ? 'disabled' : '') + '><div class="card-top"><div class="card-ico">' + d.icon + '</div><div><div class="card-name">' + d.name + '</div><div class="card-sub">' + (station?.name || d.station) + '</div></div></div><div class="card-desc">Aprenda 3 dias e ganhe <b>−15% no tempo</b> dessa estação.</div><div class="card-bottom"><span class="price">' + fmtMoney(RECIPE_RESEARCH_COST) + '</span><span class="card-buy">Pesquisar</span></div></button>';
+    const disabled = inResearch || !!research.active || poor || learned;
+    let statusText = 'Pesquisar';
+    let statusClass = '';
+    if (learned) { statusText = '✓ Desbloqueada'; statusClass = ' learned'; }
+    else if (inResearch) { statusText = 'Em andamento'; statusClass = ' active'; }
+    else if (poor) { statusText = 'Sem saldo'; statusClass = ' locked'; }
+    resultCount++;
+    html += '<button type="button" class="recipe-web-card' + statusClass + '" data-research-dish="' + d.id + '" data-search-text="' + String(d.name + ' ' + (station?.name || d.station)).replace(/"/g, '&quot;').toLowerCase() + '" ' + (disabled ? 'disabled' : '') + '>';
+    html += '<div class="recipe-web-card-top"><div class="recipe-web-ico">' + d.icon + '</div><div class="recipe-web-badge' + (learned ? ' learned' : '') + '">' + (learned ? '−15% estação' : 'NOVA') + '</div></div>';
+    html += '<div class="recipe-web-name">' + d.name + '</div><div class="recipe-web-station">' + (station?.name || d.station) + '</div>';
+    html += '<div class="recipe-web-benefit">Aprenda em 3 dias · bônus permanente de <b>−15%</b> no preparo</div>';
+    html += '<div class="recipe-web-action"><span>' + (learned ? 'Desbloqueada nesta filial' : fmtMoney(RECIPE_RESEARCH_COST)) + '</span><b>' + statusText + '</b></div></button>';
   }
   html += '</div>';
-  if (!available.length) html += '<p class="manage-section-note">Todas as receitas deste estilo já foram aprendidas nesta filial.</p>';
+  html += '<p class="recipe-web-empty manage-section-note" id="recipeWebEmpty" style="display:none">Nenhuma receita encontrada nesta filial.</p>';
+  if (!resultCount) html += '<p class="manage-section-note">Todas as receitas deste estilo já foram aprendidas nesta filial.</p>';
+  html += '</div></div>';
   return html;
 }
 
@@ -5800,7 +5826,21 @@ function renderManageBody() {
   $$('.manage-tab').forEach((b) => b.classList.toggle('active', b.dataset.mtab === state.manageTab));
   if (state.manageTab === 'build') body.innerHTML = renderBuildContent();
   else if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
-  else if (state.manageTab === 'internet') body.innerHTML = renderInternetContent();
+  else if (state.manageTab === 'internet') {
+    body.innerHTML = renderInternetContent();
+    const search = $('#recipeWebSearch');
+    if (search) search.addEventListener('input', () => {
+      const query = search.value.trim().toLowerCase();
+      let visible = 0;
+      $$('.recipe-web-card').forEach((card) => {
+        const matches = !query || String(card.dataset.searchText || '').includes(query);
+        card.style.display = matches ? '' : 'none';
+        if (matches) visible++;
+      });
+      const empty = $('#recipeWebEmpty');
+      if (empty) empty.style.display = visible ? 'none' : '';
+    });
+  }
   else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
   else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformsContent();
   else if (state.manageTab === 'expand') body.innerHTML = renderExpansionContent();
