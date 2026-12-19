@@ -26,7 +26,7 @@ import {
 import { buildExpansionStage, disposeExpansionGroup } from './expansion.js';
 import { buildOutdoors } from './city.js';
 import { makeCharacter, setActiveUniform, applyUniformToModel, setCharacterQuality, getCharacterQuality } from './characters.js';
-import { LANGUAGES, DEFAULT_LANGUAGE, setLanguage } from './i18n.js';
+import { LANGUAGES, DEFAULT_LANGUAGE, setLanguage, tr } from './i18n.js';
 import {
   initCloud, cloudConfigured, createCloudCode, connectCloud, disconnectCloud,
   pushCloudSave, pullCloudSave, deleteCloudSave, scheduleCloudSave, getCloudState,
@@ -117,6 +117,7 @@ const state = {
   muted: false,
   musicTrack: 'auto',
   quality: 'quality',
+  customerWaitMinutes: 2,
   language: DEFAULT_LANGUAGE,
   restaurantName: DEFAULT_RESTAURANT_NAME,
   style: DEFAULT_RESTAURANT_STYLE,
@@ -181,6 +182,7 @@ let newGameArmedUntil = 0;
 // matching upgrade step in SAVE_MIGRATIONS. The storage key itself must never
 // change: keeping it stable is what lets old saves meet new code.
 const SAVE_VERSION = 9;
+const APP_VERSION = 'v16';
 const SAVE_SLOT_COUNT = 3;
 const SAVE_SLOT_KEY = 'sabor-e-cia-save-slot';
 const ACTIVE_SLOT_KEY = 'sabor-e-cia-active-slot-v1';
@@ -661,6 +663,7 @@ function saveSettings() {
       muted: state.muted,
       musicTrack: state.musicTrack,
       quality: state.quality,
+      customerWaitMinutes: state.customerWaitMinutes,
       language: state.language,
       restaurantName: state.restaurantName
     }));
@@ -673,6 +676,7 @@ function loadSettings() {
     state.musicTrack = normalizeMusicTrack(data.musicTrack);
     state.quality = data.quality === 'performance' ? 'performance' : 'quality';
     state.language = LANGUAGES.some((l) => l.id === data.language) ? data.language : DEFAULT_LANGUAGE;
+    state.customerWaitMinutes = [1, 2, 5].includes(Number(data.customerWaitMinutes)) ? Number(data.customerWaitMinutes) : 2;
     if (data.restaurantName) state.restaurantName = sanitizeRestaurantName(data.restaurantName);
   } else {
     // First run after the settings split: inherit the old in-save audio flag.
@@ -1605,6 +1609,10 @@ function refreshEditUI() {
     const btn = $('#' + id);
     if (btn) btn.disabled = !has;
   }
+  const topDish = Object.entries(runtime.dishSales || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const topStation = topDish ? stationForDish(topDish) : null;
+  const duplicateTop = $('#editDuplicateTop');
+  if (duplicateTop) duplicateTop.disabled = !topStation || !state.furniture.some((item) => item.type === topStation);
   const advanced = $('#editAdvanced');
   if (advanced) advanced.classList.toggle('hidden', !state.editAdvanced);
   const advBtn = $('#editAdvancedToggle');
@@ -1768,8 +1776,15 @@ function removeSelected() {
   sfx.build();
   toast(name + ' removido. Use Desfazer para recuperar.', 'gold', '🗑️');
 }
-function duplicateSelected() {
-  const f = state.editSelected;
+function duplicateSelected(preferTopDish = false) {
+  let f = preferTopDish ? null : state.editSelected;
+  if (!f) {
+    const sales = runtime.dishSales || {};
+    const bestDish = Object.entries(sales).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const station = bestDish ? stationForDish(bestDish) : null;
+    f = station ? state.furniture.find((item) => item.type === station) : null;
+    if (f) selectFurnitureForEdit(f);
+  }
   if (!f) return;
   const slots = getBuildSlots(f.type)
     .filter((s) => Math.abs(s.x - f.x) > 0.01 || Math.abs(s.z - f.z) > 0.01)
@@ -1910,6 +1925,7 @@ const runtime = {
   orders: [],
   player: null,
   critics: [],
+  dishSales: {},
   customerSeq: 0,
   staffSeq: 0,
   orderSeq: 0,
@@ -2353,10 +2369,21 @@ function reconcileMenu() {
 function findWaitingOrder() {
   return runtime.orders.filter((o) => o.status === 'waiting').sort((a, b) => a.createdAt - b.createdAt)[0] || null;
 }
+function orderUrgency(order) {
+  const customer = order ? customerById(order.customerId) : null;
+  if (!customer) return 0;
+  const ratio = customer.maxPatience > 0 ? customer.patience / customer.maxPatience : 0;
+  return clamp(1 - ratio, 0, 1);
+}
+function sortOrdersByUrgency(a, b) {
+  const urgency = orderUrgency(b) - orderUrgency(a);
+  if (Math.abs(urgency) > 0.0001) return urgency;
+  return (a.createdAt || 0) - (b.createdAt || 0);
+}
 function findWaitingOrderForStation(station) {
   return runtime.orders
     .filter((o) => o.status === 'waiting' && stationForDish(o.dishId) === station.type)
-    .sort((a, b) => a.createdAt - b.createdAt)[0] || null;
+    .sort(sortOrdersByUrgency)[0] || null;
 }
 function findIdleStation(dishId, exclude = null) {
   const need = stationForDish(dishId);
@@ -2897,7 +2924,8 @@ class Customer extends Actor {
     freeSeat(this.seat);
     this.seat.dish = null;
     this.table.dirty = this.table.seats.some((s) => s.dirty);
-    state.reputation = clamp(state.reputation - 0.11, 0.5, 5);
+    const gradualWalkoutPenalty = 0.035 + Math.max(0, state.reputation - 4) * 0.012;
+    state.reputation = clamp(state.reputation - gradualWalkoutPenalty, 0.5, 5);
     evaluateDishUnlocks({ notify: false });
     state.stats.angry++;
     state.dayStats.angry++;
@@ -2932,6 +2960,11 @@ class Customer extends Actor {
   payBill() {
     if (this.paid) return;
     this.paid = true;
+    if (this.dishId) {
+      runtime.dishSales = runtime.dishSales || {};
+      runtime.dishSales[this.dishId] = (runtime.dishSales[this.dishId] || 0) + 1;
+      if (state.editMode) refreshEditUI();
+    }
     const base = this.orderPrice || priceFor(this.dishId);
     const critic = isEventActive('critic');
     const tip = base * (0.08 + 0.32 * this.satisfaction) * (1 + ambience() * 0.012) * (critic ? 1.6 : 1) * tipMultiplier() * (this.profile?.tip || 1);
@@ -3299,7 +3332,7 @@ class Staff extends Actor {
   findCookJob(filter = null) {
     const waiting = runtime.orders
       .filter((o) => o.status === 'waiting' && (!filter || filter(o)))
-      .sort((a, b) => a.createdAt - b.createdAt);
+      .sort(sortOrdersByUrgency);
     for (const order of waiting) {
       const stove = findIdleStation(order.dishId);
       if (stove) return { order, stove };
@@ -3310,14 +3343,16 @@ class Staff extends Actor {
     return state.furniture.find((f) => isTableType(f.type) && f.dirty && !f.cleanAssigned && !tableHasCustomers(f)) || null;
   }
   findDeliveryJob(filter = null) {
+    const readyJobs = [];
     for (const stove of state.furniture) {
       if (!isStationType(stove.type) || !stove.ready) continue;
       const order = orderById(stove.ready.orderId);
       if (!order || (filter && !filter(order))) continue;
       const customer = customerById(order.customerId);
-      if (customer && customer.state === 'waiting') return { order, stove, customer };
+      if (customer && customer.state === 'waiting') readyJobs.push({ order, stove, customer });
     }
-    return null;
+    readyJobs.sort((a, b) => sortOrdersByUrgency(a.order, b.order));
+    return readyJobs[0] || null;
   }
   findDecidingCustomer() {
     return runtime.customers.find((c) => c.state === 'deciding' && !c.takeOrderAssigned) || null;
@@ -3472,7 +3507,8 @@ function rolePayBonus(role) {
 // Specialist bonuses from the expansion staff scale with the best-paid
 // member of that role.
 function patienceMultiplier() {
-  let mult = 1 + 0.25 * rolePayBonus('host');
+  const waitByChoice = { 1: 0.5, 2: 1, 5: 2.5 };
+  let mult = (waitByChoice[state.customerWaitMinutes] || 1) * (1 + 0.25 * rolePayBonus('host'));
   if (isEventActive('happyHour')) mult *= 1.2;
   if (isEventActive('rain')) mult *= 1.15;
   return mult;
@@ -4305,6 +4341,7 @@ function resetRuntime() {
   runtime.critics = [];
   runtime.staff = [];
   runtime.orders = [];
+  runtime.dishSales = {};
   runtime.player = null;
   runtime.showcase = [];
   runtime.actors = [];
@@ -5991,6 +6028,18 @@ function syncSettingsUI() {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-checked', String(active));
   });
+  $$('[data-wait]').forEach((btn) => {
+    const wait = Number(btn.dataset.wait);
+    const active = wait === state.customerWaitMinutes;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  const waitDesc = $('#customerWaitDesc');
+  if (waitDesc) {
+    waitDesc.textContent = state.language === 'en'
+      ? `Default patience: ${state.customerWaitMinutes} minute${state.customerWaitMinutes === 1 ? '' : 's'}.`
+      : `Paciência padrão: ${state.customerWaitMinutes} minuto${state.customerWaitMinutes === 1 ? '' : 's'}.`;
+  }
   syncLanguageUI();
   renderMusicPicker();
   const desc = $('#qualityDesc');
@@ -6007,6 +6056,100 @@ function openSettings() {
 }
 function closeSettings() {
   $('#settingsModal').classList.add('hidden');
+}
+
+function bugReportText() {
+  const en = state.language === 'en';
+  const waitingOrders = runtime.orders.filter((o) => o.status === 'waiting');
+  const cookingOrders = runtime.orders.filter((o) => o.status === 'cooking');
+  const readyOrders = runtime.orders.filter((o) => o.status === 'ready');
+  const lateOrders = runtime.orders.filter((o) => {
+    if (!['waiting', 'cooking', 'ready'].includes(o.status)) return false;
+    const customer = customerById(o.customerId);
+    return customer && customer.maxPatience > 0 && customer.patience / customer.maxPatience < 0.35;
+  });
+  const occupied = state.furniture.filter((f) => isStationType(f.type) && (f.cook || f.ready));
+  const idleStaff = runtime.staff.filter((s) => s.taskLabel === 'Ocioso' || s.taskLabel === 'Idle' || s.task === null).map((s) => s.name);
+  const topPaid = Object.entries(runtime.dishSales || {}).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([id, count]) => `${DISH_BY_ID[id]?.name || id}:${count}`).join(', ') || 'none';
+  const pendingCounts = {};
+  for (const o of runtime.orders) {
+    if (['waiting', 'cooking', 'ready'].includes(o.status)) pendingCounts[o.dishId] = (pendingCounts[o.dishId] || 0) + 1;
+  }
+  const topPending = Object.entries(pendingCounts).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([id, count]) => `${DISH_BY_ID[id]?.name || id}:${count}`).join(', ') || 'none';
+  const bottlenecks = [];
+  if (waitingOrders.length && !state.furniture.some((f) => isStationType(f.type) && !f.cook && !f.ready)) bottlenecks.push(en ? 'all machines busy' : 'todas as máquinas ocupadas');
+  if (runtime.orders.some((o) => o.status === 'ready')) bottlenecks.push(en ? 'ready orders awaiting delivery' : 'pratos prontos aguardando entrega');
+  if (waitingOrders.length && idleStaff.length === 0) bottlenecks.push(en ? 'waiting but no idle staff available' : 'pedidos pendentes sem equipe ociosa');
+  const routeSamples = runtime.staff.map((staff) => {
+    const step = staff.task?.step;
+    const target = step?.target;
+    if (!target) return null;
+    const point = typeof target === 'function' ? target(staff) : target;
+    if (!point) return null;
+    const path = findPath(staff.x, staff.z, point.x, point.z, step.mode || 'staff');
+    return `${staff.name}:${staff.taskLabel || 'task'}=${path.length ? 'reachable' : 'blocked'}`;
+  }).filter(Boolean).slice(0, 8).join(', ');
+  const label = en;
+  return [
+    label ? 'Mini Restaurante 3D - safe bug report' : 'Mini Restaurante 3D - relatório seguro de bug',
+    `Language: ${state.language}`,
+    `App version: ${APP_VERSION}`,
+    `Save version: ${SAVE_VERSION}`,
+    `Day: ${state.day}`,
+    `Reputation: ${state.reputation.toFixed(2)}`,
+    `Wait preference: ${state.customerWaitMinutes}m`,
+    `${en ? 'Late orders' : 'Pedidos atrasados'}: ${lateOrders.length}/${waitingOrders.length + cookingOrders.length + readyOrders.length}`,
+    `${en ? 'Occupied machines' : 'Máquinas ocupadas'}: ${occupied.map((f) => `${MACHINES[f.type]?.name || f.type}:${f.ready ? 'ready' : 'busy'}`).join(', ') || 'none'}`,
+    `${en ? 'Idle staff' : 'Equipe ociosa'}: ${idleStaff.join(', ') || 'none'}`,
+    `${en ? 'Top paid dishes' : 'Pratos mais vendidos pagos'}: ${topPaid}`,
+    `${en ? 'Pending dishes' : 'Pratos pendentes'}: ${topPending}`,
+    `${en ? 'Kitchen bottlenecks' : 'Gargalos da cozinha'}: ${bottlenecks.join(', ') || 'none'}`,
+    `${en ? 'Real task navigation' : 'Navegação das tarefas reais'}: ${routeSamples || 'no active staff target'}`,
+    `${en ? 'Reported at' : 'Gerado em'}: ${new Date().toISOString()}`
+  ].join('\n');
+}
+
+async function copyBugReport() {
+  const text = bugReportText();
+  const status = $('#bugReportStatus');
+  const fallback = $('#bugReportFallback');
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch (e) { /* try legacy copy below */ }
+  if (!copied) {
+    const input = document.createElement('textarea');
+    input.value = text;
+    input.style.position = 'fixed';
+    input.style.opacity = '0';
+    document.body.appendChild(input);
+    input.select();
+    try { copied = document.execCommand('copy') === true; } catch (e) { copied = false; }
+    input.remove();
+  }
+  if (copied) {
+    if (fallback) { fallback.value = text; fallback.hidden = true; }
+    if (status) status.textContent = state.language === 'en'
+      ? 'Safe bug report copied.'
+      : 'Relatório seguro copiado.';
+    toast(state.language === 'en' ? 'Bug report copied.' : 'Relatório copiado.', 'good', '🩺');
+  } else {
+    if (fallback) {
+      fallback.value = text;
+      fallback.hidden = false;
+      fallback.focus();
+      fallback.select();
+    }
+    if (status) status.textContent = state.language === 'en'
+      ? 'Automatic copy failed. Copy the report from the box below.'
+      : 'Falha na cópia automática. Copie o relatório da caixa abaixo.';
+    toast(state.language === 'en' ? 'Copy manually.' : 'Copie manualmente.', 'bad', '🩺');
+  }
 }
 
 /* ---------------- CLOUD SAVE UI ---------------- */
@@ -6944,11 +7087,21 @@ function setupUI() {
   syncInstallUI();
   $('#settingsModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettings(); });
   $('#settingsSoundToggle').addEventListener('click', toggleSound);
+  $('#bugReportBtn')?.addEventListener('click', copyBugReport);
   $('#musicPicker')?.addEventListener('click', (e) => {
     const option = e.target.closest('[data-music]');
     if (option) selectMusicTrack(option.dataset.music);
   });
   $$('.quality-option').forEach((b) => b.addEventListener('click', () => applyQualityMode(b.dataset.quality)));
+  $$('[data-wait]').forEach((b) => b.addEventListener('click', () => {
+    const minutes = Number(b.dataset.wait);
+    if (![1, 2, 5].includes(minutes)) return;
+    state.customerWaitMinutes = minutes;
+    saveSettings();
+    syncSettingsUI();
+    sfx.ensure();
+    sfx.click();
+  }));
   $$('.lang-option').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.lang === state.language) return;
     sfx.ensure();
@@ -7016,7 +7169,8 @@ function setupUI() {
   $('#editDone')?.addEventListener('click', exitEditMode);
   $('#editMove')?.addEventListener('click', startEditMove);
   $('#editRotate')?.addEventListener('click', rotateSelected);
-  $('#editDuplicate')?.addEventListener('click', duplicateSelected);
+  $('#editDuplicate')?.addEventListener('click', () => duplicateSelected(false));
+  $('#editDuplicateTop')?.addEventListener('click', () => duplicateSelected(true));
   $('#editRemove')?.addEventListener('click', removeSelected);
   $('#editUndo')?.addEventListener('click', undoEdit);
   $('#editAdd')?.addEventListener('click', openEditAddMenu);
