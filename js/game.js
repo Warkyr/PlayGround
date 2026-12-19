@@ -90,6 +90,69 @@ function dishUnlockStars(dishId) {
   return DISH_UNLOCK_MILESTONES[dishId] || 1;
 }
 
+const RECIPE_RESEARCH_COST = 75;
+const RECIPE_RESEARCH_DAYS = 3;
+
+function ensureRecipeResearch() {
+  if (!state.recipeResearch || typeof state.recipeResearch !== 'object') {
+    state.recipeResearch = { active: null, remainingDays: 0, learned: {}, stationBonuses: {} };
+  }
+  if (!state.recipeResearch.learned || typeof state.recipeResearch.learned !== 'object') state.recipeResearch.learned = {};
+  if (!state.recipeResearch.stationBonuses || typeof state.recipeResearch.stationBonuses !== 'object') state.recipeResearch.stationBonuses = {};
+  return state.recipeResearch;
+}
+
+function startRecipeResearch(dishId) {
+  const dish = DISH_BY_ID[dishId];
+  if (!dish || !dishMatchesStyle(dish, state.style)) return;
+  const research = ensureRecipeResearch();
+  if (research.active) {
+    toast('Uma pesquisa já está em andamento.', 'gold', '🌐');
+    return;
+  }
+  if (research.learned[dishId]) {
+    toast(dish.name + ' já foi aprendida.', 'gold', dish.icon);
+    return;
+  }
+  if (!state.infiniteMoney && state.money < RECIPE_RESEARCH_COST) {
+    toast('Caixa insuficiente para iniciar a pesquisa.', 'bad', '🌐');
+    sfx.error();
+    return;
+  }
+  if (!state.infiniteMoney) {
+    state.money -= RECIPE_RESEARCH_COST;
+    state.dayStats.spent += RECIPE_RESEARCH_COST;
+  }
+  research.active = dishId;
+  research.remainingDays = RECIPE_RESEARCH_DAYS;
+  snapshotActiveStore();
+  writeSave();
+  renderManageBody();
+  updateHUD(true);
+  sfx.click();
+  toast('Pesquisa iniciada: ' + dish.name + '.', 'good', '🌐');
+}
+
+function advanceRecipeResearch() {
+  const research = ensureRecipeResearch();
+  if (!research.active) return;
+  const dish = DISH_BY_ID[research.active];
+  if (!dish) {
+    research.active = null;
+    research.remainingDays = 0;
+    return;
+  }
+  research.remainingDays = Math.max(0, Math.round(Number(research.remainingDays) || RECIPE_RESEARCH_DAYS) - 1);
+  if (research.remainingDays === 0) {
+    research.learned[dish.id] = true;
+    research.stationBonuses[dish.station] = true;
+    state.unlockedDishes[dish.id] = true;
+    state.menu[dish.id] = true;
+    research.active = null;
+    toast(dish.name + ' aprendida: −15% no preparo da estação!', 'good', dish.icon);
+  }
+}
+
 function evaluateDishUnlocks(options = {}) {
   const stars = clamp(Math.floor(clamp(state.reputation, 1, 5)), 1, 5);
   if (!state.unlockedDishes || typeof state.unlockedDishes !== 'object') state.unlockedDishes = fullDefaultUnlockedDishes();
@@ -140,6 +203,7 @@ const state = {
   day: 1,
   dayTime: 0,
   criticVisits: { 4: false, 5: false },
+  recipeResearch: { active: null, remainingDays: 0, learned: {}, stationBonuses: {} },
   dayLength: 120,
   upgrades: { speed: 0, price: 0, marketing: 0 },
   furniture: [],
@@ -413,6 +477,7 @@ function makeFreshStore(label, styleId = DEFAULT_RESTAURANT_STYLE) {
     day: 1,
     dayTime: 0,
     criticVisits: { 4: false, 5: false },
+    recipeResearch: { active: null, remainingDays: 0, learned: {}, stationBonuses: {} },
     upgrades: { speed: 0, price: 0, marketing: 0 },
     menu: fullDefaultMenu(style),
     unlockedDishes: fullDefaultUnlockedDishes(style),
@@ -484,6 +549,24 @@ function sanitizeStore(raw, index) {
   const stats = emptyStoreStats();
   for (const key of Object.keys(stats)) stats[key] = Math.max(0, Number(r.stats?.[key]) || 0);
   const visits = r.criticVisits && typeof r.criticVisits === 'object' ? r.criticVisits : {};
+  const researchRaw = r.recipeResearch && typeof r.recipeResearch === 'object' ? r.recipeResearch : {};
+  const learned = {};
+  if (researchRaw.learned && typeof researchRaw.learned === 'object') {
+    for (const d of DISHES) if (researchRaw.learned[d.id]) learned[d.id] = true;
+  }
+  const stationBonuses = {};
+  if (researchRaw.stationBonuses && typeof researchRaw.stationBonuses === 'object') {
+    for (const station of Object.keys(MACHINES || {})) {
+      if (researchRaw.stationBonuses[station]) stationBonuses[station] = true;
+    }
+  }
+  const activeDish = DISH_BY_ID[researchRaw.active] ? researchRaw.active : null;
+  const recipeResearch = {
+    active: activeDish,
+    remainingDays: activeDish ? clamp(Math.round(Number(researchRaw.remainingDays) || 0), 1, 3) : 0,
+    learned,
+    stationBonuses
+  };
   const label = index === 0
     ? 'Matriz'
     : (typeof r.label === 'string' && r.label.trim() ? r.label.trim().slice(0, 24) : 'Filial ' + index);
@@ -500,6 +583,7 @@ function sanitizeStore(raw, index) {
     day: Math.max(1, Math.round(r.day || 1)),
     dayTime: clamp(Number(r.dayTime) || 0, 0, 0.75),
     criticVisits: { 4: !!visits[4], 5: !!visits[5] },
+    recipeResearch,
     upgrades,
     menu,
     unlockedDishes,
@@ -535,6 +619,12 @@ function snapshotStore(label = state.storeLabel) {
     day: state.day,
     dayTime: state.dayTime,
     criticVisits: { ...state.criticVisits },
+    recipeResearch: {
+      active: state.recipeResearch?.active || null,
+      remainingDays: Math.max(0, Math.round(Number(state.recipeResearch?.remainingDays) || 0)),
+      learned: { ...(state.recipeResearch?.learned || {}) },
+      stationBonuses: { ...(state.recipeResearch?.stationBonuses || {}) }
+    },
     upgrades: { ...state.upgrades },
     menu: { ...state.menu },
     unlockedDishes: { ...state.unlockedDishes },
@@ -567,6 +657,13 @@ function hydrateStore(store) {
   state.day = store.day;
   state.dayTime = store.dayTime;
   state.criticVisits = { 4: !!store.criticVisits?.[4], 5: !!store.criticVisits?.[5] };
+  const research = store.recipeResearch || {};
+  state.recipeResearch = {
+    active: research.active || null,
+    remainingDays: Math.max(0, Math.round(Number(research.remainingDays) || 0)),
+    learned: { ...(research.learned || {}) },
+    stationBonuses: { ...(research.stationBonuses || {}) }
+  };
   criticCooldownUntil = 0;
   state.upgrades = { ...store.upgrades };
   state.menu = { ...store.menu };
@@ -2400,6 +2497,7 @@ function anyReadyDish() {
 function cookDuration(order, actor) {
   const dish = DISH_BY_ID[order.dishId];
   let t = dish.time * UPGRADES.speed.effect(state.upgrades.speed);
+  if (state.recipeResearch?.stationBonuses?.[dish.station]) t *= 0.85;
   if (actor && actor.role === 'cook') t *= 0.82;
   if (actor && actor.kind === 'player') t *= 0.94;
   if (isEventActive('blackout')) t *= 1.4;
@@ -4154,6 +4252,8 @@ function nextDay() {
   finishCriticVisit();
   state.summaryOpen = false;
   state.day++;
+  advanceRecipeResearch();
+  snapshotActiveStore();
   state.dayTime = 0;
   state.closing = false;
   state.spawnStopped = false;
@@ -4871,6 +4971,29 @@ function renderMenuContent() {
   return `<p class="manage-section-note">${style.icon} <b>${style.name}</b> · receitas típicas desta casa. Escolha o que servir e use os botões <b>−</b>/<b>+</b> para ajustar o preço de cada receita. Os clientes comparam o preço com as estrelas da casa: <b>5★</b> sustenta o preço máximo e, hoje, <b>${stars}★</b> sustenta ${fairText}. Acima disso, eles preferem pratos mais baratos e deixam menos gorjeta. <b>${active} receita${active === 1 ? '' : 's'}</b> no cardápio agora.</p>
     <div class="recipe-grid">${dishesForStyle(state.style).map(recipeCardHTML).join('')}</div>`;
 }
+function renderInternetContent() {
+  ensureRecipeResearch();
+  const research = state.recipeResearch;
+  const active = research.active ? DISH_BY_ID[research.active] : null;
+  const available = dishesForStyle(state.style).filter((d) => !research.learned[d.id]);
+  let html = '<p class="manage-section-note">🌐 <b>Receitas na internet</b> · Pesquise uma receita por vez. Cada pesquisa leva 3 dias, custa ' + fmtMoney(RECIPE_RESEARCH_COST) + ' e aprende permanentemente a receita nesta filial.</p>';
+  if (active) {
+    const station = MACHINES[active.station];
+    html += '<div class="card selected"><div class="card-top"><div class="card-ico">' + active.icon + '</div><div><div class="card-name">Pesquisando ' + active.name + '</div><div class="card-sub">' + (station?.name || '') + '</div></div></div><div class="card-desc">Progresso: <b>' + research.remainingDays + ' dia' + (research.remainingDays === 1 ? '' : 's') + '</b> restante' + (research.remainingDays === 1 ? '' : 's') + '.</div><div class="lvl-pips"><i class="on"></i><i class="on"></i><i class="on"></i></div><div class="card-bottom"><span class="price">Em andamento</span><span class="card-buy">🌐</span></div></div>';
+  }
+  html += '<div class="recipe-grid">';
+  for (const d of available) {
+    const learned = !!research.learned[d.id];
+    const station = MACHINES[d.station];
+    const inResearch = research.active === d.id;
+    const poor = !state.infiniteMoney && state.money < RECIPE_RESEARCH_COST;
+    html += '<button type="button" class="card" data-research-dish="' + d.id + '" ' + (inResearch || research.active || poor || learned ? 'disabled' : '') + '><div class="card-top"><div class="card-ico">' + d.icon + '</div><div><div class="card-name">' + d.name + '</div><div class="card-sub">' + (station?.name || d.station) + '</div></div></div><div class="card-desc">Aprenda 3 dias e ganhe <b>−15% no tempo</b> dessa estação.</div><div class="card-bottom"><span class="price">' + fmtMoney(RECIPE_RESEARCH_COST) + '</span><span class="card-buy">Pesquisar</span></div></button>';
+  }
+  html += '</div>';
+  if (!available.length) html += '<p class="manage-section-note">Todas as receitas deste estilo já foram aprendidas nesta filial.</p>';
+  return html;
+}
+
 function toggleRecipe(id) {
   const d = DISH_BY_ID[id];
   if (!d) return;
@@ -5669,7 +5792,7 @@ function toggleInfiniteMoney() {
 
 /* ---------------- MANAGE MODAL ---------------- */
 function renderManageBody() {
-  const validManageTabs = new Set(['build', 'menu', 'upgrades', 'team', 'uniforms', 'expand', 'franchise', 'exchange', 'achievements']);
+  const validManageTabs = new Set(['build', 'menu', 'internet', 'upgrades', 'team', 'uniforms', 'expand', 'franchise', 'exchange', 'achievements']);
   if (!validManageTabs.has(state.manageTab)) state.manageTab = 'build';
 
   const body = $('#manageBody');
@@ -5677,6 +5800,7 @@ function renderManageBody() {
   $$('.manage-tab').forEach((b) => b.classList.toggle('active', b.dataset.mtab === state.manageTab));
   if (state.manageTab === 'build') body.innerHTML = renderBuildContent();
   else if (state.manageTab === 'menu') body.innerHTML = renderMenuContent();
+  else if (state.manageTab === 'internet') body.innerHTML = renderInternetContent();
   else if (state.manageTab === 'upgrades') body.innerHTML = renderUpgradesContent();
   else if (state.manageTab === 'uniforms') body.innerHTML = renderUniformsContent();
   else if (state.manageTab === 'expand') body.innerHTML = renderExpansionContent();
@@ -7216,6 +7340,8 @@ function setupUI() {
     }
     const price = e.target.closest('[data-price][data-dish]');
     if (price) { changeDishPrice(price.dataset.dish, Number(price.dataset.price)); return; }
+    const recipeResearch = e.target.closest('[data-research-dish]');
+    if (recipeResearch) { startRecipeResearch(recipeResearch.dataset.researchDish); return; }
     const recipe = e.target.closest('[data-recipe]');
     if (recipe) { toggleRecipe(recipe.dataset.recipe); return; }
     const upgrade = e.target.closest('[data-upgrade]');
