@@ -103,6 +103,7 @@ function ensureRecipeResearch() {
 }
 
 function startRecipeResearch(dishId) {
+  recordBugAction('start_recipe_research', { dishId, style: state.style, manageTab: state.manageTab });
   const dish = DISH_BY_ID[dishId];
   if (!dish || !dishMatchesStyle(dish, state.style)) return;
   const research = ensureRecipeResearch();
@@ -240,6 +241,26 @@ let pendingStartStyle = DEFAULT_RESTAURANT_STYLE;
 let startSavedStyle = null;
 // Starting a new game replaces the slot, so the first tap only arms the action.
 let newGameArmedUntil = 0;
+
+/* ---------------- BUG ACTION TRACE ---------------- */
+const BUG_ACTION_LIMIT = 30;
+let bugActionTrace = [];
+function recordBugAction(action, details = {}) {
+  let safeDetails = {};
+  try {
+    safeDetails = JSON.parse(JSON.stringify(details), (key, value) => {
+      const privateKey = /(^|_)(email|e-mail|password|pass|token|secret|code|cloudCode|syncCode|remoteCode|playerName|ownerName|customerName|staffName|restaurantName|name)$/i.test(key);
+      return privateKey ? '[redacted]' : value;
+    });
+  }
+  catch (e) { safeDetails = { details: '[não serializável]' }; }
+  bugActionTrace.push({
+    at: new Date().toISOString(),
+    action: String(action || 'unknown').slice(0, 80),
+    details: safeDetails
+  });
+  if (bugActionTrace.length > BUG_ACTION_LIMIT) bugActionTrace.shift();
+}
 
 /* ---------------- SAVE / LOAD ---------------- */
 // Bump SAVE_VERSION whenever the persisted shape changes and register the
@@ -5918,12 +5939,14 @@ function renderManageBody() {
   else body.innerHTML = renderTeamContent();
 }
 function switchManageTab(tab) {
+  recordBugAction('manage_tab', { tab });
   state.manageTab = tab;
   renderManageBody();
   sfx.click();
 }
 let manageWasRunning = false;
 function openManage(tab) {
+  recordBugAction('open_manage', { tab: tab || state.manageTab });
   if (tab) state.manageTab = tab;
   if (state.buildMode) exitBuildMode();
   if (state.editMode) exitEditMode();
@@ -5938,6 +5961,7 @@ function openManage(tab) {
   sfx.click();
 }
 function closeManage() {
+  recordBugAction('close_manage', { tab: state.manageTab });
   $('#manageModal').classList.add('hidden');
   if (manageWasRunning) {
     manageWasRunning = false;
@@ -6219,8 +6243,8 @@ function syncSettingsUI() {
   const bugStatus = $('#bugReportStatus');
   if (bugStatus) {
     bugStatus.textContent = state.language === 'en'
-      ? 'Includes day, reputation, late orders, occupied machines and idle staff.'
-      : 'Inclui dia, reputação, pedidos atrasados, máquinas ocupadas e equipe ociosa.';
+      ? 'Includes the full game state, recent player actions, day, reputation, orders, machines and staff.'
+      : 'Inclui estado completo do jogo, últimas ações do jogador, dia, reputação, pedidos, máquinas e equipe.';
   }
 }
 function openSettings() {
@@ -6265,6 +6289,51 @@ function bugReportText() {
     const path = findPath(staff.x, staff.z, point.x, point.z, step.mode || 'staff');
     return `${staff.name}:${staff.taskLabel || 'task'}=${path.length ? 'reachable' : 'blocked'}`;
   }).filter(Boolean).slice(0, 8).join(', ');
+  const redactBugState = (value) => {
+    if (Array.isArray(value)) return value.map(redactBugState);
+    if (!value || typeof value !== 'object') return value;
+    const blocked = new Set([
+      'cloudCode', 'code', 'syncCode', 'email', 'password', 'token', 'secret', 'remoteCode',
+      'restaurantName', 'playerName', 'ownerName', 'customerName', 'staffName', 'name', 'address', 'phone'
+    ]);
+    const clone = {};
+    for (const [key, item] of Object.entries(value)) {
+      clone[key] = blocked.has(key) ? '[redacted]' : redactBugState(item);
+    }
+    return clone;
+  };
+
+  let fullStateText = '';
+  try {
+    fullStateText = JSON.stringify(redactBugState({
+      state,
+      runtime: {
+        orders: runtime.orders,
+        customers: runtime.customers,
+        staff: runtime.staff,
+        dishSales: runtime.dishSales,
+        elapsed: runtime.elapsed,
+        player: runtime.player ? {
+          x: runtime.player.x,
+          z: runtime.player.z,
+          task: runtime.player.task,
+          taskLabel: runtime.player.taskLabel
+        } : null
+      },
+      browser: {
+        ua: navigator.userAgent,
+        width: innerWidth,
+        height: innerHeight,
+        pixelRatio: window.devicePixelRatio || 1,
+        manageModalHidden: $('#manageModal')?.classList.contains('hidden') ?? null,
+        manageTab: state.manageTab,
+        internetSearch: $('#recipeWebSearch')?.value || ''
+      }
+    }), null, 2);
+  } catch (e) {
+    fullStateText = '{"serialization_error":"' + String(e).replace(/[^a-zA-Z0-9 _.:-]/g, '') + '"}';
+  }
+
   const label = en;
   return [
     label ? 'Mini Restaurante 3D - safe bug report' : 'Mini Restaurante 3D - relatório seguro de bug',
@@ -6281,6 +6350,11 @@ function bugReportText() {
     `${en ? 'Pending dishes' : 'Pratos pendentes'}: ${topPending}`,
     `${en ? 'Kitchen bottlenecks' : 'Gargalos da cozinha'}: ${bottlenecks.join(', ') || 'none'}`,
     `${en ? 'Real task navigation' : 'Navegação das tarefas reais'}: ${routeSamples || 'no active staff target'}`,
+    '',
+    `${en ? 'Recent player actions (oldest to newest)' : 'Últimas ações do jogador (mais antigas para mais recentes)'}:\n${JSON.stringify(bugActionTrace, null, 2) || '[]'}`,
+    '',
+    `${en ? 'Full game state snapshot (sensitive fields redacted)' : 'Estado completo do jogo (campos sensíveis mascarados)'}:\n${fullStateText}`,
+    '',
     `${en ? 'Reported at' : 'Gerado em'}: ${new Date().toISOString()}`
   ].join('\n');
 }
