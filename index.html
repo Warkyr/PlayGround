@@ -668,6 +668,8 @@ body.editing #pauseChip{display:none}
   line-height:1.35;color:var(--dim);cursor:pointer}
 .cloud-auto input{width:14px;height:14px;accent-color:#e9a638;flex:0 0 auto}
 .cloud-note{font-size:8.5px;line-height:1.5;color:var(--dim);margin:8px 0 0}
+.bug-report-fallback{display:block;width:100%;min-height:120px;margin-top:8px;padding:8px;border:1px solid rgba(143,227,255,.3);border-radius:8px;background:#101820;color:#e8f4fb;font:11px/1.45 monospace;user-select:text}
+.bug-report-fallback[hidden]{display:none}
 .backup-actions{margin-top:10px}
 .day-card{text-align:center;overflow:hidden}
 .day-glow{position:absolute;top:-120px;left:50%;width:380px;height:240px;transform:translateX(-50%);
@@ -1191,6 +1193,7 @@ body.editing #pauseChip{display:none}
     <button type="button" class="edit-action" id="editMove"><span>✥</span>Mover</button>
     <button type="button" class="edit-action" id="editRotate"><span>⟳</span>Girar</button>
     <button type="button" class="edit-action" id="editDuplicate"><span>⧉</span>Duplicar</button>
+    <button type="button" class="edit-action" id="editDuplicateTop" title="Duplicar a máquina ligada ao prato mais vendido"><span>⭐</span>Duplicar líder</button>
     <button type="button" class="edit-action danger" id="editRemove"><span>🗑</span>Remover</button>
     <button type="button" class="edit-action" id="editUndo"><span>↶</span>Desfazer</button>
     <button type="button" class="edit-action" id="editAdd"><span>＋</span>Adicionar</button>
@@ -1353,6 +1356,15 @@ body.editing #pauseChip{display:none}
       <button class="switch" id="settingsSoundToggle" role="switch" aria-checked="true" aria-label="Ligar ou desligar o áudio"><i></i></button>
     </div>
     <div class="setting-row">
+      <span class="setting-ico" aria-hidden="true">⏳</span>
+      <div class="setting-main"><b>Tempo de espera do cliente</b><span id="customerWaitDesc">Paciência padrão: 2 minutos.</span></div>
+    </div>
+    <div class="quality-modes" id="customerWaitModes" role="radiogroup" aria-label="Tempo de espera do cliente">
+      <button class="quality-option" data-wait="1" role="radio" aria-checked="false"><span class="qo-ico" aria-hidden="true">1</span><span class="qo-main"><b>1 minuto</b><span>Desafio mais curto</span></span></button>
+      <button class="quality-option active" data-wait="2" role="radio" aria-checked="true"><span class="qo-ico" aria-hidden="true">2</span><span class="qo-main"><b>2 minutos</b><span>Padrão equilibrado</span></span></button>
+      <button class="quality-option" data-wait="5" role="radio" aria-checked="false"><span class="qo-ico" aria-hidden="true">5</span><span class="qo-main"><b>5 minutos</b><span>Mais tempo para servir</span></span></button>
+    </div>
+    <div class="setting-row">
       <span class="setting-ico" aria-hidden="true">🎵</span>
       <div class="setting-main"><b>Música</b><span id="musicNow">Automático: menu na pausa e rotação no expediente.</span></div>
     </div>
@@ -1408,6 +1420,15 @@ body.editing #pauseChip{display:none}
       </div>
       <p class="cloud-note" id="backupStatus" aria-live="polite">Backup manual do arquivo local selecionado.</p>
     </div>
+    <div class="setting-row">
+      <span class="setting-ico" aria-hidden="true">🩺</span>
+      <div class="setting-main"><b>Relatório para bugs</b><span>Resumo seguro para reproduzir problemas. Não inclui código da nuvem ou dados pessoais.</span></div>
+    </div>
+    <div class="backup-actions">
+      <button type="button" class="cloud-btn" id="bugReportBtn">Copiar relatório seguro</button>
+    </div>
+    <p class="cloud-note" id="bugReportStatus" aria-live="polite">Inclui dia, reputação, pedidos atrasados, máquinas ocupadas e equipe ociosa.</p>
+    <textarea id="bugReportFallback" class="bug-report-fallback" aria-label="Relatório seguro para copiar manualmente" readonly hidden></textarea>
   </div>
 </div>
 
