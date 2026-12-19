@@ -2166,14 +2166,14 @@ function beginTaskStep(actor) {
   }
   if (step.type === 'move' || step.type === 'direct') {
     const target = typeof step.target === 'function' ? step.target(actor) : step.target;
-    if (!target) { failTask(actor, step.failMessage || 'Caminho indisponível.'); return; }
+    if (!target) { failTask(actor, step.failMessage ?? 'Caminho indisponível.'); return; }
     if (step.type === 'direct') {
       actor.path = [{ x: target.x, z: target.z }];
     } else {
       actor.path = findPath(actor.x, actor.z, target.x, target.z, step.mode || actor.navMode);
       if (!actor.path.length) {
         if (dist2(actor.x, actor.z, target.x, target.z) < 1.0) actor.path = [{ x: target.x, z: target.z }];
-        else { failTask(actor, step.failMessage || 'Caminho bloqueado.'); return; }
+        else { failTask(actor, step.failMessage ?? 'Caminho bloqueado.'); return; }
       }
     }
     actor.pathGoal = { x: target.x, z: target.z };
@@ -3332,8 +3332,21 @@ class Staff extends Actor {
       if (state.expansion >= 2) points.push({ x: 14, z: -2 }, { x: 18, z: -2 });
       if (state.expansion >= 3) points.push({ x: 14, z: 12 }, { x: 18, z: 15 });
     }
-    const target = pick(points);
-    startTask(this, [{ type: 'move', target, mode: 'staff', label: 'Ocioso', speed: this.baseSpeed * 0.72 }], {
+    // Idle wandering is cosmetic: never toast or fail a task because a
+    // player-built table/machine covers a hangout spot. Try a random order
+    // and only walk toward a point that has a real route from here.
+    const start = Math.floor(Math.random() * points.length);
+    let target = null;
+    for (let n = 0; n < points.length; n++) {
+      const p = points[(start + n) % points.length];
+      if (Math.hypot(this.x - p.x, this.z - p.z) < 0.75) continue;
+      if (findPath(this.x, this.z, p.x, p.z, 'staff').length) { target = p; break; }
+    }
+    if (!target) return;
+    startTask(this, [{
+      type: 'move', target, mode: 'staff', label: 'Ocioso',
+      speed: this.baseSpeed * 0.72, failMessage: ''
+    }], {
       label: 'Ocioso'
     });
   }
