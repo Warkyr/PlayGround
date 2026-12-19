@@ -6044,9 +6044,19 @@ function syncSettingsUI() {
   renderMusicPicker();
   const desc = $('#qualityDesc');
   if (desc) {
-    desc.textContent = state.quality === 'performance'
-      ? 'Máxima fluidez: resolução adaptativa, sem sombras, reflexos ou luzes extras.'
-      : 'Visual equilibrado: resolução adaptativa, sombras suaves, reflexos e cores vivas.';
+    desc.textContent = state.language === 'en'
+      ? (state.quality === 'performance'
+        ? 'Maximum fluidity: adaptive resolution, no shadows, reflections or extra lights.'
+        : 'Balanced visual: adaptive resolution, soft shadows, reflections and vivid colors.')
+      : (state.quality === 'performance'
+        ? 'Máxima fluidez: resolução adaptativa, sem sombras, reflexos ou luzes extras.'
+        : 'Visual equilibrado: resolução adaptativa, sombras suaves, reflexos e cores vivas.');
+  }
+  const bugStatus = $('#bugReportStatus');
+  if (bugStatus) {
+    bugStatus.textContent = state.language === 'en'
+      ? 'Includes day, reputation, late orders, occupied machines and idle staff.'
+      : 'Inclui dia, reputação, pedidos atrasados, máquinas ocupadas e equipe ociosa.';
   }
 }
 function openSettings() {
