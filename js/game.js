@@ -267,7 +267,7 @@ function recordBugAction(action, details = {}) {
 // matching upgrade step in SAVE_MIGRATIONS. The storage key itself must never
 // change: keeping it stable is what lets old saves meet new code.
 const SAVE_VERSION = 9;
-const APP_VERSION = 'v16';
+const APP_VERSION = 'v17';
 const SAVE_SLOT_COUNT = 3;
 const SAVE_SLOT_KEY = 'sabor-e-cia-save-slot';
 const ACTIVE_SLOT_KEY = 'sabor-e-cia-active-slot-v1';
@@ -1147,6 +1147,15 @@ function findPath(startX, startZ, endX, endZ, mode = 'staff') {
   cells.reverse();
   cells.push({ x: endX, z: endZ });
   return smoothPath(cells, mode, arr);
+}
+
+// Mirrors the success rule of beginTaskStep() for a move step. Staff AI checks
+// this before claiming a job so a legacy/edited layout with a blocked route is
+// skipped instead of looping forever in fail/cancel/retry.
+function moveTargetReachable(actor, target, mode = actor.navMode) {
+  if (!target) return false;
+  if (dist2(actor.x, actor.z, target.x, target.z) < 1.0) return true;
+  return findPath(actor.x, actor.z, target.x, target.z, mode).length > 0;
 }
 
 function hasLineOfSight(ax, az, bx, bz, mode, arr) {
@@ -2335,7 +2344,10 @@ function beginTaskStep(actor) {
 }
 function failTask(actor, message) {
   cancelTask(actor, true);
-  if (message && (actor.kind === 'player' || actor.kind === 'staff')) toast(message, 'bad', '🚧');
+  // Player commands deserve feedback, but autonomous staff tasks are retried
+  // on their own; toasting here used to spam "Caminho bloqueado." every think
+  // tick whenever an old layout had an unreachable station or table.
+  if (message && actor.kind === 'player') toast(message, 'bad', '🚧');
 }
 function cancelTask(actor, silent = false) {
   const t = actor.task;
@@ -2503,10 +2515,10 @@ function findWaitingOrderForStation(station) {
     .filter((o) => o.status === 'waiting' && stationForDish(o.dishId) === station.type)
     .sort(sortOrdersByUrgency)[0] || null;
 }
-function findIdleStation(dishId, exclude = null) {
+function findIdleStation(dishId, exclude = null, accept = null) {
   const need = stationForDish(dishId);
   if (!need) return null;
-  return state.furniture.find((f) => f.type === need && f !== exclude && !f.cook && !f.ready) || null;
+  return state.furniture.find((f) => f.type === need && f !== exclude && !f.cook && !f.ready && (!accept || accept(f))) || null;
 }
 function findReadyFor(order) {
   const need = stationForDish(order.dishId);
@@ -2621,10 +2633,15 @@ function tableHasCustomers(table) {
 }
 function findFreeSeat() {
   const candidates = [];
+  const doorActor = { x: DOOR.x, z: 10.85, navMode: 'customer' };
   for (const table of state.furniture) {
     if (!isTableType(table.type) || table.dirty) continue;
     for (const seat of table.seats) {
-      if (!seat.customer) candidates.push({ table, seat });
+      if (seat.customer) continue;
+      // A legacy save may contain furniture in an enclosed corner; never seat
+      // a guest at a chair the customer pathfinder cannot actually reach.
+      if (!moveTargetReachable(doorActor, seatWorld(table, seat), 'customer')) continue;
+      candidates.push({ table, seat });
     }
   }
   if (!candidates.length) return null;
@@ -3417,7 +3434,7 @@ class Staff extends Actor {
       const delivery = this.findDeliveryJob(baristaOnly ? barDish : null);
       if (delivery) { this.deliverTask(delivery.order, delivery.stove, delivery.customer); return true; }
       const dirty = this.findDirtyTable();
-      if (dirty) { this.cleanTask(dirty); return true; }
+      if (dirty) { this.cleanTask(dirty.table, dirty.point); return true; }
       const deciding = this.findDecidingCustomer();
       if (deciding) { this.takeOrderTask(deciding); return true; }
       return false;
@@ -3453,13 +3470,23 @@ class Staff extends Actor {
       .filter((o) => o.status === 'waiting' && (!filter || filter(o)))
       .sort(sortOrdersByUrgency);
     for (const order of waiting) {
-      const stove = findIdleStation(order.dishId);
+      const stove = findIdleStation(order.dishId, null, (s) => moveTargetReachable(this, stoveFront(s), 'staff'));
       if (stove) return { order, stove };
     }
     return null;
   }
   findDirtyTable() {
-    return state.furniture.find((f) => isTableType(f.type) && f.dirty && !f.cleanAssigned && !tableHasCustomers(f)) || null;
+    for (const table of state.furniture) {
+      if (!isTableType(table.type) || !table.dirty || table.cleanAssigned || tableHasCustomers(table)) continue;
+      // Match cleanPoint()'s seat preference, but only return a table if at
+      // least one cleaning spot has a real route from the waiter.
+      const free = table.seats.filter((s) => !s.customer);
+      for (const seat of free.length ? free : table.seats) {
+        const point = seatWorld(table, seat);
+        if (moveTargetReachable(this, point, 'staff')) return { table, point };
+      }
+    }
+    return null;
   }
   findDeliveryJob(filter = null) {
     const readyJobs = [];
@@ -3468,13 +3495,20 @@ class Staff extends Actor {
       const order = orderById(stove.ready.orderId);
       if (!order || (filter && !filter(order))) continue;
       const customer = customerById(order.customerId);
-      if (customer && customer.state === 'waiting') readyJobs.push({ order, stove, customer });
+      if (!customer || customer.state !== 'waiting') continue;
+      const front = stoveFront(stove);
+      const seat = seatWorld(customer.table, customer.seat);
+      if (!moveTargetReachable(this, front, 'staff') || !moveTargetReachable(this, seat, 'staff')) continue;
+      readyJobs.push({ order, stove, customer });
     }
     readyJobs.sort((a, b) => sortOrdersByUrgency(a.order, b.order));
     return readyJobs[0] || null;
   }
   findDecidingCustomer() {
-    return runtime.customers.find((c) => c.state === 'deciding' && !c.takeOrderAssigned) || null;
+    return runtime.customers.find((c) => (
+      c.state === 'deciding' && !c.takeOrderAssigned &&
+      moveTargetReachable(this, seatWorld(c.table, c.seat), 'staff')
+    )) || null;
   }
   wander() {
     let points;
@@ -3539,11 +3573,12 @@ class Staff extends Actor {
       onCancel: (a) => { if (a.carry) dropCarry(a, true); }
     });
   }
-  cleanTask(table) {
+  cleanTask(table, point = null) {
     table.cleanAssigned = this.id;
     this.currentTable = table;
+    const targetPoint = point || cleanPoint(table);
     startTask(this, [
-      { type: 'move', target: () => cleanPoint(table), mode: 'staff', label: 'Indo limpar', abort: () => !table.dirty },
+      { type: 'move', target: () => targetPoint, mode: 'staff', label: 'Indo limpar', abort: () => !table.dirty },
       {
         type: 'work', duration: 1.7, label: 'Limpando mesa', abort: () => !table.dirty,
         onEnd: () => { cleanTable(table); }
