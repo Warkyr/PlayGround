@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-restaurante-3d-v16';
+const CACHE_NAME = 'mini-restaurante-3d-v17';
 const APP_SHELL = [
   './',
   './index.html',
