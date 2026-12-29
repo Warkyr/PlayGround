@@ -716,30 +716,65 @@ body.editing #pauseChip{display:none}
 .dr-stars{flex:0 0 auto;color:var(--gold);letter-spacing:.6px;font-size:8px}
 .dr-text{font-size:9px;line-height:1.45;color:var(--dim);margin-top:3px}
 
-/* ============ CRITIC REVIEW ============ */
-#criticReview{position:fixed;inset:0;z-index:76;display:flex;align-items:center;justify-content:center;padding:18px;
-  background:radial-gradient(ellipse at 50% 45%,rgba(20,14,8,.44),rgba(8,6,4,.74));
-  backdrop-filter:blur(6px);opacity:0;visibility:hidden;pointer-events:none;
-  transition:opacity .35s ease,visibility .35s}
-#criticReview.show{opacity:1;visibility:visible;pointer-events:auto}
-.critic-card{position:relative;width:min(430px,94vw);padding:26px 26px 22px;border-radius:24px;text-align:center;
-  border:1px solid rgba(245,185,66,.38);
-  background:linear-gradient(165deg,#2d2419 0%,#1c1610 62%,#17120d 100%);
-  box-shadow:0 40px 100px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.07),0 0 60px rgba(245,185,66,.12);
-  transform:translateY(16px) scale(.97);transition:transform .35s cubic-bezier(.2,.8,.3,1)}
-#criticReview.show .critic-card{transform:none}
-.critic-kicker{font-size:8px;letter-spacing:2.8px;text-transform:uppercase;color:var(--gold);font-weight:900}
-.critic-names{font-family:Georgia,"Times New Roman",serif;font-size:25px;line-height:1.1;margin:6px 0 2px;color:#fff8ea}
-.critic-sub{font-size:9px;color:var(--dim);letter-spacing:.6px;margin-bottom:12px;text-transform:uppercase}
-.critic-stars{font-size:34px;letter-spacing:5px;line-height:1;margin:6px 0 12px;color:var(--gold);
-  text-shadow:0 0 24px rgba(245,185,66,.5)}
+/* ============ CRITIC REVIEW (non-blocking spotlight card) ============ */
+#criticReview{position:fixed;z-index:36;top:82px;right:18px;width:min(336px,calc(100vw - 36px));
+  pointer-events:none;opacity:0;visibility:hidden;transform:translateX(16px) scale(.98);
+  transition:opacity .3s ease,transform .3s cubic-bezier(.2,.8,.3,1),visibility .3s}
+#criticReview.show{opacity:1;visibility:visible;transform:none}
+.critic-card{position:relative;pointer-events:auto;max-height:calc(100vh - 112px);overflow-y:auto;overscroll-behavior:contain;
+  padding:16px 16px 14px;border-radius:19px;text-align:left;
+  border:1px solid rgba(245,185,66,.42);
+  background:linear-gradient(160deg,rgba(45,36,25,.97) 0%,rgba(28,22,16,.97) 62%,rgba(23,18,13,.97) 100%);
+  box-shadow:0 24px 58px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.07),0 0 36px rgba(245,185,66,.12)}
+.critic-card::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgba(255,212,121,.07)}
+.critic-kicker{font-size:8px;letter-spacing:2.4px;text-transform:uppercase;color:var(--gold);font-weight:900}
+.critic-names{font-family:Georgia,"Times New Roman",serif;font-size:21px;line-height:1.1;margin:5px 0 2px;color:#fff8ea}
+.critic-sub{font-size:8.5px;color:var(--dim);letter-spacing:.6px;margin-bottom:6px;text-transform:uppercase}
+.critic-stars{font-size:26px;letter-spacing:4px;line-height:1;margin:5px 0 8px;color:var(--gold);
+  text-shadow:0 0 22px rgba(245,185,66,.5)}
 .critic-stars .off{color:rgba(255,247,234,.16);text-shadow:none}
-.critic-quote{font-size:11.5px;line-height:1.6;color:var(--cream);font-style:italic;margin:0 0 10px}
-.critic-note{font-size:9.5px;line-height:1.5;color:var(--sage);margin:0 0 16px}
-.critic-close{height:40px;padding:0 22px;border-radius:11px;background:linear-gradient(145deg,#ffd479,#e9a638);color:#33210b;
-  font-size:11px;font-weight:900;letter-spacing:.3px;box-shadow:0 6px 20px rgba(233,166,56,.25);transition:.18s}
+.critic-quote{font-size:10.5px;line-height:1.5;color:var(--cream);font-style:italic;margin:0 0 8px}
+.critic-note{font-size:9px;line-height:1.45;color:var(--sage);margin:0 0 11px}
+.critic-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.critic-live{display:flex;align-items:center;gap:6px;font-size:8px;line-height:1.3;color:var(--dim);font-weight:800;letter-spacing:.2px}
+.critic-live i{width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:var(--gold);box-shadow:0 0 8px var(--gold);
+  animation:criticDot 1.5s ease-in-out infinite}
+@keyframes criticDot{50%{opacity:.35;transform:scale(.8)}}
+.critic-close{flex:0 0 auto;height:34px;padding:0 16px;border-radius:9px;background:linear-gradient(145deg,#ffd479,#e9a638);color:#33210b;
+  font-size:10px;font-weight:900;letter-spacing:.25px;box-shadow:0 5px 16px rgba(233,166,56,.25);transition:.18s}
 .critic-close:hover{filter:brightness(1.07);transform:translateY(-1px)}
 .critic-close:active{transform:translateY(0) scale(.98)}
+.wlabel.critic .wl-icon{border-color:rgba(245,185,66,.95);background:rgba(52,37,16,.97);
+  animation:criticPulse 1.6s ease-in-out infinite}
+.wlabel.critic .wl-txt{border:1px solid rgba(245,185,66,.4);color:#fff2d2;max-width:170px}
+@keyframes criticPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,185,66,.42),0 0 13px rgba(245,185,66,.32)}
+  50%{box-shadow:0 0 0 4px rgba(245,185,66,.1),0 0 21px rgba(245,185,66,.52)}}
+body.perf-mode .wlabel.critic .wl-icon{animation:none}
+body.perf-mode .critic-live i{animation:none}
+@media (max-width:900px){
+  #criticReview{top:72px;right:12px;width:min(310px,calc(100vw - 24px))}
+  .critic-card{max-height:calc(100vh - 96px)}
+}
+@media (max-width:640px){
+  #criticReview{top:auto;bottom:12px;left:8px;right:8px;width:auto;transform:translateY(14px) scale(.98)}
+  #criticReview.show{transform:none}
+  .critic-card{max-height:40vh;max-height:40dvh;padding:13px 13px 12px;border-radius:16px}
+  .critic-names{font-size:18px}
+  .critic-stars{font-size:22px;margin:4px 0 6px}
+  .critic-quote{font-size:9.5px;line-height:1.45}
+  .critic-note{font-size:8.5px;margin-bottom:9px}
+  .critic-live{font-size:7.5px}
+  .critic-close{height:32px;padding:0 13px;font-size:9.5px}
+}
+@media (orientation:landscape) and (max-height:600px){
+  #criticReview{top:52px;bottom:auto;left:auto;right:8px;width:min(300px,46vw);transform:translateX(14px) scale(.98)}
+  #criticReview.show{transform:none}
+  .critic-card{max-height:calc(100vh - 60px);padding:11px 12px 10px}
+  .critic-stars{font-size:20px;margin:3px 0 5px}
+  .critic-quote{font-size:9px;line-height:1.4}
+  .critic-note{font-size:8px;margin-bottom:8px}
+}
 
 /* ============ START SCREEN ============ */
 #startScreen{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
@@ -1234,14 +1269,17 @@ body.editing #pauseChip{display:none}
 <div id="hintTooltip"></div>
 
 <div id="criticReview" aria-hidden="true">
-  <div class="critic-card" role="dialog" aria-modal="true" aria-labelledby="crTitle">
-    <div class="critic-kicker">Avaliação da crítica</div>
+  <div class="critic-card" role="region" aria-live="polite" aria-labelledby="crTitle" aria-describedby="crQuote">
+    <div class="critic-kicker">Crítica em destaque</div>
     <div class="critic-names" id="crTitle">Pedro &amp; Letícia</div>
     <div class="critic-sub" id="crSub">Quatro estrelas</div>
     <div class="critic-stars" id="crStars">★★★★☆</div>
     <div class="critic-quote" id="crQuote"></div>
     <div class="critic-note" id="crNote"></div>
-    <button type="button" class="critic-close" id="crClose">Continuar</button>
+    <div class="critic-foot">
+      <span class="critic-live"><i></i> O serviço continua sem pausa</span>
+      <button type="button" class="critic-close" id="crClose">Continuar</button>
+    </div>
   </div>
 </div>
 

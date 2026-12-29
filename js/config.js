@@ -315,6 +315,11 @@ const BUILD_ITEMS = {
     id: 'gazebo', name: 'Coreto do jardim', icon: '⛺', cost: 880, cat: 'special',
     desc: 'Um coreto de madeira na praça externa, perfeito para receber ao ar livre.', tag: '+charme', rep: 2.6,
     zone: 'decor', expansion: 5
+  },
+  mirrorPool: {
+    id: 'mirrorPool', name: 'Espelho d\'água', icon: '💦', cost: 1120, cat: 'special',
+    desc: 'Um espelho d\'água com borda de mármore que reflete as luzes do pavilhão.', tag: '+charme', rep: 2.8,
+    zone: 'decor', expansion: 6
   }
 };
 const DEFAULT_MENU = { burger: true, pizza: true, salad: false, cake: false, coffee: false, drink: false, sundae: false };
@@ -371,39 +376,45 @@ const STAFF_DEFS = {
 const STAFF_NAMES = ['Ana', 'Bia', 'Caio', 'Duda', 'Enzo', 'Flora', 'Gabi', 'Hugo', 'Iara', 'João',
   'Kika', 'Léo', 'Malu', 'Nina', 'Otto', 'Pipa', 'Rui', 'Sol', 'Téo', 'Vivi'];
 
-/* Three gradual expansions. The first one only opens after the base team is
+/* Six gradual expansions. The first one only opens after the base team is
    maxed, every upgrade is complete and all uniforms are owned. Each new level
    adds physical space, build slots, a specialist role and exclusive items. */
 const EXPANSIONS = [
   {
     id: 1, name: 'Varanda Gourmet', icon: '🌿', cost: 6500,
     desc: 'Uma varanda de madeira com pergolado, luzes e mesas ao ar livre.',
-    unlocks: ['4 espaços de mesa', 'Recepcionista', 'Banco de espera', 'Fonte de jardim'],
-    staffRole: 'host', tables: 4, decor: 4
+    unlocks: ['6 espaços de mesa', 'Recepcionista', 'Banco de espera', 'Fonte de jardim'],
+    staffRole: 'host', tables: 6, decor: 3
   },
   {
     id: 2, name: 'Salão Jardim', icon: '🪴', cost: 10000,
     desc: 'Uma estufa envidraçada ao lado da cozinha, com bar de drinks.',
-    unlocks: ['3 espaços de mesa', 'Barista', 'Bar de drinks', 'Piano', 'Aquário'],
-    staffRole: 'barista', tables: 3, decor: 3
+    unlocks: ['5 espaços de mesa', 'Barista', 'Bar de drinks', 'Piano', 'Aquário'],
+    staffRole: 'barista', tables: 5, decor: 4
   },
   {
     id: 3, name: 'Terraço Panorâmico', icon: '🌇', cost: 15000,
-    desc: 'Um jardim alto com lareira e vista para a praça fecha a expansão.',
-    unlocks: ['3 espaços de mesa', 'Gerente', 'Ilha de sobremesas', 'Lareira', 'Adega'],
-    staffRole: 'manager', tables: 3, decor: 3
+    desc: 'Um jardim alto com lareira, vista para a praça e mesas sob as estrelas.',
+    unlocks: ['5 espaços de mesa', 'Gerente', 'Ilha de sobremesas', 'Lareira', 'Adega'],
+    staffRole: 'manager', tables: 5, decor: 4
   },
   {
     id: 4, name: 'Salão Nobre', icon: '🏛️', cost: 22000,
     desc: 'Uma ala interna de pé-direito alto, com lustres e mesas de gala do outro lado do salão.',
-    unlocks: ['6 espaços de mesa', 'Lustre de cristal', 'Piso de madeira nobre', 'Paredes de gala'],
-    tables: 6, decor: 5
+    unlocks: ['9 espaços de mesa', 'Lustre de cristal', 'Piso de madeira nobre', 'Paredes de gala'],
+    tables: 9, decor: 6
   },
   {
     id: 5, name: 'Praça Externa', icon: '⛲', cost: 30000,
     desc: 'Um pátio ao ar livre em frente à casa, com coreto, luzes e mesas sob o céu.',
-    unlocks: ['6 espaços de mesa', 'Coreto do jardim', 'Iluminação de praça', 'Piso de pedra'],
-    tables: 6, decor: 6
+    unlocks: ['8 espaços de mesa', 'Coreto do jardim', 'Iluminação de praça', 'Piso de pedra'],
+    tables: 8, decor: 8
+  },
+  {
+    id: 6, name: 'Pavilhão do Lago', icon: '🌅', cost: 42000,
+    desc: 'Um pavilhão de mármore e vidro com pérgula dourada, aberto para o pôr do sol e com um espelho d\'água para fechar o salão.',
+    unlocks: ['6 espaços de mesa', 'Espelho d\'água', 'Pérgula dourada', 'Iluminação cênica'],
+    tables: 6, decor: 5
   }
 ];
 const EXPANSION_BY_ID = Object.fromEntries(EXPANSIONS.map((e) => [e.id, e]));

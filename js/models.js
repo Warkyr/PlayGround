@@ -938,6 +938,41 @@ function makeChandelierMesh() {
   return g;
 }
 
+function makeMirrorPoolMesh() {
+  const g = new THREE.Group();
+  const water = makeMat('#4b9aa6', { roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.82 });
+  const waterDeep = makeMat('#2f7482', { roughness: 0.2, metalness: 0.15, transparent: true, opacity: 0.9 });
+  // Low marble curb around the rectangular reflecting pool.
+  addBox(g, 2.1, 0.18, 0.18, MAT.marble, 0, 0.09, -0.63);
+  addBox(g, 2.1, 0.18, 0.18, MAT.marble, 0, 0.09, 0.63);
+  addBox(g, 0.18, 0.18, 1.08, MAT.marble, -0.96, 0.09, 0);
+  addBox(g, 0.18, 0.18, 1.08, MAT.marble, 0.96, 0.09, 0);
+  // Dark basin lining and a shallow reflective water sheet.
+  addBox(g, 1.76, 0.06, 1.1, waterDeep, 0, 0.05, 0, 0, { cast: false });
+  addBox(g, 1.72, 0.025, 1.06, water, 0, 0.13, 0, 0, { cast: false });
+  // Brass corner caps frame the marble border.
+  for (const x of [-0.96, 0.96]) for (const z of [-0.63, 0.63]) {
+    addBox(g, 0.2, 0.24, 0.2, MAT.brass, x, 0.12, z);
+  }
+  // Small brass fountain jet and ripples in the middle of the pool.
+  addCyl(g, 0.06, 0.1, 0.28, 10, MAT.brass, 0, 0.23, 0);
+  addSphere(g, 0.085, MAT.glowWarm, 0, 0.42, 0, 8, { cast: false });
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2;
+    addSphere(g, 0.05, water, Math.cos(a) * 0.62, 0.16, Math.sin(a) * 0.32, 6, { cast: false });
+  }
+  // Two glowing lanterns on marble plinths mark the pavilion side.
+  for (const x of [-0.82, 0.82]) {
+    addBox(g, 0.22, 0.46, 0.22, MAT.marble, x, 0.23, -0.72);
+    addSphere(g, 0.1, MAT.glowWarm, x, 0.54, -0.72, 7, { cast: false });
+  }
+  const halo = new THREE.Sprite(HALO_MAT);
+  halo.position.set(0, 0.5, 0); halo.scale.set(1.5, 1.1, 1);
+  g.add(halo);
+  mergeStaticByMaterial(g);
+  return g;
+}
+
 function makeGazeboMesh() {
   const g = new THREE.Group();
   for (const x of [-0.95, 0.95]) for (const z of [-0.95, 0.95]) {
@@ -1117,6 +1152,7 @@ function makeDecorMesh(type) {
   if (type === 'wineRack') return makeWineRackMesh();
   if (type === 'chandelier') return makeChandelierMesh();
   if (type === 'gazebo') return makeGazeboMesh();
+  if (type === 'mirrorPool') return makeMirrorPoolMesh();
   if (type === 'torii') return makeToriiMesh();
   if (type === 'paperLantern') return makePaperLanternMesh();
   if (type === 'zenGarden') return makeZenGardenMesh();

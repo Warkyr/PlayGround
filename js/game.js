@@ -837,9 +837,9 @@ function applyRestaurantName(value, { source = null, persist = true } = {}) {
 /* ============================================================
    NAVIGATION GRID + A* PATHFINDING
    ============================================================ */
-// The grid covers the base room plus the east wing so expansions can open
-// new walkable areas without reallocating the pathfinding buffers.
-const NAV = { cell: 0.5, minX: -20.55, maxX: 20.55, minZ: -19.35, maxZ: 17.75 };
+// The grid covers the base room plus every expansion wing on all sides so
+// new stages can open walkable areas without reallocating pathfinding buffers.
+const NAV = { cell: 0.5, minX: -28.05, maxX: 24.45, minZ: -19.35, maxZ: 20.65 };
 // Character bodies are wider than a grid cell, so footprints are inflated a
 // little. This keeps shoulders and trays from clipping through counters,
 // tables and machines while still leaving the designed aisles walkable.
@@ -922,14 +922,16 @@ function clearWalkRect(arr, x1, x2, z1, z2) {
     }
   }
 }
-// Walkable footprints of each expansion wing. x starts past 12.25 so the
-// base room (up to 11.75) and the wing never touch except at the doorway.
+// Walkable footprints of each expansion wing. Each wing grew wider and deeper
+// than the original room so tables keep real aisles between them. The base
+// room (up to 11.75) and the wings meet only at their designed doorways.
 const EXPANSION_ZONES = {
-  1: [{ x1: 12.25, x2: 20.05, z1: 0.55, z2: 9.45 }],
-  2: [{ x1: 12.25, x2: 20.05, z1: -6.75, z2: 0.55 }],
-  3: [{ x1: 12.25, x2: 20.05, z1: 9.6, z2: 17.3 }],
-  4: [{ x1: -20.05, x2: -12.25, z1: -2.05, z2: 9.45 }],
-  5: [{ x1: -11.75, x2: 11.75, z1: 12.2, z2: 17.3 }]
+  1: [{ x1: 12.25, x2: 24.05, z1: 0.55, z2: 10.45 }],
+  2: [{ x1: 12.25, x2: 24.05, z1: -7.15, z2: 0.55 }],
+  3: [{ x1: 12.25, x2: 24.05, z1: 10.6, z2: 19.6 }],
+  4: [{ x1: -24.05, x2: -12.25, z1: -2.6, z2: 10.45 }],
+  5: [{ x1: -11.75, x2: 11.75, z1: 12.2, z2: 20.2 }],
+  6: [{ x1: -27.55, x2: -12.25, z1: 12.2, z2: 20.2 }]
 };
 function paintWalkable(arr) {
   arr.fill(1);
@@ -945,17 +947,20 @@ function paintWalkable(arr) {
   }
   if (state.expansion >= 1) {
     // Doorway cut into the east half-wall.
-    clearWalkRect(arr, 11.4, 12.3, 1.2, 6.8);
+    clearWalkRect(arr, 11.3, 12.45, 1.15, 6.85);
     for (let stage = 1; stage <= state.expansion; stage++) {
       for (const zone of EXPANSION_ZONES[stage] || []) {
         clearWalkRect(arr, zone.x1, zone.x2, zone.z1, zone.z2);
       }
     }
-    // Opening from the veranda into the terrace (stage 3).
-    if (state.expansion >= 3) clearWalkRect(arr, 14.3, 18.7, 9.0, 10.1);
+    // Aisles linking the veranda to the garden room (stage 2) and terrace (3).
+    if (state.expansion >= 2) clearWalkRect(arr, 15.75, 16.65, 0.4, 0.7);
+    if (state.expansion >= 3) clearWalkRect(arr, 19.65, 20.75, 10.35, 10.85);
     // Doorway into the noble hall (stage 4) and the front plaza (stage 5).
-    if (state.expansion >= 4) clearWalkRect(arr, -12.3, -11.4, 1.2, 6.8);
+    if (state.expansion >= 4) clearWalkRect(arr, -12.45, -11.25, 1.15, 6.85);
     if (state.expansion >= 5) clearWalkRect(arr, -2.1, 2.1, 11.7, 12.4);
+    // Wide arch linking the plaza to the lakeside pavilion (stage 6).
+    if (state.expansion >= 6) clearWalkRect(arr, -12.45, -11.25, 14.35, 17.65);
   }
 }
 function furnitureHalf(f) {
@@ -974,6 +979,7 @@ function furnitureHalf(f) {
     case 'wineRack': return [0.85, 0.3];
     case 'chandelier': return [0.45, 0.45];
     case 'gazebo': return [1.15, 1.15];
+    case 'mirrorPool': return [1.05, 0.72];
     case 'torii': return [1.15, 0.38];
     case 'paperLantern': return [0.5, 0.35];
     case 'zenGarden': return [1.05, 0.75];
@@ -1274,27 +1280,42 @@ for (let stage = 1; stage <= KITCHEN_EXPANSIONS.length; stage++) {
 /* Expansion slots stay hidden until their wing is open. `exp` is the stage
    required, so the build grid grows gradually with the restaurant. */
 const EXPANSION_TABLE_SLOTS = [
-  { exp: 1, x: 14, z: 3 }, { exp: 1, x: 18, z: 3 }, { exp: 1, x: 14, z: 7 }, { exp: 1, x: 18, z: 7 },
-  { exp: 2, x: 14, z: -1.8 }, { exp: 2, x: 18, z: -1.8 }, { exp: 2, x: 14, z: -5.2 },
-  { exp: 3, x: 13.8, z: 11.6 }, { exp: 3, x: 18.2, z: 11.6 }, { exp: 3, x: 13.8, z: 15.4 },
-  { exp: 4, x: -17.5, z: 0.5 }, { exp: 4, x: -13.7, z: 0.5 },
-  { exp: 4, x: -17.5, z: 4.2 }, { exp: 4, x: -13.7, z: 4.2 },
-  { exp: 4, x: -17.5, z: 7.9 }, { exp: 4, x: -13.7, z: 7.9 },
-  { exp: 5, x: -8, z: 13.3 }, { exp: 5, x: -4, z: 13.3 }, { exp: 5, x: 4, z: 13.3 }, { exp: 5, x: 8, z: 13.3 },
-  { exp: 5, x: -8, z: 16.2 }, { exp: 5, x: 8, z: 16.2 }
+  // Stage 1 — Varanda Gourmet (6 spots, two rows leave the central aisle free).
+  { exp: 1, x: 14.1, z: 2.6 }, { exp: 1, x: 18.15, z: 2.6 }, { exp: 1, x: 22.2, z: 2.6 },
+  { exp: 1, x: 14.1, z: 7.6 }, { exp: 1, x: 18.15, z: 7.6 }, { exp: 1, x: 22.2, z: 7.6 },
+  // Stage 2 — Salão Jardim (5 spots around the bar).
+  { exp: 2, x: 14.0, z: -1.3 }, { exp: 2, x: 18.15, z: -1.3 }, { exp: 2, x: 22.3, z: -1.3 },
+  { exp: 2, x: 14.0, z: -5.4 }, { exp: 2, x: 22.3, z: -5.4 },
+  // Stage 3 — Terraço Panorâmico (5 spots around the dessert island).
+  { exp: 3, x: 14.0, z: 12.6 }, { exp: 3, x: 18.15, z: 12.6 }, { exp: 3, x: 22.3, z: 12.6 },
+  { exp: 3, x: 14.0, z: 16.4 }, { exp: 3, x: 22.3, z: 16.4 },
+  // Stage 4 — Salão Nobre (9 spots in a 3x3 layout).
+  { exp: 4, x: -14.0, z: 0.2 }, { exp: 4, x: -18.15, z: 0.2 }, { exp: 4, x: -22.3, z: 0.2 },
+  { exp: 4, x: -14.0, z: 4.6 }, { exp: 4, x: -18.15, z: 4.6 }, { exp: 4, x: -22.3, z: 4.6 },
+  { exp: 4, x: -14.0, z: 9.0 }, { exp: 4, x: -18.15, z: 9.0 }, { exp: 4, x: -22.3, z: 9.0 },
+  // Stage 5 — Praça Externa (8 spots, keeping the central entrance lane clear).
+  { exp: 5, x: -9.8, z: 13.9 }, { exp: 5, x: -5.6, z: 13.9 }, { exp: 5, x: 5.6, z: 13.9 }, { exp: 5, x: 9.8, z: 13.9 },
+  { exp: 5, x: -9.8, z: 18.0 }, { exp: 5, x: -5.6, z: 18.0 }, { exp: 5, x: 5.6, z: 18.0 }, { exp: 5, x: 9.8, z: 18.0 },
+  // Stage 6 — Pavilhão do Lago (6 spots beside the central arch aisle).
+  { exp: 6, x: -14.0, z: 14.0 }, { exp: 6, x: -18.15, z: 14.0 }, { exp: 6, x: -22.1, z: 14.0 },
+  { exp: 6, x: -14.0, z: 18.3 }, { exp: 6, x: -18.15, z: 18.3 }, { exp: 6, x: -22.1, z: 18.3 }
 ];
 const EXPANSION_STATION_SLOTS = [
-  { exp: 2, x: 18, z: -5.6 },   // bar in the garden room
-  { exp: 3, x: 18.2, z: 15.4 }  // dessert island on the terrace
+  { exp: 2, x: 18.15, z: -5.7 },  // bar in the garden room
+  { exp: 3, x: 18.15, z: 18.0 }   // dessert island on the terrace
 ];
 const EXPANSION_DECOR_SLOTS = [
-  { exp: 1, x: 16, z: 1.5 }, { exp: 1, x: 19.4, z: 8.8 }, { exp: 1, x: 12.75, z: 1.2 }, { exp: 1, x: 12.75, z: 8.6 },
-  { exp: 2, x: 16, z: -0.2 }, { exp: 2, x: 19.25, z: -0.25 }, { exp: 2, x: 12.5, z: -6.5 },
-  { exp: 3, x: 13.3, z: 13.5 }, { exp: 3, x: 16, z: 13.5 }, { exp: 3, x: 19.4, z: 13.5 },
-  { exp: 4, x: -19.5, z: 1.8 }, { exp: 4, x: -19.5, z: 5.8 }, { exp: 4, x: -19.5, z: 8.8 },
-  { exp: 4, x: -17.5, z: -1.3 }, { exp: 4, x: -13.7, z: -1.3 },
-  { exp: 5, x: -10.6, z: 13.0 }, { exp: 5, x: 10.6, z: 13.0 },
-  { exp: 5, x: -10.6, z: 16.6 }, { exp: 5, x: 10.6, z: 16.6 }, { exp: 5, x: 0, z: 16.8 }
+  { exp: 1, x: 14.1, z: 9.95 }, { exp: 1, x: 18.15, z: 9.95 }, { exp: 1, x: 22.2, z: 9.95 },
+  { exp: 2, x: 12.9, z: -3.4 }, { exp: 2, x: 23.5, z: -3.4 }, { exp: 2, x: 12.7, z: -6.75 }, { exp: 2, x: 23.6, z: -6.75 },
+  { exp: 3, x: 12.7, z: 14.5 }, { exp: 3, x: 23.6, z: 14.5 }, { exp: 3, x: 12.7, z: 18.7 }, { exp: 3, x: 23.6, z: 18.7 },
+  { exp: 4, x: -23.2, z: -1.9 }, { exp: 4, x: -18.15, z: -1.8 }, { exp: 4, x: -13.1, z: -1.8 },
+  { exp: 4, x: -23.2, z: 2.4 }, { exp: 4, x: -23.2, z: 7.0 }, { exp: 4, x: -13.0, z: 7.0 },
+  { exp: 5, x: -10.9, z: 15.8 }, { exp: 5, x: 10.9, z: 15.8 }, { exp: 5, x: -7.7, z: 15.8 }, { exp: 5, x: 7.7, z: 15.8 },
+  { exp: 5, x: -3.2, z: 19.4 }, { exp: 5, x: 3.2, z: 19.4 }, { exp: 5, x: -3.2, z: 12.8 }, { exp: 5, x: 3.2, z: 12.8 },
+  // Stage 6 corner decor plus the reserved reflecting-pool bay at the far west.
+  { exp: 6, x: -26.0, z: 13.2 }, { exp: 6, x: -24.3, z: 13.2 },
+  { exp: 6, x: -26.0, z: 19.2 }, { exp: 6, x: -24.3, z: 19.2 },
+  { exp: 6, x: -25.5, z: 16.2, for: 'mirrorPool' }
 ];
 
 const interactables = [];
@@ -1335,10 +1356,11 @@ buildGrid.material.depthWrite = false;
 buildGroup.add(buildGrid);
 function updateBuildGrid() {
   const north = state.kitchen > 0 ? -9.95 - KITCHEN_DEPTH * state.kitchen - 0.2 : -11;
-  const south = state.expansion >= 5 ? 17.4 : 13;
-  const length = south - north;
-  buildGrid.position.z = (south + north) / 2;
-  buildGrid.scale.z = length / 24;
+  const south = state.expansion >= 5 ? 20.7 : 13;
+  const west = state.expansion >= 6 ? -28.0 : state.expansion >= 4 ? -24.5 : -12.5;
+  const east = state.expansion >= 1 ? 24.5 : 12.5;
+  buildGrid.position.set((west + east) / 2, 0.028, (south + north) / 2);
+  buildGrid.scale.set((east - west) / 24, 1, (south - north) / 24);
   buildGrid.visible = state.editShowGrid;
 }
 
@@ -1347,7 +1369,13 @@ function getBuildSlots(type) {
   if (isTableType(type)) slots = TABLE_SLOTS.concat(EXPANSION_TABLE_SLOTS);
   else if (isStationType(type)) slots = STOVE_SLOTS.concat(EXPANSION_STATION_SLOTS, KITCHEN_STATION_SLOTS);
   else slots = DECOR_SLOTS.concat(EXPANSION_DECOR_SLOTS, KITCHEN_DECOR_SLOTS);
-  return slots.filter((s) => (s.exp || 0) <= state.expansion && (s.kitchen || 0) <= state.kitchen);
+  return slots.filter((s) => {
+    if ((s.exp || 0) > state.expansion || (s.kitchen || 0) > state.kitchen) return false;
+    // Dedicated slots (like the lakeside reflecting pool) only accept their item;
+    // a restricted item is not offered in the generic decoration grid.
+    if (s.for) return s.for === type;
+    return type !== 'mirrorPool';
+  });
 }
 function isSlotOccupied(type, x, z, ignoreId = null) {
   const large = isTableType(type) || isStationType(type);
@@ -3184,6 +3212,7 @@ const CRITIC_MILESTONES = {
 };
 let criticVisit = null;
 let criticCooldownUntil = 0;
+let criticCardTimer = 0;
 
 class Critic extends Actor {
   constructor(profile, offset) {
@@ -3245,7 +3274,7 @@ function startCriticVisit(stars) {
   ], finalPedro) || { x: 0.8, z: 3.1 };
   criticVisit = {
     stars, def, pedro, leticia, arrived: 0, phase: 'enter', timer: 0,
-    reviewShown: false, reviewPaused: false, resumeSpeed: 1, autoClose: 0,
+    reviewShown: false,
     finalPedro, finalLeticia, deadline: state.elapsed + 24, leaveDeadline: 0
   };
   toast(def.arrival, 'gold', '🎩');
@@ -3292,15 +3321,10 @@ function showCriticReview(stars, def) {
   sfx.tone(523, 0.18, 'sine', 0.06);
   sfx.tone(659, 0.18, 'sine', 0.05, 0.12);
   sfx.tone(784, 0.28, 'sine', 0.05, 0.24);
-  // Pause the simulation while the review card is open so nobody is served
-  // (or gets impatient) behind the overlay.
-  v.resumeSpeed = state.speed > 0 ? state.speed : 1;
-  if (!state.paused) {
-    v.reviewPaused = true;
-    setSpeed(0);
-  }
-  clearTimeout(v.autoClose);
-  v.autoClose = setTimeout(() => { if (criticVisit === v) closeCriticReview(); }, 9000);
+  // The spotlight card never pauses or blocks service: customers keep being
+  // served while the review is highlighted at the edge of the screen.
+  clearTimeout(criticCardTimer);
+  criticCardTimer = setTimeout(() => { criticCardTimer = 0; closeCriticReview(); }, 9000);
 }
 
 function closeCriticReview() {
@@ -3309,20 +3333,13 @@ function closeCriticReview() {
     el.classList.remove('show');
     el.setAttribute('aria-hidden', 'true');
   }
-  const v = criticVisit;
-  if (!v) return;
-  clearTimeout(v.autoClose);
-  v.autoClose = 0;
-  if (v.reviewPaused) {
-    v.reviewPaused = false;
-    if (state.started && !state.summaryOpen) setSpeed(v.resumeSpeed || 1);
-  }
+  clearTimeout(criticCardTimer);
+  criticCardTimer = 0;
 }
 
 function finishCriticVisit() {
   const v = criticVisit;
   if (!v) return;
-  closeCriticReview();
   criticVisit = null;
   criticCooldownUntil = state.elapsed + 28;
   if (v.pedro && runtime.critics.includes(v.pedro)) v.pedro.remove();
@@ -3365,7 +3382,6 @@ function updateCriticVisit(dt) {
     } else if (v.reviewShown && v.timer <= 0) {
       v.phase = 'leave';
       v.leaveDeadline = state.elapsed + 14;
-      closeCriticReview();
       v.pedro.stateText = 'Saindo...';
       v.leticia.stateText = 'Saindo...';
       startTask(v.pedro, [
@@ -3516,9 +3532,12 @@ class Staff extends Actor {
       points = [{ x: -3, z: -6.7 }, { x: 3, z: -6.7 }, { x: 0, z: -7.2 }, { x: -5.5, z: -6.8 }, { x: 5.5, z: -6.8 }];
     } else {
       points = [{ x: 0, z: -3.2 }, { x: -4, z: 2 }, { x: 4, z: 2 }, { x: -2, z: 6 }, { x: 2, z: 6 }, { x: 5, z: -3 }];
-      if (state.expansion >= 1) points.push({ x: 14, z: 3 }, { x: 18, z: 3 }, { x: 16, z: 6 });
-      if (state.expansion >= 2) points.push({ x: 14, z: -2 }, { x: 18, z: -2 });
-      if (state.expansion >= 3) points.push({ x: 14, z: 12 }, { x: 18, z: 15 });
+      if (state.expansion >= 1) points.push({ x: 14.2, z: 5.1 }, { x: 16.2, z: 5.1 }, { x: 20.2, z: 5.1 }, { x: 22.2, z: 5.1 });
+      if (state.expansion >= 2) points.push({ x: 14.2, z: -3.3 }, { x: 21.4, z: -3.3 });
+      if (state.expansion >= 3) points.push({ x: 14.2, z: 14.5 }, { x: 20.2, z: 14.5 });
+      if (state.expansion >= 4) points.push({ x: -16.2, z: 2.4 }, { x: -20.2, z: 6.7 });
+      if (state.expansion >= 5) points.push({ x: -7.7, z: 15.8 }, { x: 7.7, z: 15.8 });
+      if (state.expansion >= 6) points.push({ x: -18.15, z: 16.2 });
     }
     // Idle wandering is cosmetic: never toast or fail a task because a
     // player-built table/machine covers a hangout spot. Try a random order
@@ -4259,6 +4278,7 @@ function endDay() {
   state.running = false;
   state.closing = true;
   syncMusic();
+  closeCriticReview();
   finishCriticVisit();
   resetEventState(rand(20, 32));
   const salaries = payroll();
@@ -4491,7 +4511,7 @@ function resetRuntime() {
   for (const s of runtime.staff.slice()) s.remove();
   if (runtime.player) runtime.player.remove();
   for (const a of runtime.showcase.slice()) a.remove();
-  if (criticVisit) closeCriticReview();
+  closeCriticReview();
   criticVisit = null;
   runtime.customers = [];
   runtime.critics = [];
@@ -5741,8 +5761,12 @@ function refreshExpansionGeometry() {
   }
   expansionGroups.length = 0;
   for (let stage = 1; stage <= state.expansion; stage++) {
-    // Stage 1's south railing only opens once the terrace exists.
-    const g = buildExpansionStage(stage, world, { verandaGap: state.expansion >= 3 });
+    // Railings open only once the connected wing exists, matching the nav aisles.
+    const g = buildExpansionStage(stage, world, {
+      verandaGap: state.expansion >= 3,
+      gardenGap: state.expansion >= 2,
+      westGate: state.expansion >= 6
+    });
     if (g) expansionGroups.push(g);
   }
   applyHaloVisibility();
@@ -5752,9 +5776,9 @@ function updateCameraForExpansion(instant = false) {
   // East wings pull the focus right; the noble hall (4) and the plaza (5)
   // recentre the view and add distance so both sides stay visible.
   const eastWings = Math.min(state.expansion, 3);
-  CAM_VIEW.x = state.expansion >= 4 ? 0 : (eastWings ? 2.2 + (eastWings - 1) * 0.7 : 0);
+  CAM_VIEW.x = state.expansion >= 6 ? -1.8 : (state.expansion >= 4 ? 0 : (eastWings ? 2.2 + (eastWings - 1) * 0.7 : 0));
   CAM_VIEW.z = 3.6 - state.kitchen * 1.7 + (state.expansion >= 5 ? 2.4 : 0);
-  CAM_VIEW.dist = 45 + state.expansion * 6 + state.kitchen * 5.5;
+  CAM_VIEW.dist = 45 + state.expansion * 6.2 + state.kitchen * 5.5;
   resetCameraView(instant);
 }
 function buyExpansion(stage) {
@@ -7825,6 +7849,14 @@ function initGame() {
     updateGame, endDay, getObjective, renderDayReviews,
     isTableType, tableSeatsFor, CUSTOMER_PROFILES, CUSTOMER_NAMES,
     buildCustomerReview, maybeLeaveCustomerReview,
+    navDebug: (x, z, mode = 'customer') => {
+      const c = worldToCell(x, z);
+      const arr = mode === 'customer' ? navCust : navStaff;
+      const arrays = buildBlockedArrays(null);
+      const custSeen = floodReach(DOOR.x, 10.55, arrays.cust);
+      const staffSeen = floodReach(0, -7, arrays.staff);
+      return { cell: c, center: { x: cellX(c.ix), z: cellZ(c.iz) }, blocked: blockedCell(c.ix, c.iz, mode, arr), seenCust: !!custSeen[c.iz * NAV.cols + c.ix], seenStaff: !!staffSeen[c.iz * NAV.cols + c.ix], zone4: EXPANSION_ZONES[4] };
+    },
     pickInteractive, getGroundPoint, interactables, placeCamera, applyQualityMode, qualityMaxRatio,
     get tables() { return state.furniture.filter((f) => isTableType(f.type)); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
