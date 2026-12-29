@@ -965,8 +965,10 @@ function paintWalkable(arr) {
 }
 function furnitureHalf(f) {
   if (isTableType(f.type)) {
-    if (f.type === 'table2') return [0.78, 0.62];
-    if (f.type === 'table6') return [1.12, 1.12];
+    // Keep table footprints inside every chair's grid cell so a chair never
+    // blocks its own seat cell through half-cell snapping.
+    if (f.type === 'table2') return [0.72, 0.62];
+    if (f.type === 'table6') return [1.06, 1.06];
     return [1.06, 1.06];
   }
   if (isStationType(f.type)) return [1.02, 0.92];
@@ -1247,7 +1249,9 @@ function validateLayout(candidate, ignoreId = null) {
     }
   }
   const staffSeen = floodReach(0, -7.0, arrays.staff);
-  if (!reachable(staffSeen, 0, 1.0)) return { ok: false, reason: 'A equipe ficaria presa na cozinha.' };
+  // Check a point near the entrance instead of the middle of the dining room,
+  // where a valid table (for example at 0,0) can sit on the reference cell.
+  if (!reachable(staffSeen, DOOR.x, 10.55)) return { ok: false, reason: 'A equipe ficaria presa na cozinha.' };
   const stations = baseFurniture.filter((f) => isStationType(f.type));
   if (candidate && isStationType(candidate.type)) stations.push(candidate);
   for (const s of stations) {
