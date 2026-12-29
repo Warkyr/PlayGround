@@ -24,7 +24,7 @@ import {
   makeTableMesh, makeStationMesh, makeDecorMesh, makePlateMesh, makeDish
 } from './models.js';
 import { buildExpansionStage, disposeExpansionGroup } from './expansion.js';
-import { buildOutdoors } from './city.js';
+import { buildOutdoors, updateCityLife } from './city.js';
 import { makeCharacter, setActiveUniform, applyUniformToModel, setCharacterQuality, getCharacterQuality } from './characters.js';
 import { LANGUAGES, DEFAULT_LANGUAGE, setLanguage, tr } from './i18n.js';
 import {
@@ -7809,6 +7809,7 @@ function frame(now) {
     for (const a of runtime.showcase) a.animate(realDt);
     if (tickHud) updateHUD(false);
   }
+  updateCityLife(realDt);
   renderer.render(scene, camera);
 }
 
