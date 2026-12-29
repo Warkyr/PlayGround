@@ -108,16 +108,16 @@ function showScreen(target) {
 
 function updateAffinity() {
   affinity = Math.max(0, Math.min(100, affinity));
-  affinityEl.textContent = `Coração ${affinity}%`;
+  affinityEl.textContent = `AFINIDADE ${affinity}%`;
 }
 
 function setEnvironment(location) {
   if (location === 'cafe') {
-    environment.innerHTML = '<div class="window-frame"></div><div class="counter"></div><div class="table"></div>';
+    environment.innerHTML = '<div class="window-rpg"></div>';
   } else if (location === 'park') {
-    environment.innerHTML = '<div class="park-view"></div><div class="table"></div>';
+    environment.innerHTML = '<div class="park-rpg"></div>';
   } else {
-    environment.innerHTML = '<div class="shelf"><div class="shelf-books"></div></div><div class="table"></div>';
+    environment.innerHTML = '<div class="shelf-rpg"></div>';
   }
 }
 
@@ -219,7 +219,7 @@ function showEnding() {
 
   $('#endingTitle').textContent = title;
   $('#endingText').textContent = text;
-  $('#finalAffinity').textContent = `Coração ${affinity}%`;
+  $('#finalAffinity').textContent = `AFINIDADE ${affinity}%`;
   $('#finalStyle').textContent = `Espírito ${styleName}`;
   showScreen(ending);
 }
