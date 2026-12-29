@@ -7825,6 +7825,14 @@ function initGame() {
     updateGame, endDay, getObjective, renderDayReviews,
     isTableType, tableSeatsFor, CUSTOMER_PROFILES, CUSTOMER_NAMES,
     buildCustomerReview, maybeLeaveCustomerReview,
+    navDebug: (x, z, mode = 'customer') => {
+      const c = worldToCell(x, z);
+      const arr = mode === 'customer' ? navCust : navStaff;
+      const arrays = buildBlockedArrays(null);
+      const custSeen = floodReach(DOOR.x, 10.55, arrays.cust);
+      const staffSeen = floodReach(0, -7, arrays.staff);
+      return { cell: c, center: { x: cellX(c.ix), z: cellZ(c.iz) }, blocked: blockedCell(c.ix, c.iz, mode, arr), seenCust: !!custSeen[c.iz * NAV.cols + c.ix], seenStaff: !!staffSeen[c.iz * NAV.cols + c.ix], zone4: EXPANSION_ZONES[4] };
+    },
     pickInteractive, getGroundPoint, interactables, placeCamera, applyQualityMode, qualityMaxRatio,
     get tables() { return state.furniture.filter((f) => isTableType(f.type)); },
     get stations() { return state.furniture.filter((f) => isStationType(f.type)); },
