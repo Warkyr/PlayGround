@@ -227,7 +227,7 @@ function buildNobleHall(g) {
   // Low south half-wall keeps the hall open to the camera.
   addBox(g, 11.6, 1.05, 0.3, MAT.wallWarm, -18.15, 0.52, 10.45, 0, { cast: false });
   addBox(g, 11.7, 0.12, 0.5, MAT.woodDark, -18.15, 1.1, 10.44, 0, { cast: false });
-  addBox(g, 0.18, 0.07, 11.4, MAT.brass, -18.15, 1.16, 10.43, 0, { cast: false });
+  addBox(g, 11.4, 0.07, 0.18, MAT.brass, -18.15, 1.16, 10.43, 0, { cast: false });
 
   // Framed art and sconces along the walls.
   addBox(g, 2.2, 1.6, 0.08, MAT.woodDark, -18.15, 2.25, -2.39);
